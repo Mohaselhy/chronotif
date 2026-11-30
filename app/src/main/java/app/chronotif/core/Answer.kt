@@ -2,7 +2,7 @@
 
 package app.chronotif.core
 
-/** Search's answer card (ADR 0008, ADR 0023): at most one answer per query, checked in this order. */
+/** Search's answer card (ADR 0008, ADR 0023, ADR 0026): at most one answer per query, checked in this order. */
 sealed interface Answer {
     data class Math(val value: Double) : Answer
     data class Converted(val conversion: Units.Conversion) : Answer
@@ -11,11 +11,17 @@ sealed interface Answer {
     data class Currency(val query: app.chronotif.core.Money.Query) : Answer
     /** A timer or alarm to set, which only a tap or Go does. */
     data class Clock(val command: ClockCommand) : Answer
+    /**
+     * An explicit ask for a word's meanings (`define …`, ADR 0026), looked up off the main thread by
+     * Search. A bare word is a Definition too, but shows below Files, not here.
+     */
+    data class Define(val word: String) : Answer
 
     companion object {
         fun of(query: String, numbers: Numbers): Answer? {
             if (query.isBlank()) return null
             ClockCommand.parse(query)?.let { return Clock(it) }
+            Definitions.ask(query)?.takeIf { it.explicit }?.let { return Define(it.word) }
             WorldClock.place(query)?.let { return Time(it) }
             Money.parse(query, numbers)?.let { return Currency(it) }
             Units.convert(query, numbers)?.let { return Converted(it) }

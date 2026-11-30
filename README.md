@@ -156,10 +156,13 @@ Settings tile. The service subscribes to no accessibility events and can't retri
 other apps' screen content; notification content comes separately through notification access.
 
 The app has no third-party dependencies and responds to system events without polling,
-a foreground service, or wakelocks. It goes online for four things. The GitHub updater, on unless
-turned off under *Settings → Updates*, and Search's currency rates from the European Central Bank, on by default and switched off
-under *Settings → Search*, are download-only, and the rates download only when you type a currency.
-The third is Usage data, described above. The fourth is Feedback, sent only when you write a message
+a foreground service, or wakelocks. It goes online for five things. Three are download-only: the
+GitHub updater, on unless turned off under *Settings → Updates*; Search's currency rates from the
+European Central Bank, on by default and switched off under *Settings → Search*, which download only
+when you type a currency; and Search's dictionary for Definitions, off until you turn it on under
+*Settings → Search*, which downloads Open English WordNet (CC BY 4.0) once from this repo's GitHub
+Releases and looks words up on the phone. The fourth is Usage data, described above. The fifth is
+Feedback, sent only when you write a message
 under *Settings → Send feedback* and tap Send; see below.
 
 ## Build from source

@@ -108,6 +108,7 @@
             <setting title="@string/search_find_contacts" summary="@string/search_find_contacts_desc" />
             <setting title="@string/search_calls" summary="@string/search_calls_desc" />
             <setting title="@string/search_currency_rates" summary="@string/search_currency_rates_desc" />
+            <setting title="@string/search_definitions" summary="@string/search_definitions_desc" keywords="@string/settings_keywords_search_definitions" />
             <setting title="@string/search_find_calendar" summary="@string/search_find_calendar_desc" />
             <setting title="@string/search_find_files" summary="@string/search_find_files_desc" keywords="@string/settings_keywords_search_find_files" />
         </group>
@@ -117,6 +118,8 @@
             <setting title="@string/search_can_units" summary="@string/search_can_units_desc" />
             <setting title="@string/search_can_time" summary="@string/search_can_time_desc" />
             <setting title="@string/search_can_currency" summary="@string/search_can_currency_desc" />
+            <setting title="@string/search_can_definitions" summary="@string/search_can_definitions_desc" />
+
             <setting title="@string/search_can_contacts" summary="@string/search_can_contacts_desc" />
             <setting title="@string/search_can_calendar" summary="@string/search_can_calendar_desc" />
             <setting title="@string/search_can_files" summary="@string/search_can_files_desc" />

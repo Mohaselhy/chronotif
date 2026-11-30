@@ -348,6 +348,24 @@ Stable releases are marked as GitHub's latest release, including 0.x versions. N
 prereleases and never replace that link. After publishing stable, bump `versionName` to the
 next patch version before publishing more nightlies. v0.3.2 is the current stable release.
 
+### The dictionary for Definitions
+
+Search's Definitions download one file from this repo's releases (ADR 0026), built from an
+[Open English WordNet](https://github.com/globalwordnet/english-wordnet/releases) release:
+
+```sh
+python3 -I tools/definitions/build.py english-wordnet-2025.xml.gz out/
+gh release create definitions-oewn-2025 out/definitions-oewn-2025.db.gz --prerelease --latest=false \
+  --title "Dictionary for Definitions (Open English WordNet 2025)" \
+  --notes "Open English WordNet 2025, CC BY 4.0, https://en-word.net. Downloaded by Chronotif when Definitions is turned on."
+```
+
+It must be a prerelease: the stable updater follows `/releases/latest`, and a dictionary release
+there would hide the app's. Never replace a published file; the app pins its SHA-256. For a newer
+WordNet, build it, publish it under a new tag, and change `VERSION`, `SHA256`, `DOWNLOAD_BYTES` and
+`INSTALLED_BYTES` in `Dictionary.kt` from what the script prints. Phones with Definitions on fetch
+it on Wi-Fi after the update, and keep the old one until then.
+
 ## Code map
 
 ```
@@ -367,7 +385,9 @@ app/src/main/java/app/chronotif/
   Updater.kt            Auto-update from GitHub Releases, on unless turned off (network code)
   ExchangeRates.kt      ECB daily rates for Search's currency, on by default (network code);
                         res/xml/network_security_config.xml trusts the ECB's root on older Androids
-  UsageData.kt          Usage data sent to PostHog, on unless turned off (the third network code;
+  Dictionary.kt         Search's dictionary for Definitions, off until turned on (network code);
+                        core/Definitions.kt reads what's typed, tools/definitions/build.py makes the file
+  UsageData.kt          Usage data sent to PostHog, on unless turned off (the fourth network code;
                         docs/usage-data.md lists every field, core/Usage.kt the counts)
   core/Version.kt       version comparison and checksum parsing (unit-tested)
   ui/NotifList.kt       renders sections with keyed view reuse (shared by panel and lock view)

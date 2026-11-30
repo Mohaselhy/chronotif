@@ -318,4 +318,76 @@ class SearchActivityTest {
         assertEquals("com.android.vending", started.`package`)
         assertEquals("market://search?q=chess&c=apps", started.dataString)
     }
+
+    // --- Definitions (ADR 0026) ---
+
+    private fun withDictionary() {
+        Prefs.definitions = true
+        app.chronotif.DictionaryFixture.install(context)
+    }
+
+    @Test fun aBareWordsDefinitionShowsBelowTheAppsAndAboveTheWeb() {
+        withDictionary()
+        // Robolectric names an app by its package.
+        launcherApp("Camera", pkg = "camera")
+        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            val search = overlays(controller.get().window.decorView as ViewGroup).single()
+            typeInto(search, "camera")
+            idleUntil { "camera" in texts(search) && "a device that takes photographs" in texts(search) }
+            val shown = texts(search).filter { it.isNotBlank() }
+            val app = shown.indexOf("camera")
+            val title = shown.indexOf("Definition")
+            val sense = shown.indexOf("a device that takes photographs")
+            val web = shown.indexOfFirst { it.startsWith("Search the web for") }
+            assertTrue("The app first, then the Definition, then the web: $shown", app in 0 until title && title < sense && sense < web)
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test fun defineShowsTheDefinitionFirstWithAFewSensesThenTheRest() {
+        withDictionary()
+        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            val search = overlays(controller.get().window.decorView as ViewGroup).single()
+            typeInto(search, "define bank")
+            val shown = texts(search).filter { it.isNotBlank() }
+            // The suggestions block stays laid out, hidden, above the results.
+            assertEquals("The word heads the results: $shown", "bank", shown.first { it != "Suggestions" })
+            assertTrue("$shown", "/bæŋk/" in shown && "noun" in shown)
+            assertTrue("$shown", "“they pulled the canoe up on the bank”" in shown)
+            assertTrue("Three senses at first: $shown", "a long ridge or pile" in shown && "a supply or stock held in reserve" !in shown)
+            assertTrue("No verb yet: $shown", "verb" !in shown)
+            fun views(v: android.view.View): List<android.view.View> =
+                listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
+            views(search).filterIsInstance<android.widget.TextView>().first { it.text.toString() == "Show more (2)" }.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            val all = texts(search)
+            assertTrue("$all", "a supply or stock held in reserve" in all && "verb" in all && "do business with a bank" in all)
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test fun aFormOfAWordSaysWhichWord() {
+        withDictionary()
+        val shown = shownFor("geese")
+        assertTrue("$shown", "geese is a form of goose" in shown)
+        assertTrue("$shown", "goose" in shown)
+    }
+
+    @Test fun defineWithoutTheDictionaryOffersToGetIt() {
+        Prefs.definitions = false
+        val shown = shownFor("define bank")
+        assertTrue("$shown", "Get definitions" in shown)
+        assertTrue("A bare word asks nothing without it: $shown", shownFor("bank").none { it == "Get definitions" || it == "Definition" })
+    }
+
+    @Test fun defineAWordTheDictionaryLacksSaysSo() {
+        withDictionary()
+        assertTrue(shownFor("define chronotif").contains("No definition"))
+    }
 }

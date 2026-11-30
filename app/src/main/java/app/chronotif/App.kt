@@ -18,6 +18,7 @@ class App : Application() {
         DemoMode.init(this)
         UsageData.init(this)
         Updater.sync(this)
+        Dictionary.sync(this)
         SearchShortcut.publish(this)
         Apps.watchPackages(this)
         config = Configuration(resources.configuration)

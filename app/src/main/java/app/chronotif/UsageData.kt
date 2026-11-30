@@ -405,6 +405,7 @@ object UsageData {
         "set_search_calls" to Prefs.searchCalls,
         "set_search_calendar" to Prefs.searchCalendar,
         "set_currency_rates" to Prefs.currencyRates,
+        "set_definitions" to Prefs.definitions,
         "set_search_tile" to Prefs.searchTileAdded,
         "set_auto_update" to Prefs.autoUpdate,
         "set_nightly_updates" to Prefs.nightlyUpdates,

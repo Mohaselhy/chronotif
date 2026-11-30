@@ -298,6 +298,7 @@
     <string name="search_setup_contacts_desc">Find people by name, with buttons to call or message them.</string>
     <string name="search_setup_calls_desc">A contact\'s call button places the call, on WhatsApp when they use it, instead of opening the dialer.</string>
     <string name="search_setup_currency_desc">Convert money with the European Central Bank\'s daily rates, downloaded when you type a currency. Nothing you type is sent.</string>
+    <string name="search_setup_definitions_desc">See what English words mean, from a dictionary downloaded once (%1$s) and kept on the phone. Nothing you type is sent.</string>
     <string name="search_setup_calendar_desc">Find your events by name, from the past month to a year ahead.</string>
     <string name="search_setup_widget">Add the Search widget</string>
     <string name="search_setup_widget_desc">A search bar on your home screen, one tap from Search.</string>
@@ -394,6 +395,8 @@
     <string name="search_can_time_desc">time in tokyo · bali time</string>
     <string name="search_can_currency">Currencies</string>
     <string name="search_can_currency_desc">100 usd · $20 · rp 50.000 to sgd. Needs Currency rates on.</string>
+    <string name="search_can_definitions">Definitions</string>
+    <string name="search_can_definitions_desc">serendipity · define ubiquitous · what does ephemeral mean. Needs Definitions on.</string>
     <string name="search_can_contacts">Contacts</string>
     <string name="search_can_contacts_desc">A name or three digits of a number, with buttons to call or message, on WhatsApp too. Needs Find contacts on.</string>
     <string name="search_can_calendar">Calendar events</string>
@@ -437,6 +440,17 @@
     <string name="search_show_more">Show more (%1$d)</string>
     <string name="search_whatsapp" translatable="false">WhatsApp</string>
     <string name="search_files">Files</string>
+    <string name="search_definition">Definition</string>
+    <string name="search_definition_form">%1$s is a form of %2$s</string>
+    <string name="search_definition_example">“%1$s”</string>
+    <string name="search_definition_ipa">/%1$s/</string>
+    <string name="search_definition_number">%1$d.</string>
+    <string name="search_definition_none">No definition</string>
+    <string name="search_definition_none_desc">The dictionary has no entry for this word.</string>
+    <string name="definition_noun">noun</string>
+    <string name="definition_verb">verb</string>
+    <string name="definition_adjective">adjective</string>
+    <string name="definition_adverb">adverb</string>
     <string name="search_file_no_app">No app on this phone opens that file.</string>
     <string name="search_in_app">Search %1$s</string>
     <string name="search_number">Not in your contacts</string>
@@ -462,6 +476,7 @@
     <string name="search_find_calendar_desc">Search lists matching events from the past month to a year ahead. Events are read only on this phone. They show while it\'s locked, unless the lock screen hides sensitive content.</string>
     <string name="search_find_files">Find files</string>
     <string name="settings_keywords_search_find_files">documents pdf downloads photos videos music songs storage all files access</string>
+    <string name="settings_keywords_search_definitions">dictionary define meaning words wordnet</string>
     <string name="settings_keywords_search_can_handoff">play store maps youtube spotify music</string>
     <string name="search_find_files_desc">Search lists matching files by name: documents, downloads, photos, videos and music, newest first. Chronotif needs All files access to see documents. Files are looked up only on this phone and never kept. They show while it\'s locked, unless the lock screen hides sensitive content.</string>
     <string name="search_find_files_media_desc">Search lists matching photos, videos and music by name, newest first. This version of Chronotif can\'t see documents. Files are looked up only on this phone and never kept. They show while it\'s locked, unless the lock screen hides sensitive content.</string>
@@ -473,9 +488,24 @@
     <string name="search_currency_off_desc">Tap to turn on. Chronotif downloads the European Central Bank\'s daily rates when you type a currency and newer ones are out. Nothing you type is sent.</string>
     <string name="search_currency_loading">Getting the European Central Bank\'s rates…</string>
     <string name="search_currency_failed">Couldn\'t get exchange rates. Check your connection and type again.</string>
+    <string name="search_definitions_off_title">Get definitions</string>
+    <string name="search_definitions_off_desc">Tap to download the dictionary (%1$s), once. Words are then looked up on the phone, and nothing you type is sent.</string>
+    <string name="search_definitions_loading">Getting definitions… %1$d%%</string>
+    <string name="search_definitions_loading_desc">Downloading the dictionary (%1$s), once. Words are looked up on the phone.</string>
+    <string name="search_definitions_failed">Couldn\'t get definitions</string>
+    <string name="search_definitions_failed_desc">Chronotif tries again when you\'re online.</string>
     <string name="search_currency_note">European Central Bank rate, %1$s · Tap to copy</string>
     <string name="search_currency_rates">Currency rates</string>
     <string name="search_currency_rates_desc">Search converts currencies (100 usd, $20, rp 50.000 to sgd) with the European Central Bank\'s daily reference rates. They\'re downloaded only when you type a currency and the bank has published newer ones than you have, which it does on working days around 16:00 in Frankfurt. Nothing you type is sent.</string>
+    <string name="search_definitions">Definitions</string>
+    <string name="search_definitions_desc">Search gives the meanings of English words: type a word, or define serendipity. Turning this on downloads a dictionary once (%1$s), which takes %2$s on the phone. Words are looked up on the phone, and nothing you type is sent. From Open English WordNet, CC BY 4.0.</string>
+    <string name="search_definitions_downloading">Downloading… %1$d%%</string>
+    <string name="search_definitions_ready">On this phone · %1$s</string>
+    <string name="search_definitions_waiting">Couldn\'t download yet. Chronotif tries again when you\'re online.</string>
+    <string name="search_definitions_delete_title">Delete definitions?</string>
+    <string name="search_definitions_delete_body">This frees %1$s. Getting them back downloads %2$s again.</string>
+    <string name="search_definitions_delete">Delete</string>
+
     <string name="search_engine">Web search engine</string>
     <string name="search_engine_google">Google</string>
     <string name="search_engine_duckduckgo">DuckDuckGo</string>
@@ -576,7 +606,7 @@
     <string name="fingerprint_fit_done_body">The lock screen now keeps clear of your sensor.</string>
 
     <string name="setup_privacy">Privacy</string>
-    <string name="privacy_body">No accounts. Notifications never leave this device. Stored on it: the time of your last check, when the last few apps notified (never what they said), these settings, and Usage data waiting to be sent. Chronotif goes online for four things: the update check, which you can turn off in Updates; Search\'s currency rates, downloaded from the European Central Bank when you type a currency; Usage data, which you can turn off here; and Feedback, only when you send it.</string>
+    <string name="privacy_body">No accounts. Notifications never leave this device. Stored on it: the time of your last check, when the last few apps notified (never what they said), these settings, and Usage data waiting to be sent. Chronotif goes online for five things: the update check, which you can turn off in Updates; Search\'s currency rates, downloaded from the European Central Bank when you type a currency; Search\'s dictionary, downloaded once if you turn on Definitions; Usage data, which you can turn off here; and Feedback, only when you send it.</string>
     <string name="usage_data">Usage data</string>
     <string name="usage_data_desc">Send anonymous counts, Panel speeds, settings and crash reports, so Chronotif can be improved from how it\'s really used. Never anything from your notifications, contacts, calendar or Search. Turning it off sends one last note that it was turned off, then nothing.</string>
     <string name="usage_data_whats_sent">What\'s sent</string>

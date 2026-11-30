@@ -224,6 +224,9 @@ class SetupActivity : Activity() {
     /** The Updates page follows the updater only while Settings is in front, so a download never holds its views. */
     private val onUpdater = { if (current == Section.UPDATES) refreshAll() }
 
+    /** The Search page follows the dictionary's download the same way. */
+    private val onDictionary = { if (current == Section.SEARCH) refreshAll() }
+
     override fun onResume() {
         super.onResume()
         // Back from Android's settings, a permission may have changed.
@@ -232,6 +235,7 @@ class SetupActivity : Activity() {
         StatusBarSwipe.instance?.refresh()
         Updater.foreground = true
         Updater.watch(onUpdater)
+        app.chronotif.Dictionary.watch(onDictionary)
         body.postDelayed(settle, SETTLE_MS)
     }
 
@@ -243,6 +247,8 @@ class SetupActivity : Activity() {
         disarm()
         Updater.foreground = false
         Updater.unwatch(onUpdater)
+        app.chronotif.Dictionary.unwatch(onDictionary)
+
         // Settings changed here may change how the panel looks; the next open builds it afresh.
         Panel.drop()
     }
@@ -1049,6 +1055,7 @@ class SetupActivity : Activity() {
             toggle(R.string.search_currency_rates, R.string.search_currency_rates_desc, { Prefs.currencyRates }) {
                 Prefs.currencyRates = it
             }
+            definitionsToggle()
             permissionToggle(R.string.search_find_calendar, R.string.search_find_calendar_desc,
                 android.Manifest.permission.READ_CALENDAR, { Prefs.searchCalendar }) { Prefs.searchCalendar = it }
             filesToggle()
@@ -1061,6 +1068,7 @@ class SetupActivity : Activity() {
                 R.string.search_can_units to R.string.search_can_units_desc,
                 R.string.search_can_time to R.string.search_can_time_desc,
                 R.string.search_can_currency to R.string.search_can_currency_desc,
+                R.string.search_can_definitions to R.string.search_can_definitions_desc,
                 R.string.search_can_contacts to R.string.search_can_contacts_desc,
                 R.string.search_can_calendar to R.string.search_can_calendar_desc,
                 R.string.search_can_files to R.string.search_can_files_desc,
@@ -1517,7 +1525,11 @@ class SetupActivity : Activity() {
                         "setting" -> if (groupShown && shown()) {
                             val title = res("title") ?: error("A setting without a title in settings_search.xml")
                             val label = if (title == R.string.header_clock_size) clockSizeLabel(Prefs.headerClockSize) else getString(title)
-                            val desc = if (title == R.string.fingerprint_fit) fingerprintDesc() else res("summary")?.let(::getString)
+                            val desc = when (title) {
+                                R.string.fingerprint_fit -> fingerprintDesc()
+                                R.string.search_definitions -> definitionsDesc()
+                                else -> res("summary")?.let(::getString)
+                            }
                             val sectionName = getString(section.title)
                             val headingName = heading?.let(::getString)
                             val path = if (headingName != null) "$sectionName › $headingName" else sectionName
@@ -1581,6 +1593,7 @@ class SetupActivity : Activity() {
             R.string.search_find_contacts -> onOff(Prefs.searchContacts && granted(android.Manifest.permission.READ_CONTACTS))
             R.string.search_calls -> onOff(Prefs.searchCalls && granted(android.Manifest.permission.CALL_PHONE))
             R.string.search_currency_rates -> onOff(Prefs.currencyRates)
+            R.string.search_definitions -> onOff(Prefs.definitions)
             R.string.search_find_calendar -> onOff(Prefs.searchCalendar && granted(android.Manifest.permission.READ_CALENDAR))
             R.string.search_find_files -> onOff(app.chronotif.Files.on(this))
             R.string.update_channel_label -> getString(if (Prefs.nightlyUpdates) R.string.update_nightly else R.string.update_stable)
@@ -1842,6 +1855,11 @@ class SetupActivity : Activity() {
                 Prefs.currencyRates = true
                 refreshAll()
             })
+            searchStep(SearchSetup.Step.DEFINITIONS, getString(R.string.search_setup_definitions_desc, size(app.chronotif.Dictionary.DOWNLOAD_BYTES)),
+                R.string.turn_on, onAct = {
+                    app.chronotif.Dictionary.turnOn(this)
+                    refreshAll()
+                })
             searchStep(SearchSetup.Step.CALENDAR, R.string.search_setup_calendar_desc, R.string.allow,
                 permissionRequest(android.Manifest.permission.READ_CALENDAR) { Prefs.searchCalendar = it })
             searchStep(SearchSetup.Step.FILES,
@@ -1862,7 +1880,10 @@ class SetupActivity : Activity() {
      * user can still do it here. The optional tile has no Not now and never counts. When the
      * step's own button can't work, [hint] says how to do it by hand.
      */
-    private fun searchStep(step: SearchSetup.Step, desc: Int, act: Int, onAct: () -> Unit, hint: () -> String? = { null }) {
+    private fun searchStep(step: SearchSetup.Step, desc: Int, act: Int, onAct: () -> Unit, hint: () -> String? = { null }) =
+        searchStep(step, getString(desc), act, onAct, hint)
+
+    private fun searchStep(step: SearchSetup.Step, desc: String, act: Int, onAct: () -> Unit, hint: () -> String? = { null }) {
         val title = stepTitle(step)
         val mark = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER }
         val descView = text("", 13.5f, secondary = true)
@@ -1908,8 +1929,8 @@ class SetupActivity : Activity() {
             descView.text = when {
                 done -> getString(if (placed) R.string.search_setup_added else R.string.search_setup_on)
                 skipped -> getString(if (placed) R.string.search_setup_skipped_widget else R.string.search_setup_skipped)
-                step.counted -> getString(desc)
-                else -> getString(R.string.search_setup_optional, getString(desc))
+                step.counted -> desc
+                else -> getString(R.string.search_setup_optional, desc)
             }
             descView.setTextColor(if (done) c.good else c.textSecondary)
             val h = if (done) null else hint()
@@ -1991,6 +2012,57 @@ class SetupActivity : Activity() {
             }
         }
         ask
+    }
+
+    private fun size(bytes: Long): String = android.text.format.Formatter.formatShortFileSize(this, bytes)
+
+    private fun definitionsDesc() = getString(R.string.search_definitions_desc,
+        size(app.chronotif.Dictionary.DOWNLOAD_BYTES), size(app.chronotif.Dictionary.INSTALLED_BYTES))
+
+    /**
+     * Definitions (ADR 0026). Turning it on starts the download at once; the line under the switch
+     * follows it. Turning it off deletes the dictionary, so it asks first: Cancel leaves it on.
+     */
+    private fun definitionsToggle() {
+        val download = size(app.chronotif.Dictionary.DOWNLOAD_BYTES)
+        val installed = size(app.chronotif.Dictionary.INSTALLED_BYTES)
+        val sw = M3Switch(this, c)
+        sw.setChecked(Prefs.definitions, animate = false)
+        val status = text("", 13f, secondary = true)
+        val row = item(R.string.search_definitions, definitionsDesc(), trailing = sw, content = status)
+
+        row.accessibilityDelegate = M3Switch.RowAccessibility(sw)
+        row.setOnClickListener {
+            if (!Prefs.definitions) {
+                app.chronotif.Dictionary.turnOn(this)
+                changed()
+                refreshAll()
+                renderDrawer()
+                return@setOnClickListener
+            }
+            android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(R.string.search_definitions_delete_title)
+                .setMessage(getString(R.string.search_definitions_delete_body, installed, download))
+                .setPositiveButton(R.string.search_definitions_delete) { _, _ ->
+                    app.chronotif.Dictionary.turnOff(this)
+                    changed()
+                    refreshAll()
+                    renderDrawer()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+        refreshers += {
+            if (sw.isChecked != Prefs.definitions) sw.setChecked(Prefs.definitions, animate = true)
+            val line = when (app.chronotif.Dictionary.state()) {
+                app.chronotif.Dictionary.State.OFF -> null
+                app.chronotif.Dictionary.State.DOWNLOADING -> getString(R.string.search_definitions_downloading, app.chronotif.Dictionary.progress)
+                app.chronotif.Dictionary.State.FAILED -> getString(R.string.search_definitions_waiting)
+                app.chronotif.Dictionary.State.READY -> getString(R.string.search_definitions_ready, installed)
+            }
+            status.text = line
+            status.visibility = if (line == null) View.GONE else View.VISIBLE
+        }
     }
 
     private fun filesToggle() {

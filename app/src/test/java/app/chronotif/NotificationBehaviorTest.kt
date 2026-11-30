@@ -2232,6 +2232,48 @@ class NotificationBehaviorTest {
         }
     }
 
+    @Test
+    fun definitionsShowOnTheLockScreenEvenWhenItHidesContent() {
+        Prefs.definitions = true
+        Prefs.lockHideContent = true
+        DictionaryFixture.install(context)
+        withLockView { activity ->
+            val search = app.chronotif.ui.SearchOverlay.show(activity.window.decorView, activity, "define serendipity")!!
+            val meaning = "the luck that comes from finding valuable things not sought for"
+            repeat(200) {
+                shadowOf(Looper.getMainLooper()).idle()
+                if (views(search).filterIsInstance<TextView>().any { it.text.toString() == meaning }) return@withLockView
+                Thread.sleep(10)
+            }
+            fail("No Definition on the lock screen")
+        }
+    }
+
+    @Test
+    fun turningOnDefinitionsWaitsForAnUnlockOnTheLockScreen() {
+        Prefs.definitions = false
+        // A file URL isn't HTTP, so the download fails at once instead of reaching the network.
+        Dictionary.source = "file:///nowhere"
+        withLockView { activity ->
+            val search = app.chronotif.ui.SearchOverlay.show(activity.window.decorView, activity, "define bank")!!
+            var offer: TextView? = null
+            repeat(200) {
+                shadowOf(Looper.getMainLooper()).idle()
+                offer = views(search).filterIsInstance<TextView>()
+                    .firstOrNull { it.text.toString() == context.getString(R.string.search_definitions_off_title) }
+                if (offer != null) return@repeat
+                Thread.sleep(10)
+            }
+            (offer!!.parent as View).performClick()
+            assertFalse("Not turned on while locked", Prefs.definitions)
+            shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(false)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(Prefs.definitions)
+            assertEquals("Search reopens unlocked with the same question",
+                "app.chronotif.ui.SearchActivity", shadowOf(activity).nextStartedActivity?.component?.className)
+        }
+    }
+
     // --- What's new ---
 
     /** Back as Android 16 sends it to an app targeting it: to callbacks, not as a key. */

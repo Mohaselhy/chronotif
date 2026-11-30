@@ -368,6 +368,14 @@ object Prefs {
         get() = sp.getLong("exchange_rates_at", 0L)
         set(v) = sp.edit().putLong("exchange_rates_at", v).apply()
 
+    /**
+     * Search gives Definitions from a downloaded dictionary (ADR 0026). Off until turned on, even on
+     * new installs, since turning it on downloads 6 MB.
+     */
+    var definitions: Boolean
+        get() = sp.getBoolean("definitions", false)
+        set(v) = sp.edit().putBoolean("definitions", v).apply()
+
     /** Search finds calendar events. Off until turned on, which asks for the Calendar permission. */
     var searchCalendar: Boolean
         get() = sp.getBoolean("search_calendar", false)

@@ -28,6 +28,7 @@ import android.window.OnBackInvokedDispatcher
 import app.chronotif.CalendarEvent
 import app.chronotif.Contact
 import app.chronotif.ClockActions
+import app.chronotif.Dictionary
 import app.chronotif.ExchangeRates
 import app.chronotif.Files
 import app.chronotif.FoundFile
@@ -41,6 +42,7 @@ import app.chronotif.SettingsPages
 import app.chronotif.core.Answer
 import app.chronotif.core.AppMatch
 import app.chronotif.core.ClockCommand
+import app.chronotif.core.Definitions
 import app.chronotif.core.Money
 import app.chronotif.core.Numbers
 import app.chronotif.core.PersonalMatch
@@ -49,13 +51,14 @@ import app.chronotif.core.Usage
 import app.chronotif.core.WebQuery
 
 /**
- * Search (ADR 0008, ADR 0023), laid over the panel, the lock-screen view or its own window. Before
- * typing: the apps that notified most recently. Typing: an answer (math, units, time in a place,
- * a timer or alarm), apps, contacts or a typed number, Settings pages, calendar events, Files and,
- * last, the web with the hand-off rows. It never searches notifications. Opening anything goes
- * through [NotifList.Host.guarded], so on the lock screen it unlocks first; copying an answer and
- * setting a timer or alarm don't. Contacts, events and Files show while locked, unless the lock
- * screen hides content.
+ * Search (ADR 0008, ADR 0023, ADR 0026), laid over the panel, the lock-screen view or its own
+ * window. Before typing: the apps that notified most recently. Typing: an answer (math, units, time
+ * in a place, a timer or alarm, a `define …`), apps, contacts or a typed number, Settings pages,
+ * calendar events, Files, a bare word's Definition and, last, the web with the hand-off rows. It
+ * never searches notifications. Opening anything goes through [NotifList.Host.guarded], so on the
+ * lock screen it unlocks first; copying an answer, setting a timer or alarm and reading a
+ * Definition don't. Contacts, events and Files show while locked, unless the lock screen hides
+ * content; Definitions always show.
  */
 @SuppressLint("ViewConstructor")
 class SearchOverlay private constructor(
@@ -88,7 +91,7 @@ class SearchOverlay private constructor(
     private val suggestionsBlock = LinearLayout(context)
     private val suggestionsRow = LinearLayout(context)
     private val resultsScroll = ScrollView(context)
-    /** Answer, apps, contacts, Settings pages, events, Files and the web rows, each its own card, in that order. */
+    /** Answer, apps, contacts, Settings pages, events, Files, a Definition and the web rows, each its own card, in that order. */
     private val results = LinearLayout(context)
     private val numbers = Numbers(context.resources.configuration.locales[0])
     private val spacer = View(context)
@@ -107,6 +110,12 @@ class SearchOverlay private constructor(
     private var allContacts = false
     /** "Show more" was tapped for this query's Files. */
     private var allFiles = false
+    /** "Show more" was tapped for this query's Definition. */
+    private var allSenses = false
+    /** The dictionary's state when the results were last laid out; a change lays them out again. */
+    private var dictionaryState: Dictionary.State? = null
+    /** The download's percentage on a Definition card that's waiting for it. */
+    private var progressLabel: TextView? = null
     /** Apps showing for this query; "Show more" adds [AppMatch.MORE]. */
     private var appsShown = AppMatch.SHOWN
     private var shownQuery = ""
@@ -127,6 +136,9 @@ class SearchOverlay private constructor(
         val events: List<CalendarEvent>,
         val files: List<FoundFile>,
         val hidePersonal: Boolean,
+        /** What the query asks to define, if it's a word at all, and what the dictionary has for it. */
+        val ask: Definitions.Ask?,
+        val definition: Definitions.Found?,
     )
 
     private val back = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { close() } else null
@@ -308,7 +320,11 @@ class SearchOverlay private constructor(
         if (ask != asked) return null
         // Asked of Android's file index for each query: it can hold tens of thousands of files, too many to keep.
         val files = if (hidePersonal) emptyList() else Files.search(c, query)
-        return Found(query, matched, people, pages, upcoming, files, hidePersonal)
+        if (ask != asked) return null
+        // A dictionary entry is nobody's, so it shows while locked whatever the lock screen hides.
+        val define = Definitions.ask(query)
+        val definition = define?.let { Dictionary.lookup(c, it.word) }
+        return Found(query, matched, people, pages, upcoming, files, hidePersonal, define, definition)
     }
 
     /** Lays out what [find] matched, under the answer and over the web row. */
@@ -321,14 +337,18 @@ class SearchOverlay private constructor(
         if (query != shownQuery) {
             allContacts = false
             allFiles = false
+            allSenses = false
             appsShown = AppMatch.SHOWN
         }
         shownQuery = query
         results.removeAllViews()
+        dictionaryState = Dictionary.state()
+        progressLabel = null
         Answer.of(query, numbers)?.let { a ->
             val card = when (a) {
                 is Answer.Currency -> currencyCard(a.query)
                 is Answer.Clock -> clockCard(a.command)
+                is Answer.Define -> defineCard(a.word, found.definition)
                 else -> answerCard(a)
             }
             card?.let {
@@ -362,6 +382,9 @@ class SearchOverlay private constructor(
                 listOfNotNull(if (visible.size < files.size) showMoreRow(files.size - visible.size) { allFiles = true } else null)
             results.addView(card(R.string.search_files, rows), cardLp())
         }
+        // A bare word's Definition sits low, so a word that's also an app's name (camera, clock) keeps the app first.
+        val bare = found.definition?.takeIf { found.ask?.explicit == false }
+        if (bare != null) results.addView(card(R.string.search_definition, listOf(definitionView(bare))), cardLp())
         if (found.hidePersonal) results.addView(card(null, listOf(unlockRow())), cardLp())
         results.addView(card(null, listOf(webRow(query)) + handoffRows(query)), cardLp())
         resultsScroll.scrollTo(0, 0)
@@ -408,6 +431,7 @@ class SearchOverlay private constructor(
             }
             is Answer.Currency -> return currencyCard(a.query)
             is Answer.Clock -> return clockCard(a.command)
+            is Answer.Define -> return defineCard(a.word, shown?.definition)
         }
         return resultCard(small, big, context.getString(R.string.search_tap_to_copy)) { copy(copy) }
     }
@@ -467,6 +491,117 @@ class SearchOverlay private constructor(
         host.guarded {
             Prefs.currencyRates = true
             if (host.keepsSearchAfterUnlock) refresh() else SearchActivity.open(host.context, query)
+        }
+    }
+
+    /**
+     * An explicit `define …` (ADR 0026): the Definition when the dictionary has the word. Without
+     * the dictionary, the card offers to get it; while it downloads, it shows how far along it is.
+     */
+    private fun defineCard(word: String, found: Definitions.Found?): View {
+        if (found != null) return card(null, listOf(definitionView(found)))
+        val size = android.text.format.Formatter.formatShortFileSize(context, Dictionary.DOWNLOAD_BYTES)
+        return when (dictionaryState) {
+            Dictionary.State.OFF -> resultCard(word, context.getString(R.string.search_definitions_off_title),
+                context.getString(R.string.search_definitions_off_desc, size)) { turnOnDefinitions() }
+            Dictionary.State.DOWNLOADING -> resultCard(word, progressText(),
+                context.getString(R.string.search_definitions_loading_desc, size)) {}.also { card ->
+                progressLabel = (card as ViewGroup).getChildAt(1) as TextView
+            }
+            Dictionary.State.FAILED -> resultCard(word, context.getString(R.string.search_definitions_failed),
+                context.getString(R.string.search_definitions_failed_desc)) {}
+            else -> resultCard(word, context.getString(R.string.search_definition_none),
+                context.getString(R.string.search_definition_none_desc)) {}
+        }
+    }
+
+    private fun progressText() = context.getString(R.string.search_definitions_loading, Dictionary.progress)
+
+    /**
+     * A word's Definition: the word and its pronunciation, then each part of speech with its senses
+     * numbered and an example under each. The first [Definitions.SHOWN] senses show; "Show more"
+     * opens the rest in place. A form of another word says which (geese → goose).
+     */
+    private fun definitionView(f: Definitions.Found): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        val inner = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(12))
+        }
+        if (f.inflected) inner.addView(Ui.text(context, 13f, pal.textSecondary, lines = 2).apply {
+            text = context.getString(R.string.search_definition_form, f.typed.trim(), f.word)
+        })
+        inner.addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.BOTTOM
+            addView(Ui.text(context, 26f, pal.text, bold = true, lines = 2).apply { text = f.word }, LinearLayout.LayoutParams(-2, -2))
+            f.entries.firstNotNullOfOrNull { it.ipa }?.let { ipa ->
+                addView(Ui.text(context, 15f, pal.textSecondary, lines = 1).apply {
+                    text = context.getString(R.string.search_definition_ipa, ipa)
+                    setPadding(dp(10), 0, 0, dp(3))
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+        }, Ui.lp().apply { if (f.inflected) topMargin = dp(2) })
+        var left = if (allSenses) Int.MAX_VALUE else Definitions.SHOWN
+        for (e in f.entries) {
+            if (left <= 0) break
+            inner.addView(Ui.text(context, 14f, pal.accent, lines = 1).apply {
+                setText(when (e.pos) {
+                    Definitions.Pos.NOUN -> R.string.definition_noun
+                    Definitions.Pos.VERB -> R.string.definition_verb
+                    Definitions.Pos.ADJECTIVE -> R.string.definition_adjective
+                    Definitions.Pos.ADVERB -> R.string.definition_adverb
+                })
+                setTypeface(typeface, android.graphics.Typeface.ITALIC)
+            }, Ui.lp().apply { topMargin = dp(10) })
+            e.senses.take(left).forEachIndexed { i, s ->
+                inner.addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(Ui.text(context, 15f, pal.textSecondary, lines = 1).apply { text = context.getString(R.string.search_definition_number, i + 1) },
+                        LinearLayout.LayoutParams(dp(26), -2))
+                    addView(LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addView(Ui.text(context, 15f, pal.text, lines = 8).apply { text = s.definition })
+                        s.example?.let { ex ->
+                            addView(Ui.text(context, 14f, pal.textSecondary, lines = 4).apply {
+                                text = context.getString(R.string.search_definition_example, ex)
+                                setTypeface(typeface, android.graphics.Typeface.ITALIC)
+                            }, Ui.lp().apply { topMargin = dp(2) })
+                        }
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                }, Ui.lp().apply { topMargin = dp(6) })
+            }
+            left -= e.senses.size
+        }
+        addView(inner, Ui.lp())
+        val hidden = Definitions.total(f.entries) - Definitions.SHOWN
+        if (!allSenses && hidden > 0) addView(showMoreRow(hidden) { allSenses = true }, Ui.lp())
+    }
+
+    /**
+     * Turning on Definitions starts a download, so on the lock screen it waits for an unlock, as
+     * Currency rates and Settings do. Search then shows how far along it is.
+     */
+    private fun turnOnDefinitions() {
+        if (!locked()) {
+            Dictionary.turnOn(context)
+            refresh()
+            return
+        }
+        val query = field.text.toString()
+        hideKeyboard()
+        host.guarded {
+            Dictionary.turnOn(host.context)
+            if (host.keepsSearchAfterUnlock) refresh() else SearchActivity.open(host.context, query)
+        }
+    }
+
+    /** Progress moves the card's percentage; anything else (done, failed) lays the results out again. */
+    private val onDictionary: () -> Unit = {
+        if (Dictionary.state() != dictionaryState) {
+            if (shown?.ask != null) refreshWhenShown()
+        } else {
+            progressLabel?.text = progressText()
         }
     }
 
@@ -924,6 +1059,7 @@ class SearchOverlay private constructor(
         }
         // The keyboard only comes up once the field is in a focused window.
         post(::focusField)
+        Dictionary.watch(onDictionary)
         if (stale) {
             stale = false
             refresh()
@@ -934,7 +1070,9 @@ class SearchOverlay private constructor(
         if (Build.VERSION.SDK_INT >= 31) blurred.forEach { it.setRenderEffect(null) }
         blurred.clear()
         if (Build.VERSION.SDK_INT >= 33) findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(back!!)
+        Dictionary.unwatch(onDictionary)
         super.onDetachedFromWindow()
+
     }
 
     // --- Swipe up (once the results can't scroll further) closes it.

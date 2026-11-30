@@ -20,6 +20,7 @@ object SearchSetup {
         CONTACTS,
         CALLS,
         CURRENCY,
+        DEFINITIONS,
         CALENDAR,
         FILES,
         WIDGET,
@@ -33,6 +34,7 @@ object SearchSetup {
         Step.CONTACTS -> Prefs.searchContacts && granted(ctx, Manifest.permission.READ_CONTACTS)
         Step.CALLS -> Prefs.searchCalls && granted(ctx, Manifest.permission.CALL_PHONE)
         Step.CURRENCY -> Prefs.currencyRates
+        Step.DEFINITIONS -> Prefs.definitions
         Step.CALENDAR -> Prefs.searchCalendar && granted(ctx, Manifest.permission.READ_CALENDAR)
         Step.FILES -> Files.on(ctx)
         Step.WIDGET -> widgetPlaced(ctx)
@@ -68,6 +70,8 @@ object SearchSetup {
         Step.CONTACTS -> R.string.search_find_contacts
         Step.CALLS -> R.string.search_calls
         Step.CURRENCY -> R.string.search_currency_rates
+        Step.DEFINITIONS -> R.string.search_definitions
+
         Step.CALENDAR -> R.string.search_find_calendar
         Step.FILES -> R.string.search_find_files
         Step.WIDGET -> R.string.search_setup_widget
