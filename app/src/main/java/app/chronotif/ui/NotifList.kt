@@ -594,10 +594,16 @@ class NotifList(
             if (!c.redacted) onToggleExpand(e, e.key)
             return
         }
+        // A call screen shows over the lock screen, as from the system shade, so going back to the call needs no unlock.
+        if (onLock && e.kind == Kind.CALL) {
+            if (source.open(host.context, e)) host.launched()
+            return
+        }
         host.guarded { if (source.open(host.context, e)) host.launched() }
     }
 
     override fun onToggleExpand(e: Entry, id: String) {
+
         // A latest message card can be open under the notification's key (focus); closing closes both.
         val wasOpen = expanded.remove(id) or (id.startsWith("${e.key}#") && expanded.remove(e.key))
         if (!wasOpen) expanded += id

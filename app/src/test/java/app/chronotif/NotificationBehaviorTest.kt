@@ -2171,6 +2171,47 @@ class NotificationBehaviorTest {
         }
     }
 
+    // --- Calls on the lock screen ---
+
+    private fun ongoingCall(): Entry = post(
+        Notification.Builder(context, "calls").setSmallIcon(android.R.drawable.ic_menu_call)
+            .setContentTitle("Maya").setContentText("Ongoing voice call")
+            .setCategory(Notification.CATEGORY_CALL).setOngoing(true)
+            .setContentIntent(android.app.PendingIntent.getActivity(context, 0,
+                Intent("example.CALL_SCREEN").setPackage(context.packageName), android.app.PendingIntent.FLAG_IMMUTABLE))
+            .build(),
+        time = System.currentTimeMillis() - 120_000, id = 7, pkg = "example.voip")
+
+    @Test
+    fun aCallInProgressDoesNotKeepTheLockScreenViewAwayButARingingOneDoes() {
+        shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
+        Prefs.lockMode = Prefs.LOCK_WHEN_NEW
+        plain("Lunch?", 4000, 2, "example.chat")
+        assertEquals(Kind.CALL, ongoingCall().kind)
+        val audio = context.getSystemService(android.media.AudioManager::class.java)
+        // A VoIP call holds this mode for as long as it lasts; on 2026-11-30 a WhatsApp call kept the view away for hours.
+        audio.mode = android.media.AudioManager.MODE_IN_COMMUNICATION
+        assertTrue(LockPolicy.shouldShow(context))
+        audio.mode = android.media.AudioManager.MODE_IN_CALL
+        assertTrue(LockPolicy.shouldShow(context))
+        audio.mode = android.media.AudioManager.MODE_RINGTONE
+        assertFalse("Never over a call ringing in", LockPolicy.shouldShow(context))
+        audio.mode = android.media.AudioManager.MODE_NORMAL
+    }
+
+    @Test
+    fun tappingTheCallCardOnTheLockScreenGoesBackToTheCallWithoutUnlocking() {
+        ongoingCall()
+        withLockView { activity ->
+            val title = views(activity.window.decorView).filterIsInstance<TextView>().first { it.text.toString() == "Maya" }
+            generateSequence(title as View) { it.parent as? View }.first { it.hasOnClickListeners() }.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("Still locked", context.getSystemService(KeyguardManager::class.java).isKeyguardLocked)
+            assertEquals("example.CALL_SCREEN", shadowOf(context as Application).nextStartedActivity?.action)
+            assertTrue("Out of the call screen's way", activity.isFinishing)
+        }
+    }
+
     // --- Search over the lock screen ---
 
     @Test

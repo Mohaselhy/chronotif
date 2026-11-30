@@ -103,12 +103,15 @@ object LockPolicy {
         }
     }
 
-    /** Never cover a ringing call or an alarm/call screen that just launched full-screen. */
+    /**
+     * Never cover a ringing call or an alarm/call screen that just launched full-screen. A call
+     * in progress doesn't count: the view shows it as a card, and the call screen is a tap away.
+     * Taking the phone from the ear turns the screen on without a screen-on broadcast, so the view
+     * never comes up mid-call on its own.
+     */
     private fun busy(context: Context): Boolean {
-        val mode = context.getSystemService(AudioManager::class.java).mode
-        if (mode == AudioManager.MODE_RINGTONE || mode == AudioManager.MODE_IN_CALL ||
-            mode == AudioManager.MODE_IN_COMMUNICATION
-        ) return true
+        if (context.getSystemService(AudioManager::class.java).mode == AudioManager.MODE_RINGTONE) return true
+
         val now = System.currentTimeMillis()
         return NotifStore.visible().any {
             it.n.fullScreenIntent != null && now - it.sbn.postTime < 60_000 &&
