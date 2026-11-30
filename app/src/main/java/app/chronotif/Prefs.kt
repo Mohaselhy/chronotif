@@ -566,12 +566,12 @@ object Prefs {
         get() = sp.getString("update_failed_version", null)
         set(v) = sp.edit().putString("update_failed_version", v).apply()
 
-    /** The newest version a daily check found while Auto-update was off. */
+    /** The newest version Update available asked about. */
     var updateAvailable: String?
         get() = sp.getString("update_available", null)
         set(v) = sp.edit().putString("update_available", v).apply()
 
-    /** The version Update available last notified about; each build is notified once. */
+    /** The version Update available last notified about; a Nightly build is notified once (ADR 0027). */
     var updateOffered: String?
         get() = sp.getString("update_offered", null)
         set(v) = sp.edit().putString("update_offered", v).apply()

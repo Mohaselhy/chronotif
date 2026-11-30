@@ -678,11 +678,11 @@
             <details>
               <summary>How do updates work?</summary>
               <p>
-                Chronotif checks GitHub Releases once a day. <em>Update automatically</em> is on unless
-                you turn it off: a newer version downloads on Wi-Fi with the battery not low, so it
-                never uses your mobile data, and is verified against the release’s
-                <code>.sha256</code> file and installed. With it off, you get one notification per new
-                version, and a tap installs it. <em>Check for updates</em> works on demand, on any
+                Chronotif checks GitHub Releases once a day and downloads a newer version (under
+                1 MB) on any network, verified against the release’s <code>.sha256</code> file.
+                <em>Install updates by themselves</em> is on unless you turn it off: it installs
+                without asking where Android allows it. Otherwise a notification asks, and a tap
+                installs it; on Stable it reminds you each day until you do. <em>Check for updates</em> works on demand, on any
                 network, and you can always install a newer APK from Releases by hand. Android only
                 accepts an update signed with the same key as the installed app.
               </p>

@@ -16,7 +16,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
-import android.net.ConnectivityManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
@@ -35,9 +34,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
- * Auto-update from GitHub Releases (ADR 0025): it finds the newest release tag on github.com and
- * downloads the APK plus its `.sha256`. On unless turned off. With it off, the daily check only
- * posts Update available, once per build, and installing takes a tap.
+ * Updates from GitHub Releases (ADR 0027): the daily check finds the newest release tag on
+ * github.com and downloads the APK plus its `.sha256` on any network. With Auto-update on, and
+ * Android allowing it, the update installs by itself. Otherwise Android asks first, and that
+ * question is Update available: on Stable it comes back each day until installed, on Nightly
+ * once per build.
  *
  * It reads github.com pages, not api.github.com, whose anonymous quota of 60 requests an hour is
  * shared by everyone behind the same IP address (ADR 0006). CI names the assets after the tag, so
@@ -51,7 +52,7 @@ object Updater {
     private const val REPO = "https://github.com/nagarete/chronotif"
     private const val MAX_APK_BYTES = 50L shl 20
     private const val JOB_ID = 1
-    /** The one-off install that waits for Wi-Fi after a daily check found an update on mobile data. */
+    /** The one-off install that waits for the battery after a daily check found it low. */
     const val INSTALL_JOB_ID = 2
     /** Raised when the job's constraints change, so jobs scheduled by an older version are rescheduled. */
     private const val JOB_VERSION = 3
@@ -59,15 +60,13 @@ object Updater {
     private const val CHANNEL = "updates"
     private const val NOTIF_ID = 1
     const val EXTRA_VERSION = "version"
-    /** Opens Settings on Updates and installs the newest version, from Update available. */
-    const val ACTION_INSTALL = "app.chronotif.INSTALL_UPDATE"
 
     class Release(val version: String, val apkUrl: String, val sumUrl: String)
 
     /** GitHub refused the request, most often because this IP address made too many. */
     class RateLimited : IOException("rate limited")
 
-    /** The daily check was stopped, or auto-update was turned off while it ran. */
+    /** The daily check was stopped. */
     private class Stopped : IOException("stopped")
 
     /** GitHub answered with an HTTP status other than the expected one. */
@@ -84,13 +83,13 @@ object Updater {
         CURRENT("current"),
         /** An automatic check passed over a version that failed to install before. */
         SKIPPED("skipped"),
-        /** Auto-update is off, so Update available was posted (or had been for this build). */
+        /** Update available was already shown for this Nightly build, so it isn't asked again. */
         AVAILABLE("available"),
-        /** Auto-update is on, and the download waits for Wi-Fi and a battery that isn't low. */
+        /** The update would install by itself, and waits for a battery that isn't low. */
         WAITING("waiting"),
         /** Handed to Android's installer; one of the outcomes below follows. */
         INSTALLING("installing"),
-        /** Android asks the user to confirm the install. */
+        /** Update available: Android asks the user to confirm the install. */
         CONFIRM("confirm"),
         /** The user dismissed Android's confirmation. */
         DISMISSED("dismissed"),
@@ -99,7 +98,7 @@ object Updater {
         RATE_LIMITED("rate_limited"),
         HTTP("http"),
         CHECKSUM("checksum"),
-        /** Android stopped the daily check, most often because Wi-Fi went or the battery got low. */
+        /** Android stopped the daily check, most often because the network went or the battery got low. */
         STOPPED("stopped"),
         /** No connection, a timeout, or any other failure. */
         ERROR("error"),
@@ -119,10 +118,6 @@ object Updater {
             if (stopped) throw Stopped()
         }
 
-        /** Throws [Stopped] once the job is stopped, or a daily check's download finds Auto-update off. */
-        fun goOnInstalling() {
-            if (stopped || (!manual && !Prefs.autoUpdate)) throw Stopped()
-        }
     }
 
     /** True while the setup screen is visible, so install prompts open directly instead of notifying. */
@@ -158,17 +153,19 @@ object Updater {
 
     /**
      * Keeps the daily check scheduled, whether or not Auto-update is on: with it off, the check
-     * still posts Update available. Cheap; called on every app start.
+     * still downloads the update and asks. Cheap; called on every app start.
      */
     fun sync(context: Context) {
         val js = context.getSystemService(JobScheduler::class.java)
-        if (!Prefs.autoUpdate) js.cancel(INSTALL_JOB_ID)
+        // Older versions kept the install waiting for Wi-Fi; it now runs on any network.
+        @Suppress("DEPRECATION")
+        if (js.getPendingJob(INSTALL_JOB_ID)?.networkType == JobInfo.NETWORK_TYPE_UNMETERED) js.cancel(INSTALL_JOB_ID)
         // A job an older version scheduled keeps its old constraints until it's replaced.
         if (js.getPendingJob(JOB_ID)?.extras?.getInt(KEY_JOB_VERSION) == JOB_VERSION) return
         val job = JobInfo.Builder(JOB_ID, ComponentName(context, UpdateJob::class.java))
             .setPeriodic(TimeUnit.DAYS.toMillis(1))
-            // The check reads a redirect or a small feed, so it runs on any network; only the
-            // APK's download waits for Wi-Fi (see [waitForWifi]).
+            // The check reads a redirect or a small feed and the APK is under 1 MB (ADR 0027),
+            // so it runs on any network.
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setExtras(PersistableBundle().apply { putInt(KEY_JOB_VERSION, JOB_VERSION) })
             .build()
@@ -177,36 +174,48 @@ object Updater {
     }
 
     /**
-     * Many people pay for mobile data, so Auto-update's download waits for Wi-Fi or another
-     * unmetered network, with the battery not low, in a one-off job that runs the check again.
+     * Installing restarts the listener and the Panel, so an install that needs no tap waits for
+     * a battery that isn't low, in a one-off job that runs the check again (ADR 0027).
      */
-    private fun waitForWifi(context: Context) {
+    private fun waitForBattery(context: Context) {
         val job = JobInfo.Builder(INSTALL_JOB_ID, ComponentName(context, UpdateJob::class.java))
-            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setRequiresBatteryNotLow(true)
             .build()
         runCatching { context.getSystemService(JobScheduler::class.java).schedule(job) }
     }
 
-    /** The download can start now: on an unmetered network with the battery not low. */
-    private fun canDownload(context: Context): Boolean {
-        val cm = context.getSystemService(ConnectivityManager::class.java)
-        if (cm.isActiveNetworkMetered) return false
+    /** The battery isn't low. */
+    private fun batteryOk(context: Context): Boolean {
         // A sticky broadcast: registering for it with no receiver just reads the last one.
         val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         return battery?.getBooleanExtra(BatteryManager.EXTRA_BATTERY_LOW, false) != true
     }
+
+    /**
+     * The install will stop for Android's question: Auto-update is off, Android is older than 12,
+     * or "Install unknown apps" isn't allowed for Chronotif.
+     */
+    fun needsTap(context: Context): Boolean =
+        !Prefs.autoUpdate || Build.VERSION.SDK_INT < 31 || !context.packageManager.canRequestPackageInstalls()
+
+    /**
+     * A Nightly build comes most days and brings its own Update available, so one already asked
+     * about isn't asked again (ADR 0027). Stable asks each day until it's installed.
+     */
+    internal fun alreadyAsked(context: Context, version: String): Boolean =
+        Prefs.nightlyUpdates && Prefs.updateOffered == version && needsTap(context)
 
     // --- Check / download / install ---
 
     /**
      * Checks for a newer release and, if there is one, downloads and installs it, on a background
      * thread. Progress goes to [status]. [manual] checks also retry a version that failed to
-     * install before. A [wifiJob] run is the one-off job that waited for Wi-Fi, so it downloads
-     * at once. Returns false, without calling [done], when a check is already running.
+     * install before. A [batteryJob] run is the one-off job that waited for the battery, so it
+     * installs at once. Returns false, without calling [done], when a check is already running.
      * [done] runs on the main thread unless the check was stopped.
      */
-    fun run(context: Context, manual: Boolean, wifiJob: Boolean = false, done: () -> Unit = {}): Boolean {
+    fun run(context: Context, manual: Boolean, batteryJob: Boolean = false, done: () -> Unit = {}): Boolean {
         val app = context.applicationContext
         if (!running.compareAndSet(false, true)) return false
         val c = Check(manual)
@@ -236,15 +245,14 @@ object Updater {
                         outcome(Outcome.SKIPPED, manual = manual)
                         status(R.string.update_skipped, r.version)
                     }
-                    !manual && !Prefs.autoUpdate -> {
-                        offer(app, r.version)
+                    !manual && alreadyAsked(app, r.version) -> {
                         outcome(Outcome.AVAILABLE, manual = manual)
                         status(R.string.update_available_status, r.version)
                     }
-                    // The Wi-Fi job's constraints were checked by JobScheduler; asking again could
-                    // disagree (a VPN reads as metered) and reschedule it forever.
-                    !manual && !wifiJob && !canDownload(app) -> {
-                        waitForWifi(app)
+                    // The battery job's constraint was checked by JobScheduler; asking again could
+                    // disagree and reschedule it forever.
+                    !manual && !batteryJob && !needsTap(app) && !batteryOk(app) -> {
+                        waitForBattery(app)
                         outcome(Outcome.WAITING, manual = manual)
                         status(R.string.update_waiting, r.version)
                     }
@@ -264,8 +272,6 @@ object Updater {
                 // A stopped check's connection was cut from another thread, so any error after a stop is the stop.
                 halted = e is Stopped || c.stopped
                 when {
-                    // Auto-update turned off mid-check isn't a failure worth keeping.
-                    halted && !c.stopped -> Unit
                     halted -> outcome(Outcome.STOPPED, manual = manual)
                     e is HttpFailure -> outcome(Outcome.HTTP, e.code, manual)
                     e is BadChecksum -> outcome(Outcome.CHECKSUM, manual = manual)
@@ -352,7 +358,7 @@ object Updater {
                 val buf = ByteArray(64 * 1024)
                 var total = 0L
                 while (true) {
-                    c.goOnInstalling()
+                    c.goOn()
                     val n = input.read(buf)
                     if (n < 0) break
                     total += n
@@ -378,7 +384,11 @@ object Updater {
             setAppPackageName(context.packageName)
             setSize(apk.length())
             if (Build.VERSION.SDK_INT >= 31) {
-                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                // With Auto-update off, Android always asks, even where it could install silently.
+                setRequireUserAction(
+                    if (Prefs.autoUpdate) PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED
+                    else PackageInstaller.SessionParams.USER_ACTION_REQUIRED,
+                )
             }
         }
         val id = installer.createSession(params)
@@ -388,8 +398,7 @@ object Updater {
                     apk.inputStream().use { it.copyTo(out) }
                     session.fsync(out)
                 }
-                // Auto-update may have been turned off during the download.
-                c.goOnInstalling()
+                c.goOn()
             val result = Intent(context, UpdateReceiver::class.java)
                 .setAction(UpdateReceiver.ACTION_STATUS)
                 .putExtra(EXTRA_VERSION, version)
@@ -451,18 +460,17 @@ object Updater {
     }
 
     /**
-     * Update available: a notice for [version], posted once per build, so swiping it away is
-     * enough. Its tap opens Settings, which installs it. Settings also offers it while it's newer.
+     * Update available: [version] is downloaded and [confirm] is Android's question, so one tap
+     * installs it. Settings also offers it while it's newer. It can be swiped away; the next daily
+     * check asks again on Stable.
      */
-    internal fun offer(context: Context, version: String) {
+    internal fun offer(context: Context, version: String, confirm: Intent) {
         Prefs.updateAvailable = version
-        // Blocked notifications don't use up the build's one notice: it shows once they're allowed.
-        if (Prefs.updateOffered == version || !canNotify(context)) return
+        // Blocked notifications don't use up a Nightly build's one notice: it shows once they're allowed.
+        if (!canNotify(context)) return
         Prefs.updateOffered = version
         val tap = PendingIntent.getActivity(
-            context, 2,
-            Intent(context, SetupActivity::class.java).setAction(ACTION_INSTALL)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            context, 1, confirm,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         notify(
@@ -501,15 +509,15 @@ object Updater {
 }
 
 /**
- * The daily background check, on any network, and the one-off run that downloads an update once
- * Wi-Fi is back and the battery isn't low.
+ * The daily background check, on any network, and the one-off run that installs an update once
+ * the battery isn't low.
  */
 class UpdateJob : JobService() {
     // False when a check from Settings is already running: it does this job's work.
     override fun onStartJob(params: JobParameters): Boolean =
-        Updater.run(this, manual = false, wifiJob = params.jobId == Updater.INSTALL_JOB_ID, done = { jobFinished(params, false) })
+        Updater.run(this, manual = false, batteryJob = params.jobId == Updater.INSTALL_JOB_ID, done = { jobFinished(params, false) })
 
-    // True: a download cut short by leaving Wi-Fi tries again when the constraints hold, not a day later.
+    // True: a download cut short by losing the network tries again when the constraints hold, not a day later.
     override fun onStopJob(params: JobParameters): Boolean {
         Updater.stopDaily()
         return true
@@ -548,21 +556,14 @@ class UpdateReceiver : BroadcastReceiver() {
                 if (Updater.foreground) {
                     context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 } else {
-                    val pi = PendingIntent.getActivity(
-                        context, 1, confirm,
-                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                    )
-                    Updater.notify(
-                        context, context.getString(R.string.update_ready_title, version),
-                        context.getString(R.string.update_ready_body), pi,
-                    )
+                    Updater.offer(context, version, confirm)
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> {
                 Updater.outcome(Updater.Outcome.INSTALLED)
                 Updater.clearNotification(context)
             }
-            // Dismissing the system prompt isn't a failure; the next daily check asks again.
+            // Dismissing the system prompt isn't a failure; on Stable the next daily check asks again.
             PackageInstaller.STATUS_FAILURE_ABORTED -> Updater.outcome(Updater.Outcome.DISMISSED)
             else -> {
                 Updater.outcome(Updater.Outcome.INSTALL_FAILED, status)

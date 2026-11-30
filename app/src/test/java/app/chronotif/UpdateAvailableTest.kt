@@ -5,6 +5,7 @@ package app.chronotif
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -17,19 +18,24 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Auto-update is on unless turned off, and Update available notifies once per build (ADR 0025). */
+/**
+ * Auto-update is on unless turned off (ADR 0025), and Update available reaches every install:
+ * each day on Stable, once per build on Nightly (ADR 0027).
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class UpdateAvailableTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
     private val saved get() = context.getSharedPreferences("chronotif", Context.MODE_PRIVATE)
     private val nm get() = context.getSystemService(NotificationManager::class.java)
+    private val confirm = Intent("android.content.pm.action.CONFIRM_INSTALL")
 
     @Before
     fun setUp() {
         saved.edit().clear().commit()
         Prefs.init(context)
         nm.cancelAll()
+        shadowOf(context.packageManager).setCanRequestPackageInstalls(false)
     }
 
     @Test
@@ -46,27 +52,46 @@ class UpdateAvailableTest {
     }
 
     @Test
-    fun eachBuildIsNotifiedOnceSoSwipingItAwayIsEnough() {
-        Updater.offer(context, "9.0.0")
+    fun updateAvailableShowsEachTimeItIsAskedSoStableRemindsDaily() {
+        // The channel defaults to Nightly in nightly builds, which CI tests.
+        Prefs.nightlyUpdates = false
+        Updater.offer(context, "9.0.0", confirm)
         assertEquals(1, shadowOf(nm).allNotifications.size)
         nm.cancelAll()
 
-        Updater.offer(context, "9.0.0")
-        assertEquals(0, shadowOf(nm).allNotifications.size)
-        assertEquals("9.0.0", Updater.available)
-
-        Updater.offer(context, "9.0.1-nightly.1")
+        Updater.offer(context, "9.0.0", confirm)
         assertEquals(1, shadowOf(nm).allNotifications.size)
+        assertEquals("9.0.0", Updater.available)
+        assertFalse(Updater.alreadyAsked(context, "9.0.0"))
     }
 
     @Test
-    fun blockedNotificationsDontUseUpTheBuildsNotice() {
+    fun aNightlyBuildIsAskedAboutOnce() {
+        Prefs.nightlyUpdates = true
+        Updater.offer(context, "9.0.1-nightly.1", confirm)
+        assertTrue(Updater.alreadyAsked(context, "9.0.1-nightly.1"))
+        assertFalse(Updater.alreadyAsked(context, "9.0.1-nightly.2"))
+    }
+
+    @Test
+    fun aNightlyThatCanInstallByItselfIsNeverHeldBack() {
+        Prefs.nightlyUpdates = true
+        Updater.offer(context, "9.0.1-nightly.1", confirm)
+        shadowOf(context.packageManager).setCanRequestPackageInstalls(true)
+        assertFalse(Updater.alreadyAsked(context, "9.0.1-nightly.1"))
+
+        Prefs.autoUpdate = false
+        assertTrue(Updater.alreadyAsked(context, "9.0.1-nightly.1"))
+    }
+
+    @Test
+    fun blockedNotificationsDontUseUpANightlyBuildsNotice() {
         shadowOf(nm).setNotificationsEnabled(false)
-        Updater.offer(context, "9.0.0")
+        Updater.offer(context, "9.0.0", confirm)
         assertNull(Prefs.updateOffered)
 
         shadowOf(nm).setNotificationsEnabled(true)
-        Updater.offer(context, "9.0.0")
+        Updater.offer(context, "9.0.0", confirm)
         assertEquals(1, shadowOf(nm).allNotifications.size)
     }
 

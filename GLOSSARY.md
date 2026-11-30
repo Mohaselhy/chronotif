@@ -112,11 +112,11 @@ A build of the next Stable while it is still being tested, and the update channe
 _Avoid_: Beta, preview, dev build
 
 **Auto-update**:
-Chronotif installing new builds of its channel, Stable or Nightly, by itself. On unless turned off; the setting reads *Update automatically*.
+Chronotif installing new builds of its channel, Stable or Nightly, without a tap, where Android allows it. On unless turned off; the setting reads *Install updates by themselves*.
 _Avoid_: Self-update, OTA, opt-in updater
 
 **Update available**:
-The notice that a newer build of the channel is out and installs with one tap, for installs with Auto-update off.
+The notice that a newer build is downloaded and installs with one tap, when Auto-update is off or Android won't let it install without asking. On Stable it returns each day until installed; on Nightly it shows once per build.
 _Avoid_: Update prompt, nag
 
 **Release notes**:

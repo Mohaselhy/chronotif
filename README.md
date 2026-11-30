@@ -117,8 +117,8 @@ Return to Chronotif and grant access again. On HyperOS, the switch is under
 **App info → Advanced settings**.
 
 See the [installation guide](docs/guide.md#install) for screenshots, Xiaomi permissions,
-and help with installation problems. Chronotif updates itself from Releases unless you turn
-that off under **Updates**, and you can always install newer APKs from Releases yourself. Under **Updates**, choose **Stable**
+and help with installation problems. Chronotif checks Releases once a day and installs
+updates by itself unless you turn that off under **Updates**; then a notification asks first. You can always install newer APKs from Releases yourself. Under **Updates**, choose **Stable**
 for published stable releases or **Nightly** for changes still being tested. Both use the same
 app and keep your settings. Switching back to Stable waits for a newer stable release.
 If your installed version has no channel setting, install a nightly APK once to opt in.
@@ -157,7 +157,7 @@ other apps' screen content; notification content comes separately through notifi
 
 The app has no third-party dependencies and responds to system events without polling,
 a foreground service, or wakelocks. It goes online for five things. Three are download-only: the
-GitHub updater, on unless turned off under *Settings → Updates*; Search's currency rates from the
+GitHub updater, once a day; Search's currency rates from the
 European Central Bank, on by default and switched off under *Settings → Search*, which download only
 when you type a currency; and Search's dictionary for Definitions, off until you turn it on under
 *Settings → Search*, which downloads Open English WordNet (CC BY 4.0) once from this repo's GitHub

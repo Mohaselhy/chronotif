@@ -617,17 +617,17 @@
     <string name="usage_notice_off">Turn off</string>
 
     <string name="setup_updates">Updates</string>
-    <string name="update_auto">Update automatically</string>
-    <string name="update_auto_desc">Chronotif checks GitHub Releases once a day. With this on, it downloads a new version on Wi-Fi and installs it; with it off, it only tells you. Android asks you to confirm unless “Install unknown apps” is allowed for Chronotif.</string>
+    <string name="update_auto">Install updates by themselves</string>
+    <string name="update_auto_desc">Chronotif checks GitHub Releases once a day and downloads a new version. With this on, it installs it by itself when “Install unknown apps” is allowed. With it off, or without that, you get a notification and tap to install. On Stable it reminds you each day.</string>
     <string name="auto_update_notice_title">Chronotif updates itself</string>
-    <string name="auto_update_notice_body">New versions download on Wi-Fi and install by themselves. Allow installs so Android doesn\'t ask each time. Change it any time in Updates.</string>
+    <string name="auto_update_notice_body">New versions download and install by themselves. Allow installs so Android doesn\'t ask each time. Change it any time in Updates.</string>
     <string name="auto_update_notice_allow">Allow installs</string>
     <string name="perm_update_notifications">Update notifications</string>
     <string name="perm_update_notifications_desc">Tell you when an update is out, or when Android needs you to confirm one.</string>
     <string name="update_available_title">Chronotif %s is out</string>
     <string name="update_available_body">Tap to install it.</string>
     <string name="update_available_status">%s is available.</string>
-    <string name="update_waiting">%s will download on Wi-Fi.</string>
+    <string name="update_waiting">%s will install once the battery isn\'t low.</string>
     <string name="update_install_now">Install %s</string>
     <string name="perm_install">Install unknown apps</string>
     <string name="perm_install_desc">Lets updates install without asking each time (Android 12+).</string>
@@ -640,8 +640,6 @@
     <string name="update_installing">Installing %s…</string>
     <string name="update_error">Update check failed: %s</string>
     <string name="update_rate_limited">GitHub is limiting requests from this network. Try again later.</string>
-    <string name="update_ready_title">Chronotif %s is available</string>
-    <string name="update_ready_body">Tap to install the update.</string>
     <string name="update_done_title">Chronotif updated to %s</string>
     <string name="update_done_body">See what\'s new on GitHub Releases.</string>
     <string name="update_failed_title">Couldn\'t install Chronotif %s</string>

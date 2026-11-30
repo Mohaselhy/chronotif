@@ -9,6 +9,7 @@ import android.content.ComponentName
 import android.content.Context
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,14 +63,25 @@ class UpdateJobTest {
     }
 
     @Test
-    fun turningAutoUpdateOffDropsADownloadWaitingForWifi() {
+    fun anInstallAnOlderVersionKeptWaitingForWifiIsDropped() {
         js.schedule(
             JobInfo.Builder(2, ComponentName(context, UpdateJob::class.java))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
                 .build(),
         )
-        Prefs.autoUpdate = false
         Updater.sync(context)
         assertEquals(null, js.getPendingJob(2))
+    }
+
+    @Test
+    fun anInstallWaitingForTheBatteryIsKept() {
+        js.schedule(
+            JobInfo.Builder(2, ComponentName(context, UpdateJob::class.java))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setRequiresBatteryNotLow(true)
+                .build(),
+        )
+        Updater.sync(context)
+        assertNotNull(js.getPendingJob(2))
     }
 }

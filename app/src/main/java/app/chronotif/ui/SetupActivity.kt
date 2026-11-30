@@ -200,16 +200,9 @@ class SetupActivity : Activity() {
             insets
         }
         setContentView(root)
-        // Update available's tap: Updates, with the install under way.
-        val install = savedInstanceState == null && intent?.action == Updater.ACTION_INSTALL
         current = when {
-            install -> Section.UPDATES
             missingPermission() -> Section.GENERAL
             else -> Section.entries.firstOrNull { it.name == Prefs.settingsSection } ?: Section.GENERAL
-        }
-        if (install) {
-            Updater.clearNotification(this)
-            Updater.run(this, manual = true)
         }
         expanded = wide
         show(current)
@@ -1103,7 +1096,7 @@ class SetupActivity : Activity() {
                 open(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
             }
             refreshers += { install.visibility = if (Prefs.autoUpdate) View.VISIBLE else View.GONE }
-            // Without notifications, Update available and Android's install confirmations go unseen.
+            // Without notifications, Update available goes unseen.
             permission(R.string.perm_update_notifications, R.string.perm_update_notifications_desc,
                 granted = { Updater.canNotify(this) }) {
                 // Android's page for Chronotif's notifications covers both being blocked and the Updates channel being off.

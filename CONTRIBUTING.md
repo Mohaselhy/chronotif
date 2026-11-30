@@ -17,7 +17,7 @@ translations and accessibility improvements are always welcome.
   don't copy it.
 - **Local-first and private.** No accounts, and nothing from the user's notifications,
   contacts, calendar or Search ever leaves the device. There are five pieces of network code.
-  Three are download-only: the updater (`Updater.kt`, on unless turned off), which reads public GitHub Releases;
+  Three are download-only: the updater (`Updater.kt`), which reads public GitHub Releases once a day;
   Search's currency rates (`ExchangeRates.kt`), on by default for new installs, which download the
   European Central Bank's public daily rates when a currency is typed (ADR 0008, ADR 0015); and
   Search's dictionary for Definitions (`Dictionary.kt`, ADR 0026), off until turned on, which
@@ -29,7 +29,7 @@ translations and accessibility improvements are always welcome.
   *Settings → Send feedback*, posted to chronotif.com only when they tap Send, and emailed privately
   to the maintainer. A PR that adds other network use won't be merged.
 - **Lightweight.** No polling, wakelocks, alarms or foreground services. Work happens in
-  response to system events. The one exception is the opt-in daily update job. Avoid
+  response to system events. The one exception is the daily update job. Avoid
   dependencies; the app currently has none.
 - **Keep the accessibility service minimal.** `StatusBarSwipe` exists only to place a touch
   area over the status bar and to close the system shade when the Quick Settings tile opens the
