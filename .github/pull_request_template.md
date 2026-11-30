@@ -1,6 +1,9 @@
+<!-- First line: one sentence saying what this PR does, starting "This adds …" for a feature or "This fixes …" for a bug ("This changes …", "This removes …" for the rest). The title starts with the same verb: Add, Fix, Change, Remove. -->
+
 ## What and why
 
-<!-- What does this change, and why? Link the issue if there is one. For a behaviour change, list the decisions grill-with-docs settled. -->
+<!-- Why it's needed, and how it works. Link the issue if there is one. For a behaviour change, list the decisions grill-with-docs settled. -->
+
 
 ## How I tested it
 
