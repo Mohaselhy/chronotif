@@ -47,6 +47,7 @@ import app.chronotif.Tutorial
 import app.chronotif.StatusBarSwipe
 import app.chronotif.Updater
 import app.chronotif.UsageData
+import app.chronotif.core.Appearance
 import app.chronotif.core.SettingMatch
 import app.chronotif.core.SupportAsk
 import kotlin.math.abs
@@ -68,6 +69,7 @@ class SetupActivity : Activity() {
         TUTORIAL(R.string.setup_tutorial, R.drawable.ic_section_tutorial),
         TIPS(R.string.setup_tips, R.drawable.ic_section_tips),
         PANEL(R.string.setup_panel, R.drawable.ic_section_panel),
+        APPEARANCE(R.string.setup_appearance, R.drawable.ic_section_appearance),
         HANDLE(R.string.handle_enabled, R.drawable.ic_section_handle),
         SWIPE(R.string.status_swipe_title, R.drawable.ic_section_swipe),
         LOCK(R.string.setup_lock, R.drawable.ic_lock),
@@ -416,7 +418,7 @@ class SetupActivity : Activity() {
         }, Ui.lp().apply { bottomMargin = dp(6) })
         val groups = listOf(
             null to listOf(Section.GENERAL, Section.TUTORIAL, Section.TIPS),
-            R.string.settings_group_features to listOf(Section.PANEL, Section.HANDLE, Section.SWIPE, Section.LOCK, Section.SEARCH),
+            R.string.settings_group_features to listOf(Section.PANEL, Section.APPEARANCE, Section.HANDLE, Section.SWIPE, Section.LOCK, Section.SEARCH),
             R.string.settings_group_app to listOf(Section.UPDATES, Section.ABOUT, Section.FEEDBACK, Section.SUPPORT),
         )
         for ((title, sections) in groups) {
@@ -510,6 +512,30 @@ class SetupActivity : Activity() {
         Prefs.NEW_PURPLE to R.string.colour_purple,
         Prefs.NEW_UNCHANGED to R.string.colour_unchanged,
     )
+    private val styles = listOf(
+        Appearance.Style.CLASSIC to R.string.style_classic,
+        Appearance.Style.FROSTED to R.string.style_frosted,
+        Appearance.Style.SOLID to R.string.style_solid,
+        Appearance.Style.CLEAR to R.string.style_clear,
+        Appearance.Style.SOFT to R.string.style_soft,
+        Appearance.Style.DEEP to R.string.style_deep,
+        Appearance.Style.SMOKED to R.string.style_smoked,
+        Appearance.Style.BRIGHT to R.string.style_bright,
+    )
+    private val cardColours = listOf(
+        Appearance.CardColour.NEUTRAL to R.string.card_colour_neutral,
+        Appearance.CardColour.TINTED to R.string.card_colour_tinted,
+        Appearance.CardColour.PURE to R.string.card_colour_pure,
+    )
+    private val accents = listOf(
+        Appearance.Accent.WALLPAPER to R.string.accent_wallpaper,
+        Appearance.Accent.BLUE to R.string.colour_blue,
+        Appearance.Accent.GREEN to R.string.colour_green,
+        Appearance.Accent.ORANGE to R.string.colour_orange,
+        Appearance.Accent.RED to R.string.colour_red,
+        Appearance.Accent.PURPLE to R.string.colour_purple,
+        Appearance.Accent.CUSTOM to R.string.accent_custom,
+    )
     private val lockModes = listOf(R.string.lock_off, R.string.lock_new, R.string.lock_any)
     private val dateAligns = listOf(R.string.header_align_top, R.string.header_align_center, R.string.header_align_bottom)
 
@@ -535,6 +561,7 @@ class SetupActivity : Activity() {
             Section.TUTORIAL -> tutorial()
             Section.TIPS -> tips()
             Section.PANEL -> panel()
+            Section.APPEARANCE -> appearance()
             Section.HANDLE -> handle()
             Section.SWIPE -> swipe()
             Section.LOCK -> lock()
@@ -803,6 +830,128 @@ class SetupActivity : Activity() {
         }
         appLevels()
     }
+
+    /**
+     * How the Panel, Search and the lock-screen view look (ADR 0033): a Style, the Backdrop, card
+     * opacity and colours, over a preview that follows every change as it's made.
+     */
+    private fun appearance() {
+        val preview = AppearancePreview(this)
+        group {
+            item(null, content = preview)
+            preview.layoutParams.height = dp(236)
+            item(null, getString(R.string.appearance_try_desc), content = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(button(getString(R.string.open_panel), filled = false) { Panel.open(context) })
+            })
+        }
+        group {
+            tiles(R.string.appearance_style,
+                styles.map { (style, name) -> getString(name) to { AppearancePreview.thumbnail(this, style) } },
+                columns = 4, selected = styles.indexOfFirst { it.first == Prefs.style },
+                note = getString(if (Prefs.style == null) R.string.appearance_style_custom else R.string.appearance_style_desc)) {
+                Prefs.applyStyle(styles[it].first)
+                reshow()
+            }
+        }
+        val offered = Backdrop.offered(this)
+        group(R.string.appearance_backdrop) {
+            slider(R.string.appearance_blur, 100 / Appearance.BLUR_STEP, Prefs.blur / Appearance.BLUR_STEP,
+                label = { blurLabel(it * Appearance.BLUR_STEP) }, onDone = ::reshow) {
+                Prefs.blur = it * Appearance.BLUR_STEP
+                preview.refresh()
+            }
+            if (!offered) item(null, getString(if (Build.VERSION.SDK_INT >= 31) R.string.appearance_blur_off else R.string.appearance_blur_old))
+            // One slider for the dim in use: the blurred one, or the one kept for no blur.
+            val blurs = Backdrop.blurs(this)
+            slider(R.string.appearance_dim, Appearance.DIM_MAX / Appearance.DIM_STEP, dimNow() / Appearance.DIM_STEP,
+                label = { getString(R.string.appearance_dim, it * Appearance.DIM_STEP) }, onDone = ::reshow) {
+                if (blurs) Prefs.dimBlurred = it * Appearance.DIM_STEP else Prefs.dimPlain = it * Appearance.DIM_STEP
+                preview.refresh()
+            }
+            item(null, getString(if (blurs) R.string.appearance_dim_blurred else R.string.appearance_dim_plain))
+        }
+        group(R.string.appearance_cards) {
+            slider(R.string.appearance_opacity,
+                (Appearance.OPACITY_MAX - Appearance.OPACITY_MIN) / Appearance.OPACITY_STEP,
+                (Prefs.cardOpacity - Appearance.OPACITY_MIN) / Appearance.OPACITY_STEP,
+                label = { getString(R.string.appearance_opacity, Appearance.OPACITY_MIN + it * Appearance.OPACITY_STEP) },
+                onDone = ::reshow) {
+                Prefs.cardOpacity = Appearance.OPACITY_MIN + it * Appearance.OPACITY_STEP
+                preview.refresh()
+            }
+            segmented(R.string.appearance_card_colour, cardColours.map { getString(it.second) },
+                cardColours.indexOfFirst { it.first == Prefs.cardColour }, note = getString(R.string.appearance_card_colour_desc)) {
+                Prefs.cardColour = cardColours[it].first
+                preview.refresh()
+            }
+            accentRow(preview)
+        }
+        footnote(getString(R.string.appearance_lock_note))
+    }
+
+    /**
+     * The Accent colour in one line: the wallpaper's, the fixed ones, then the colour picker,
+     * shrunk to fit a narrow screen rather than wrapping.
+     */
+    private fun accentRow(preview: AppearancePreview) {
+        val fixed = accents.filter { it.first != Appearance.Accent.CUSTOM }
+        val count = fixed.size + 1
+        val gapPx = dp(6)
+        val sideWidth = if (wide) drawerWidth else 0
+        val room = resources.displayMetrics.widthPixels - sideWidth - dp(32 + 36)
+        val size = minOf(dp(40), (room - gapPx * (count - 1)) / count)
+        val views = fixed.map { (a, name) ->
+            Swatch(this, a.rgb ?: (Ui.wallpaperAccent(this) and 0xFFFFFF), c.high, c.primary).apply {
+                contentDescription = getString(name)
+            }
+        }
+        val picker = RainbowSwatch(this, c.primary).apply { contentDescription = getString(R.string.accent_custom) }
+        fun mark() {
+            views.forEachIndexed { i, v -> v.picked = fixed[i].first == Prefs.accent; v.isSelected = v.picked }
+            picker.custom = if (Prefs.accent == Appearance.Accent.CUSTOM) Prefs.accentCustom.rgb else null
+            picker.isSelected = picker.custom != null
+        }
+        fun use(a: Appearance.Accent) {
+            Prefs.accent = a
+            mark()
+            preview.refresh()
+            changed()
+            // The edge handle's New tint follows the Accent colour unless it has its own.
+            applyHandle()
+        }
+        views.forEachIndexed { i, v -> v.setOnClickListener { use(fixed[i].first) } }
+        picker.setOnClickListener {
+            // Light or dark as Settings is, so the picker's labels read on it.
+            val theme = if (c.dark) android.R.style.Theme_DeviceDefault_Dialog_Alert
+            else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+            val builder = android.app.AlertDialog.Builder(this, theme)
+            val pick = ColourPicker(builder.context, Prefs.accentCustom)
+            builder
+                .setTitle(R.string.accent_custom_title)
+                .setView(pick)
+                .setPositiveButton(R.string.accent_custom_use) { _, _ ->
+                    Prefs.accentCustom = pick.colour
+                    use(Appearance.Accent.CUSTOM)
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+        mark()
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        (views + picker).forEachIndexed { i, v ->
+            row.addView(v, LinearLayout.LayoutParams(size, size).apply { if (i > 0) marginStart = gapPx })
+        }
+        item(R.string.appearance_accent, null, content = row).also { labelStyle(it, R.string.appearance_accent) }
+    }
+
+    private fun blurLabel(blur: Int) =
+        if (blur == 0) getString(R.string.appearance_blur_none) else getString(R.string.appearance_blur, blur)
+
+    /** The dim in use now: kept for a blurred Backdrop, or for one without. */
+    private fun dimNow() = if (Backdrop.blurs(this)) Prefs.dimBlurred else Prefs.dimPlain
+
+    private fun styleName() = getString(styles.firstOrNull { it.first == Prefs.style }?.second ?: R.string.style_custom)
 
     /** Priority, Normal, Quiet or Excluded, by app or channel, on a page of its own (ADR 0031). */
     private fun appLevels() {
@@ -1544,6 +1693,9 @@ class SetupActivity : Activity() {
                             val label = when (title) {
                                 R.string.header_clock_size -> clockSizeLabel(Prefs.headerClockSize)
                                 R.string.handle_opacity -> opacityLabel(Prefs.handleOpacity)
+                                R.string.appearance_blur -> blurLabel(Prefs.blur)
+                                R.string.appearance_dim -> getString(R.string.appearance_dim, dimNow())
+                                R.string.appearance_opacity -> getString(R.string.appearance_opacity, Prefs.cardOpacity)
                                 else -> getString(title)
                             }
                             val desc = when (title) {
@@ -1598,6 +1750,9 @@ class SetupActivity : Activity() {
             R.string.header_short_names -> onOff(Prefs.headerShortNames)
             R.string.header_settings -> onOff(Prefs.headerSettings)
             R.string.swipe_to_clear -> onOff(Prefs.swipeToClear)
+            R.string.appearance_style -> styleName()
+            R.string.appearance_card_colour -> picked(cardColours, Prefs.cardColour)
+            R.string.appearance_accent -> picked(accents, Prefs.accent)
             R.string.animation_speed -> getString(when (Prefs.animationSpeed) {
                 Prefs.ANIMATION_NORMAL -> R.string.animation_normal
                 Prefs.ANIMATION_RELAXED -> R.string.animation_relaxed
@@ -2397,6 +2552,42 @@ class SetupActivity : Activity() {
                 canvas.drawLine(c - d, c + d, c + d, c - d, paint)
             }
             if (picked) {
+                paint.strokeWidth = context.dp(2).toFloat()
+                paint.color = accent
+                canvas.drawCircle(c, c, c - context.dp(2), paint)
+            }
+        }
+    }
+
+    /** The colour picker's dot: a colour wheel, or the colour made with it, ringed, once picked. */
+    private class RainbowSwatch(context: Context, private val accent: Int) : View(context) {
+        var custom: Int? = null
+            set(v) {
+                field = v
+                invalidate()
+            }
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val wheel = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        init {
+            background = Ui.pressable(0, context.dp(20).toFloat(), 0x22808080)
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            val colours = IntArray(13) { Appearance.hsl(it * 30f, 0.85f, 0.55f) or 0xFF000000.toInt() }
+            wheel.shader = android.graphics.SweepGradient(w / 2f, h / 2f, colours, null)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val c = width / 2f
+            val r = c - context.dp(6)
+            canvas.drawCircle(c, c, r, wheel)
+            val chosen = custom
+            if (chosen != null) {
+                paint.style = Paint.Style.FILL
+                paint.color = chosen or 0xFF000000.toInt()
+                canvas.drawCircle(c, c, r * 0.62f, paint)
+                paint.style = Paint.Style.STROKE
                 paint.strokeWidth = context.dp(2).toFloat()
                 paint.color = accent
                 canvas.drawCircle(c, c, c - context.dp(2), paint)

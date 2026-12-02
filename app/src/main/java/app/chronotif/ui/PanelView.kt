@@ -65,12 +65,6 @@ class PanelView(
          */
         private const val PULL_TRAVEL_DP = 96
 
-        /**
-         * How dark the backdrop is. Over a blur it's a light tint, like the stock shade, so the
-         * wallpaper or app behind keeps its brightness; without a blur it dims hard so the list
-         * doesn't compete with what's behind.
-         */
-        fun scrimAlpha(blur: Boolean) = if (blur) 0x33 / 255f else 0xD9 / 255f
 
         /** Only an unmoving tap that begins and ends below the list may dismiss it. */
         internal fun isEmptySpaceTap(
@@ -122,7 +116,7 @@ class PanelView(
 
     init {
         scrim = View(context).apply {
-            setBackgroundColor((scrimAlpha(blur) * 255).toInt() shl 24)
+            setBackgroundColor((Backdrop.dim(blur) * 255).toInt() shl 24)
             // When the host window dims, this only catches outside taps, or dims during a pull.
             if (windowDims) alpha = 0f
             setOnClickListener { close() }

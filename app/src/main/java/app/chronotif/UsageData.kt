@@ -13,6 +13,7 @@ import android.util.Log
 import app.chronotif.core.HandleGesture
 import app.chronotif.core.Level
 import app.chronotif.core.Usage
+import app.chronotif.ui.Backdrop
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
@@ -424,6 +425,14 @@ object UsageData {
         "update_outcome_manual" to Prefs.updateOutcome?.let { Prefs.updateOutcomeManual },
         "set_settings_theme" to Prefs.settingsTheme,
         "set_animation_speed" to Prefs.animationSpeed,
+        "set_appearance_style" to (Prefs.style?.key ?: "custom"),
+        "set_blur" to Prefs.blur,
+        "set_dim_blurred" to Prefs.dimBlurred,
+        "set_dim_plain" to Prefs.dimPlain,
+        "set_card_opacity" to Prefs.cardOpacity,
+        "set_card_colour" to Prefs.cardColour.key,
+        "set_accent" to Prefs.accent.key,
+        "blur_offered" to Backdrop.offered(app),
         "tutorial_parts_done" to Prefs.tutorialDone.size,
         "perm_listener" to ListenerService.isEnabled(app),
         "perm_overlay" to Settings.canDrawOverlays(app),

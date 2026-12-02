@@ -17,7 +17,9 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.chronotif.Prefs
 import app.chronotif.R
+import app.chronotif.core.Appearance
 import app.chronotif.core.RelTime
 import java.text.DateFormat
 import java.util.Calendar
@@ -31,15 +33,19 @@ fun View.dp(v: Int): Int = context.dp(v)
 class Palette(context: Context) {
     val dark = context.resources.configuration.uiMode and
         Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-    val card = if (dark) 0xEB2C2C2E.toInt() else 0xF2FAFAFC.toInt()
-    val cardReceded = if (dark) 0xC72C2C2E.toInt() else 0xD9F2F2F5.toInt()
-    val sliver1 = if (dark) 0x99303032.toInt() else 0xB3E6E6EA.toInt()
-    val sliver2 = if (dark) 0x66303032.toInt() else 0x80E6E6EA.toInt()
+    val accent = Ui.accent(context)
+    /** Text and icons on the accent colour: white, or black on a light one. */
+    val onAccent = Appearance.onAccent(accent)
+    // Card colour and opacity as set under Appearance (ADR 0033); text stays black or white.
+    private val cards = Appearance.cards(dark, Prefs.cardColour, accent, Prefs.cardOpacity)
+    val card = cards.card
+    val cardReceded = cards.receded
+    val sliver1 = cards.sliver1
+    val sliver2 = cards.sliver2
     val text = if (dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
     val textSecondary = if (dark) 0x99EBEBF5.toInt() else 0x993C3C43.toInt()
     val chip = if (dark) 0x1FFFFFFF else 0x14000000
     val ripple = if (dark) 0x33FFFFFF else 0x22000000
-    val accent = Ui.accent(context)
     /** Section headers sit directly on the panel's dark scrim, or the bare wallpaper on the lock screen. */
     val onScrim = 0xFFFFFFFF.toInt()
     val onScrimSecondary = 0xB3FFFFFF.toInt()
@@ -53,7 +59,14 @@ object Ui {
         if (Build.VERSION.SDK_INT < 35) window.setDecorFitsSystemWindows(false)
     }
 
-    fun accent(context: Context): Int =
+    /** The Accent colour: the one picked under Appearance, or the wallpaper's. */
+    fun accent(context: Context): Int = when (val a = Prefs.accent) {
+        Appearance.Accent.WALLPAPER -> wallpaperAccent(context)
+        Appearance.Accent.CUSTOM -> Prefs.accentCustom.rgb or 0xFF000000.toInt()
+        else -> a.rgb!! or 0xFF000000.toInt()
+    }
+
+    fun wallpaperAccent(context: Context): Int =
         if (Build.VERSION.SDK_INT >= 31) context.getColor(android.R.color.system_accent1_300) else 0xFF0A84FF.toInt()
 
     fun rounded(color: Int, radius: Float): GradientDrawable =

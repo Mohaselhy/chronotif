@@ -12,6 +12,26 @@ _Avoid_: Shade (the system's), drawer
 How long Chronotif's own animations take: Quick, Normal or Relaxed. It stretches motion that plays on its own, such as the Panel sliding in, never motion that follows a finger. Android's animation scale applies on top.
 _Avoid_: Animation scale (Android's), transition speed
 
+**Appearance**:
+How the Panel, Search and the lock-screen view's cards look and what they sit on, as the user set it under *Settings → Appearance*: a Style, the Backdrop, card opacity, the Accent colour and the card colour. It never changes what shows, where, or in what order.
+_Avoid_: Theme (Settings' light or dark), skin, customisation
+
+**Style**:
+One of the starting points for Appearance, each setting the Backdrop and card opacity at once: Classic (Chronotif's own look), Frosted, Solid, Clear, Soft, Deep, Smoked and Bright. Moving a slider afterwards makes it Custom. A Style never changes colours.
+_Avoid_: Preset, theme, Look (the edge handle's group)
+
+**Backdrop**:
+What the Panel and Search lay over the screen behind them: a blur and a dim. The lock-screen view has none; it sits on the wallpaper. Where the phone offers no blur (before Android 12, or with blur turned off, as Battery saver does), the dim kept for no blur is used.
+_Avoid_: Scrim, background
+
+**Frosted**:
+The Style where cards are see-through over a strong Backdrop blur, so what's behind shows through them softened. Without a blur, the cards are see-through over the dim alone.
+_Avoid_: Glass, acrylic, transparent mode
+
+**Accent colour**:
+The one colour Chronotif's own highlights take in the Panel, Search and the lock-screen view: counts, Send, links, progress, and the edge handle's New tint when that is left at the accent colour. The wallpaper's colour unless the user picks one of the fixed colours or makes their own with the colour picker.
+_Avoid_: Theme colour, primary colour
+
 **New**:
 Notifications that brought new activity since the user's last meaningful check. For a conversation, only its messages that arrived since that check are New. A conversation whose New messages were all swiped away isn't New, even if checked messages remain.
 

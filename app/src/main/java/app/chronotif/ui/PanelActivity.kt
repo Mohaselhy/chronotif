@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.view.WindowManager
 import android.window.OnBackInvokedDispatcher
 import app.chronotif.CardSource
 import app.chronotif.Tutorial
@@ -31,11 +30,7 @@ class PanelActivity : Activity(), NotifList.Host {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Ui.edgeToEdge(window)
-        val blur = Build.VERSION.SDK_INT >= 31 && windowManager.isCrossWindowBlurEnabled
-        if (blur) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-            window.attributes = window.attributes.apply { blurBehindRadius = dp(48) }
-        }
+        val blur = Backdrop.blurBehind(window)
         panel = PanelView(this, this, blur, source = Tutorial.source ?: CardSource.Real) {
             finish()
             noTransition()

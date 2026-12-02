@@ -140,6 +140,31 @@ Being on screen counts as a check once the Panel's cards have shown for about 1.
 
 After an update, the first Panel open shows What's new on a sheet over the cards: the release notes this version has that weren't shown before, so a nightly that adds a line shows just that line. It shows once, however it's closed. Back closes the sheet, not the Panel. A new install shows nothing, and the first update from a version without What's new shows only the new version's own notes. While the sheet covers the cards the Panel isn't seen: closing it then is no check, and the 1.5 seconds count from when the sheet goes. The lock-screen view never shows it.
 
+## Appearance
+
+*Settings → Appearance* sets how the Panel, Search and the lock-screen view look, never what they show or in what order (ADR 0033). Nothing there changes the look until something is picked, apart from counts and Send buttons on a light wallpaper accent, which now use black text.
+
+The Backdrop is what the Panel and Search lay over the screen: a blur, 0% to 100% of 96 dp (50%, so 48 dp, unless changed), and a dim. The dim has two values: one kept for a blurred Backdrop (20% unless changed) and one for an unblurred one (85%), and the Dim slider changes whichever is in use. The Backdrop doesn't blur with Blur at 0%, before Android 12, or while the phone has turned blur off, as Battery saver does; the unblurred dim is used then. A Panel kept between opens is built again if the phone's blur has turned on or off since. The lock-screen view has no Backdrop and keeps the wallpaper sharp.
+
+Card opacity runs from 40% to 100% (95% unless changed) and applies to every card in the Panel, Search and the lock-screen view, receded cards and stack slivers in proportion. The Preview and What's new stay opaque. Card colour is Neutral, Tinted (some Accent colour mixed in) or Pure (white in light mode, black in dark). The Accent colour comes from the wallpaper unless one of five fixed colours is picked, or one is made with the colour picker at the end of the row. The picker sets Hue, Vividness and Shade, and Shade sets how bright the colour looks, kept between near-white and near-black. Counts and Send buttons put white on the accent, or black when the accent is too light for white to read (under 3:1 contrast), as the wallpaper's own light accent often is; counts, Send buttons, links and progress take it, and so does the edge handle's New tint while that's left at the accent colour. Text stays black or white for the phone's light or dark mode.
+
+A Style sets the Backdrop and card opacity at once. Each is listed as blur, dim over a blur, dim without one, card opacity:
+
+| Style | Blur | Dim (blurred) | Dim (no blur) | Cards |
+|---|---|---|---|---|
+| Classic, the look above | 50% | 20% | 85% | 95% |
+| Frosted | 100% | 10% | 70% | 60% |
+| Solid | off | – | 85% | 100% |
+| Clear | 20% | 5% | 75% | 45% |
+| Soft | 100% | 0% | 80% | 80% |
+| Deep | 70% | 50% | 90% | 85% |
+| Smoked | off | – | 90% | 70% |
+| Bright | 30% | 0% | 80% | 100% |
+
+Styles show as tiles, four to a row, each drawn with its own blur, dim and card in the colours picked now. Moving a slider afterwards shows Custom. Colours stay as picked whatever the Style.
+
+A preview at the top of the page follows each change as it's made, in the phone's light or dark mode, as the Panel is.
+
 ## The edge handle
 
 Each Handle gesture on the edge handle does the Handle action set for it under *Settings → Edge handle → Gestures* (ADR 0022). The gestures are Tap, Double-tap, Hold, Swipe down, Swipe up and Swipe inward. Swipe outward isn't one, since there's no room past the screen edge. A swipe counts once the finger has moved about 22dp, and its longer direction names it. The actions are the Panel, Search, Sleep, the Lock-screen shortcut actions (flashlight, camera, QR scanner, Do Not Disturb, an app) and None. Unchanged, Tap and Swipe inward open Search, Swipe down opens the Panel, Hold is Sleep, and Double-tap and Swipe up do nothing (ADR 0024). An install from before 0.3.3 keeps the map it had: Tap, Swipe down and Swipe inward open the Panel and Hold opens Search, except for any gesture already picked. Any combination is allowed, even one with no way to the Panel; the Quick Settings tile still opens it.
@@ -286,6 +311,11 @@ A run lives only in memory. Leaving the tutorial screen, the Panel, the lock-scr
 - Type `timer 10 min`: the card shows 10 min and Tap to start. Tap it: a message says the timer started, Search closes, and the clock app's timer runs without the clock app opening. Type `alarm 6:30`: the card shows 06:30 (or 6:30 AM) and Tomorrow, or Today before 6:30. Press Go: the alarm is set for the morning. Lock the phone and do the same from the Search tile: it's set without unlocking.
 - Type a number that isn't saved, `0812 3456 7890`: no sum, one row saying Not in your contacts. The call button opens the dialer with it; the WhatsApp button opens a chat with +62 812-3456-7890.
 - Turn on *Find files*: Android's All files access page opens; allow Chronotif and go back, and the switch is on. Download a PDF and type a word of its name: it shows under Files with Download and today's date. Tap it: it opens in the PDF viewer. Type an artist's name: their songs show, with covers. Turn on *Hide sensitive content* and type it on the lock screen: no files, only *Unlock to see all results*.
+- Open *Settings → Appearance* on a fresh install: Style shows Classic, Blur 50%, Dim 20%, Card opacity 95%, Neutral, From your wallpaper, and the Panel looks as it did before. Pick Frosted: the sliders move to 100%, 10% and 60% and the preview's cards show the blurred shapes through them. Open the panel over a colourful app: the same. Move Card opacity: Style shows Custom.
+- With Frosted picked, turn on Battery saver (which turns blur off on most phones) and open the Panel: the dim is deep and the cards are readable over the sharp app. Settings → Appearance says the phone isn't blurring right now, and Dim shows the unblurred value. Turn Battery saver off: the next Panel blurs again.
+- Pick Solid: no blur, a deep dim and opaque cards in the Panel and Search.
+- Tap the colour wheel at the end of the Accent row, drag Hue to yellow and Shade to the right, and tap Use colour: the wheel shows the colour in its middle, and in the Panel the count on a New card has black digits. Pick Blue: the digits turn white again. Tap the wheel again: the sliders are where they were left.
+- Make pink with the colour picker as the Accent colour and pick Tinted cards: counts and Send buttons are pink and the cards lean pink, in the Panel, Search and on the lock-screen view; with the edge handle's New colour left at the accent colour, the handle lights pink. Lock the phone: the wallpaper is sharp, with no blur or dim.
 
 ## Automated verification
 

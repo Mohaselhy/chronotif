@@ -218,7 +218,7 @@ class WhatsNewSheet private constructor(
         gravity = Gravity.CENTER
         minHeight = dp(40)
         setPadding(dp(18), 0, dp(18), 0)
-        setTextColor(if (filled) 0xFFFFFFFF.toInt() else pal.text)
+        setTextColor(if (filled) pal.onAccent else pal.text)
         background = Ui.pressable(if (filled) pal.accent else pal.chip, dp(20).toFloat(), pal.ripple)
         setOnClickListener { onClick() }
     }

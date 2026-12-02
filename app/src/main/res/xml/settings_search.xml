@@ -55,6 +55,19 @@
         <setting title="@string/app_levels" summary="@string/app_levels_desc" keywords="@string/settings_keywords_app_levels" />
     </section>
 
+    <section name="APPEARANCE" keywords="@string/settings_keywords_appearance">
+        <setting title="@string/appearance_style" summary="@string/appearance_style_desc" keywords="@string/settings_keywords_appearance" />
+        <group heading="@string/appearance_backdrop">
+            <setting title="@string/appearance_blur" />
+            <setting title="@string/appearance_dim" />
+        </group>
+        <group heading="@string/appearance_cards">
+            <setting title="@string/appearance_opacity" />
+            <setting title="@string/appearance_card_colour" summary="@string/appearance_card_colour_desc" />
+            <setting title="@string/appearance_accent" />
+        </group>
+    </section>
+
     <section name="HANDLE">
         <setting title="@string/handle_enabled" summary="@string/handle_enabled_desc" keywords="@string/settings_keywords_handle_enabled" />
         <group heading="@string/handle_gestures">

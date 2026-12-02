@@ -100,6 +100,8 @@ object Panel {
         // A panel kept from before the Tutorial started, or ended, shows the wrong notifications.
         val source = Tutorial.source ?: CardSource.Real
         if (kept?.source !== source) drop()
+        // Battery saver, say, turned the phone's blur on or off: the kept panel's dim would be wrong (ADR 0033).
+        if (kept?.blurChanged() == true) drop()
         val wasKept = kept != null
         val panel = kept ?: OverlayPanel(app, source)
         kept = null
@@ -160,7 +162,11 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
         .let { ContextThemeWrapper(it, R.style.Theme_Chronotif_Panel) }
     private val wm = ctx.getSystemService(WindowManager::class.java)
-    private val blur = Build.VERSION.SDK_INT >= 31 && wm.isCrossWindowBlurEnabled
+    /** Whether this panel's Backdrop blurs, as when it was built. */
+    private val blur = Backdrop.blurs(ctx)
+
+    /** The phone's blur turned on or off since this was built, so its dim no longer fits. */
+    fun blurChanged() = blur != Backdrop.blurs(ctx)
     // The window dims instead of the view: Android then gives the status and navigation bars
     // light icons over it, as for the shade. A view scrim leaves them to the app underneath, so
     // the view only dims while a pull is moving (see dimWindow).
@@ -247,7 +253,7 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
         root.accessibilityPaneTitle = ctx.getString(R.string.tile_label)
     }
 
-    private val blurRadius = ctx.dp(48)
+    private val blurRadius = Backdrop.radius(ctx)
     /** Faster than this, a pull let go short of a third of the screen still opens: a flick. */
     private val flingVelocity = ctx.dp(1000).toFloat()
     private var settling: ValueAnimator? = null
@@ -389,7 +395,7 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
 
     /** The window's dim (unless [dim] is false) and blur, [amount] of the way in. */
     private fun window(amount: Float, dim: Boolean = true, apply: Boolean = true) {
-        params.dimAmount = if (dim) PanelView.scrimAlpha(blur) * amount else 0f
+        params.dimAmount = if (dim) Backdrop.dim(blur) * amount else 0f
         if (blur) params.blurBehindRadius = (blurRadius * amount).toInt()
         if (!apply || !attached) return
         val now = SystemClock.uptimeMillis()

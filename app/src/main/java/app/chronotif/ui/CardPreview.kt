@@ -383,7 +383,7 @@ class CardPreview private constructor(
         }
         val sendButton = ImageView(context).apply {
             setImageResource(R.drawable.ic_send)
-            imageTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
+            imageTintList = ColorStateList.valueOf(pal.onAccent)
             background = Ui.rounded(pal.accent, dp(22).toFloat())
             setPadding(dp(11), dp(11), dp(11), dp(11))
             contentDescription = context.getString(R.string.send)

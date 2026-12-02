@@ -155,7 +155,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
         }
         replySend.apply {
             setImageResource(R.drawable.ic_send)
-            imageTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
+            imageTintList = ColorStateList.valueOf(pal.onAccent)
             background = Ui.rounded(pal.accent, dp(18).toFloat())
             setPadding(dp(7), dp(7), dp(7), dp(7))
             contentDescription = context.getString(R.string.send)
@@ -420,7 +420,7 @@ class AvatarView(context: Context) : FrameLayout(context) {
     private val icon = ImageView(context)
     private val avatar = ImageView(context)
     private val badge = ImageView(context)
-    private val count = Ui.text(context, 11f, 0xFFFFFFFF.toInt(), bold = true, lines = 1)
+    private val count = Ui.text(context, 11f, pal.onAccent, bold = true, lines = 1)
 
     init {
         icon.scaleType = ImageView.ScaleType.FIT_CENTER

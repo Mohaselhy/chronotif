@@ -5,6 +5,7 @@ package app.chronotif
 import android.content.Context
 import android.content.SharedPreferences
 import app.chronotif.core.AppLevel
+import app.chronotif.core.Appearance
 import app.chronotif.core.Attention
 import app.chronotif.core.Level
 
@@ -401,6 +402,61 @@ object Prefs {
             ANIMATION_RELAXED -> 2f
             else -> 1f
         }
+
+    /** The Backdrop's blur in percent of [Appearance.BLUR_MAX_DP] (ADR 0033). */
+    var blur: Int
+        get() = sp.getInt("appearance_blur", Appearance.BLUR_DEFAULT).coerceIn(0, 100)
+        set(v) = sp.edit().putInt("appearance_blur", v.coerceIn(0, 100)).apply()
+
+    /** The Backdrop's dim in percent while it blurs; see [dimPlain] for without. */
+    var dimBlurred: Int
+        get() = sp.getInt("appearance_dim_blurred", Appearance.DIM_BLURRED_DEFAULT).coerceIn(0, Appearance.DIM_MAX)
+        set(v) = sp.edit().putInt("appearance_dim_blurred", v.coerceIn(0, Appearance.DIM_MAX)).apply()
+
+    /** The Backdrop's dim in percent with no blur: turned down, or not offered by the phone right now. */
+    var dimPlain: Int
+        get() = sp.getInt("appearance_dim_plain", Appearance.DIM_PLAIN_DEFAULT).coerceIn(0, Appearance.DIM_MAX)
+        set(v) = sp.edit().putInt("appearance_dim_plain", v.coerceIn(0, Appearance.DIM_MAX)).apply()
+
+    /** How opaque cards are, in percent from [Appearance.OPACITY_MIN]. */
+    var cardOpacity: Int
+        get() = sp.getInt("appearance_card_opacity", Appearance.OPACITY_DEFAULT)
+            .coerceIn(Appearance.OPACITY_MIN, Appearance.OPACITY_MAX)
+        set(v) = sp.edit().putInt("appearance_card_opacity", v.coerceIn(Appearance.OPACITY_MIN, Appearance.OPACITY_MAX)).apply()
+
+    var accent: Appearance.Accent
+        get() = Appearance.Accent.of(sp.getString("appearance_accent", null))
+        set(v) = sp.edit().putString("appearance_accent", v.key).apply()
+
+    /** The colour made with the picker; kept while another Accent colour is picked. */
+    var accentCustom: Appearance.Custom
+        get() = Appearance.Custom(
+            sp.getInt("appearance_accent_hue", Appearance.Custom.DEFAULT.hue).coerceIn(0, 359),
+            sp.getInt("appearance_accent_vividness", Appearance.Custom.DEFAULT.vividness).coerceIn(0, 100),
+            sp.getInt("appearance_accent_shade", Appearance.Custom.DEFAULT.shade).coerceIn(0, 100),
+        )
+        set(v) = sp.edit()
+            .putInt("appearance_accent_hue", v.hue)
+            .putInt("appearance_accent_vividness", v.vividness)
+            .putInt("appearance_accent_shade", v.shade)
+            .apply()
+
+    var cardColour: Appearance.CardColour
+        get() = Appearance.CardColour.of(sp.getString("appearance_card_colour", null))
+        set(v) = sp.edit().putString("appearance_card_colour", v.key).apply()
+
+    /** Sets the Backdrop and card opacity [style] stands for; colours stay as picked. */
+    fun applyStyle(style: Appearance.Style) {
+        sp.edit()
+            .putInt("appearance_blur", style.blur)
+            .putInt("appearance_dim_blurred", style.dimBlurred)
+            .putInt("appearance_dim_plain", style.dimPlain)
+            .putInt("appearance_card_opacity", style.opacity)
+            .apply()
+    }
+
+    /** The Style the current settings match, or null for Custom. */
+    val style: Appearance.Style? get() = Appearance.Style.of(blur, dimBlurred, dimPlain, cardOpacity)
 
     const val ANIMATION_QUICK = 0
     const val ANIMATION_NORMAL = 1
