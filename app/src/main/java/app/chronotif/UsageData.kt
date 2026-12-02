@@ -380,6 +380,7 @@ object UsageData {
         "set_handle_colour" to Prefs.handleColour,
         "set_handle_new_colour" to Prefs.handleNewColour,
         "set_handle_look" to Prefs.handleLook,
+        "set_handle_opacity" to Prefs.handleOpacity,
         "set_handle_hide_landscape" to Prefs.handleHideLandscape,
         // What each edge-handle gesture does, as an action key; never which app.
         *HandleGesture.entries.map { "set_handle_${it.key}" to Prefs.handleAction(it).key }.toTypedArray(),

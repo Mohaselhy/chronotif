@@ -67,6 +67,7 @@
             <setting title="@string/handle_side" />
             <setting title="@string/handle_shape" />
             <setting title="@string/handle_fill" summary="@string/fill_count_desc" keywords="@string/settings_keywords_handle_fill" />
+            <setting title="@string/handle_opacity" keywords="@string/settings_keywords_handle_opacity" />
         </group>
         <group heading="@string/handle_colours">
             <setting title="@string/handle_colour" keywords="@string/settings_keywords_handle_colour" />

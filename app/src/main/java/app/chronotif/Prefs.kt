@@ -48,6 +48,7 @@ object Prefs {
         val old = existingInstall(context)
         keepOldDefaults(old)
         keepOldGestures(old)
+        keepOldOpacity(old)
         // Starts the Support sheet's quiet first week from the first run of a version that has it.
         if (!sp.contains(SUPPORT_SINCE)) sp.edit().putLong(SUPPORT_SINCE, System.currentTimeMillis()).apply()
     }
@@ -97,6 +98,19 @@ object Prefs {
     }
 
     private const val GESTURES_SETTLED = "defaults_0_3_3"
+
+    /**
+     * A new install's edge handle starts faint, at [HANDLE_OPACITY_NEW]. An install from before
+     * keeps the full-strength handle it had until the user moves the slider. Runs once.
+     */
+    private fun keepOldOpacity(old: Boolean) {
+        if (sp.getBoolean(OPACITY_SETTLED, false)) return
+        val edit = sp.edit()
+        if (old && !sp.contains("handle_opacity")) edit.putInt("handle_opacity", HANDLE_OPACITY_MAX)
+        edit.putBoolean(OPACITY_SETTLED, true).apply()
+    }
+
+    private const val OPACITY_SETTLED = "defaults_handle_opacity"
 
     /** Wall-clock time up to which the user has seen notifications. */
     val lastCheck: Long get() = sp.getLong("last_check", 0L)
@@ -235,6 +249,20 @@ object Prefs {
     fun setHandleAction(g: app.chronotif.core.HandleGesture, action: app.chronotif.core.HandleAction, appKey: String?) {
         sp.edit().putString("handle_gesture_${g.key}", action.key).putString("handle_gesture_${g.key}_app", appKey).apply()
     }
+
+    /**
+     * How opaque the edge handle is at rest, in percent from [HANDLE_OPACITY_MIN] to
+     * [HANDLE_OPACITY_MAX]; touched, it shows at full strength.
+     */
+    var handleOpacity: Int
+        get() = sp.getInt("handle_opacity", HANDLE_OPACITY_NEW).coerceIn(HANDLE_OPACITY_MIN, HANDLE_OPACITY_MAX)
+        set(v) = sp.edit().putInt("handle_opacity", v.coerceIn(HANDLE_OPACITY_MIN, HANDLE_OPACITY_MAX)).apply()
+
+    // Below 10% the handle can't be found again.
+    const val HANDLE_OPACITY_MIN = 10
+    const val HANDLE_OPACITY_MAX = 100
+    const val HANDLE_OPACITY_NEW = 25
+    const val HANDLE_OPACITY_STEP = 5
 
     var handleHideLandscape: Boolean
         get() = sp.getBoolean("handle_hide_landscape", true)

@@ -36,8 +36,10 @@ import kotlin.math.abs
  * Sleep (ADR 0024). Hold it and
  * drag to move it: it snaps to the nearer side at the height it's let go.
  * What's drawn spans the area that takes touches, so it's easy to hit and never catches a touch
- * where nothing shows, except the thin line, which sits in a wider touch area. It lights up
- * while anything is NEW, in the accent colour unless another (or none) is picked.
+ * where nothing shows, except the thin line and the Button, which sit in a wider touch area. It
+ * lights up while anything is NEW, in the accent colour unless another (or none) is picked.
+ * At rest it shows at the opacity the user picks, so it can sit over text that's being read;
+ * touched, it shows at full strength, and fades back a moment after it's let go.
  *
  * It steps aside while a fullscreen app hides the status bar (the keyboard can't be followed: Android
  * tells only the app being typed in), and asks Android to keep the Back gesture off it. MIUI/HyperOS keep their own Back strip on the lower
@@ -65,6 +67,10 @@ class EdgeHandle(service: Context) {
     private val onChange: () -> Unit = { view?.newCount = NotifStore.newCount() }
 
     companion object {
+        /** How long a let-go handle stays at full strength, then how long it takes to fade back, in ms. */
+        private const val SETTLE_DELAY = 2000L
+        private const val SETTLE_FADE = 500L
+
         /** Width and height of each [Prefs.handleShape] in dp, and the circle's gap from the edge. */
         private val SIZES = mapOf(
             Prefs.SHAPE_TAB to (20 to 120),
@@ -114,6 +120,7 @@ class EdgeHandle(service: Context) {
                 look = Prefs.handleLook
                 idle = idleColour()
                 lit = newColour(context)
+                alpha = Prefs.handleOpacity / 100f
             }
             return FrameLayout(context).apply {
                 addView(View(context).apply { setBackgroundColor(0x40808080) },
@@ -153,6 +160,7 @@ class EdgeHandle(service: Context) {
 
     fun hide() {
         NotifStore.removeListener(onChange)
+        view?.animate()?.cancel()
         view?.let { runCatching { wm.removeViewImmediate(it) } }
         view = null
     }
@@ -174,6 +182,7 @@ class EdgeHandle(service: Context) {
         v.lit = newColour(ctx)
         v.shape = Prefs.handleShape
         v.look = Prefs.handleLook
+        v.rest = Prefs.handleOpacity / 100f
         v.newCount = NotifStore.newCount()
         layout()
         runCatching { wm.updateViewLayout(v, params) }
@@ -263,6 +272,14 @@ class EdgeHandle(service: Context) {
                     invalidate()
                 }
             }
+        /** The opacity at rest, 0 to 1: see [Prefs.handleOpacity]. */
+        var rest = 1f
+            set(v) {
+                field = v
+                if (!awake) alpha = v
+            }
+        /** Touched, or still fading back to [rest] after: shown at full strength until then. */
+        private var awake = false
 
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -341,28 +358,34 @@ class EdgeHandle(service: Context) {
         }
 
         /**
-         * A rounded square, darker than what's behind it (lighter when the handle's colour is
-         * dark), with a ring and a dot in the handle's colour: lit while anything is New, the bold
-         * style more opaque. Subtle with count puts the number inside the ring instead of the dot.
+         * A ring and a dot in the handle's colour, with nothing drawn around them: the rest of
+         * the square takes touches but stays clear, so it hides less of what's under it. Lit while
+         * anything is New, the bold style thicker. Subtle with count puts the number inside the
+         * ring instead of the dot.
          */
         private fun drawButton(canvas: Canvas) {
             val solid = look == Prefs.LOOK_SOLID
             val w = width.toFloat()
             val c = w / 2f
-            val dark = Color.luminance(tint(hue, 255)) < 0.2f
-            fill.color = tint(if (dark) 0xF2F2F7 else 0x1C1C1E, if (solid) 0xE0 else 0x8C)
-            val corner = w * 0.28f
-            tab.set(0f, 0f, w, height.toFloat())
-            canvas.drawRoundRect(tab, corner, corner, fill)
-            line.strokeWidth = context.dp(if (solid) 3 else 2).toFloat()
-            line.color = tint(hue, if (on) 255 else 0xB3)
-            canvas.drawCircle(c, c, w * 0.3f, line)
+            val stroke = context.dp(if (solid) 3 else 2).toFloat()
+            val r = w * 0.3f
+            // A faint contrasting edge, so the ring and dot still show on a background of their own colour.
+            val edge = if (Color.luminance(tint(hue, 255)) < 0.2f) 0x40FFFFFF else 0x40000000
+            line.strokeWidth = stroke + 2f
+            line.color = edge
+            canvas.drawCircle(c, c, r, line)
+            line.strokeWidth = stroke
+            line.color = tint(hue, if (on) 255 else 0xD9)
+            canvas.drawCircle(c, c, r, line)
             if (look == Prefs.LOOK_COUNT && newCount > 0) {
                 drawCount(canvas, c, c, tint(hue, 255))
                 return
             }
+            val dot = w * 0.17f
+            fill.color = edge
+            canvas.drawCircle(c, c, dot + 1f, fill)
             fill.color = tint(hue, if (on) 255 else 0xD9)
-            canvas.drawCircle(c, c, w * 0.17f, fill)
+            canvas.drawCircle(c, c, dot, fill)
         }
 
         /** A slim line, lit while anything is New. */
@@ -416,6 +439,7 @@ class EdgeHandle(service: Context) {
             if (preview) return false
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    wake()
                     downX = e.rawX
                     downY = e.rawY
                     fired = false
@@ -446,6 +470,7 @@ class EdgeHandle(service: Context) {
                 }
                 MotionEvent.ACTION_UP -> {
                     removeCallbacks(longPress)
+                    settle()
                     when {
                         dragging -> onDrop(e.rawX, e.rawY)
                         held -> fire(HandleGesture.HOLD, buzzed = true)
@@ -454,10 +479,24 @@ class EdgeHandle(service: Context) {
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     removeCallbacks(longPress)
+                    settle()
                     if (dragging) onDrop(e.rawX, e.rawY)
                 }
             }
             return true
+        }
+
+        /** Full strength under the finger, so the touch shows it landed and a drag shows where it goes. */
+        private fun wake() {
+            awake = true
+            animate().cancel()
+            alpha = 1f
+        }
+
+        /** Let go: back to [rest] after a moment. The fade runs on a hardware layer, so a frame only recomposites it. */
+        private fun settle() {
+            animate().alpha(rest).setStartDelay(SETTLE_DELAY).setDuration(SETTLE_FADE).withLayer()
+                .withEndAction { awake = false }
         }
 
         /** A tap's [singleTap] is posted, waiting for a second tap. */

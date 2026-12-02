@@ -124,6 +124,8 @@ Each Handle gesture on the edge handle does the Handle action set for it under *
 
 Holding the handle until it buzzes and then dragging moves it, and it snaps to the nearer side at the height it's let go. Let go without dragging and Hold's action runs instead. A gesture set to None does nothing and doesn't click.
 
+At rest the handle shows at the opacity set under *Settings → Edge handle → Opacity*, from 10% to 100%, so it can sit over text being read. A new install starts at 25%; an install from before 0.3.3 stays at 100% until the slider is moved. Lit while anything is New, it keeps that opacity and only changes colour. Touched, it shows at full strength, including while it's dragged; let go, it stays so for about 2 seconds, then fades back over half a second. The Button shape is a ring with a dot and nothing around it. Its touch area is the square it sits in, wider than what's drawn, as the thin line's is.
+
 Tap acts at once while Double-tap is set to None. Once Double-tap does something, a tap waits Android's double-tap timeout (about 0.3 seconds) to see whether a second follows, and Settings says so under Double-tap.
 
 Sleep turns the screen black at once, at the lowest brightness and without the status and navigation bars, and asks for the shortest screen timeout, as Double-tap to sleep does. Android puts the display to sleep when that runs out, about 6 seconds later on HyperOS, and the phone then locks by its own setting. The app underneath isn't told the user left it, so a playing video doesn't go picture-in-picture and keep the screen on; it pauses as it would for a screen-off. A tap on the black screen before then brings that app back. Sleep isn't a check.

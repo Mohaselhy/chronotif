@@ -15,7 +15,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** New installs get 0.2.7's and 0.3.3's defaults; an install from before keeps the ones it had (ADR 0015, ADR 0024). */
+/**
+ * New installs get 0.2.7's and 0.3.3's defaults, a faint edge handle among them; an install from
+ * before keeps the ones it had (ADR 0015, ADR 0024).
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class NewInstallDefaultsTest {
@@ -62,6 +65,33 @@ class NewInstallDefaultsTest {
         assertEquals(app.chronotif.core.HandleAction.PANEL, Prefs.handleAction(app.chronotif.core.HandleGesture.TAP))
         assertEquals(app.chronotif.core.HandleAction.PANEL, Prefs.handleAction(app.chronotif.core.HandleGesture.SWIPE_INWARD))
         assertEquals("Its own pick stays", app.chronotif.core.HandleAction.SLEEP, Prefs.handleAction(app.chronotif.core.HandleGesture.HOLD))
+    }
+
+    @Test
+    fun aNewInstallsHandleStartsFaint() {
+        Prefs.init(context)
+        assertEquals(25, Prefs.handleOpacity)
+        Prefs.init(context)
+        assertEquals("A second start doesn't take it for an old install", 25, Prefs.handleOpacity)
+    }
+
+    @Test
+    fun anUpdatedInstallsHandleStaysAtFullStrengthUntilTheSliderMoves() {
+        updatedFromAnOlderVersion()
+        Prefs.init(context)
+        assertEquals(100, Prefs.handleOpacity)
+        Prefs.handleOpacity = 40
+        Prefs.init(context)
+        assertEquals(40, Prefs.handleOpacity)
+    }
+
+    @Test
+    fun handleOpacityStaysWithinItsRange() {
+        Prefs.init(context)
+        Prefs.handleOpacity = 3
+        assertEquals(Prefs.HANDLE_OPACITY_MIN, Prefs.handleOpacity)
+        Prefs.handleOpacity = 140
+        assertEquals(Prefs.HANDLE_OPACITY_MAX, Prefs.handleOpacity)
     }
 
     @Test

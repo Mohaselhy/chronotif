@@ -273,6 +273,7 @@
     <string name="settings_keywords_handle_colour">color</string>
     <string name="settings_keywords_handle_new_colour">color light glow</string>
     <string name="settings_keywords_handle_fill">count number frosted solid</string>
+    <string name="settings_keywords_handle_opacity">transparent transparency see through faint fade alpha</string>
     <string name="settings_keywords_handle_position">height move</string>
     <string name="settings_keywords_header_clock_size">font text big small</string>
     <string name="settings_keywords_swipe_to_clear">dismiss delete remove</string>
@@ -365,6 +366,7 @@
     <string name="colour_red">Red</string>
     <string name="colour_purple">Purple</string>
     <string name="colour_unchanged">Don\'t change</string>
+    <string name="handle_opacity">Opacity: %1$d%%</string>
     <string name="handle_position">Position</string>
     <string name="handle_landscape">Hide in landscape</string>
     <string name="header_title">Header</string>

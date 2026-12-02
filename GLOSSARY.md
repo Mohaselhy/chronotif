@@ -80,7 +80,7 @@ The entry gesture apps and launchers bind to: a shortcut on a long press of the 
 _Avoid_: panel shortcut, trampoline
 
 **Edge handle**:
-A small handle on the side of the screen, in a shape and style the user picks, that works without the accessibility service. Each Handle gesture does the Handle action the user set for it; holding it and dragging moves it. Unless the user turns it off, it is tinted while anything is New.
+A small handle on the side of the screen, in a shape, style and opacity the user picks, that works without the accessibility service. Each Handle gesture does the Handle action the user set for it; holding it and dragging moves it. Unless the user turns it off, it is tinted while anything is New.
 _Avoid_: Edge bar, sidebar, handle strip
 
 **Handle gesture**:

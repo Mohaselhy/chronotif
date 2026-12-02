@@ -827,6 +827,13 @@ class SetupActivity : Activity() {
                 applyHandle()
                 reshow()
             }
+            // The handle follows the slider live; the shape previews catch up when it's let go.
+            slider(R.string.handle_opacity, (Prefs.HANDLE_OPACITY_MAX - Prefs.HANDLE_OPACITY_MIN) / Prefs.HANDLE_OPACITY_STEP,
+                (Prefs.handleOpacity - Prefs.HANDLE_OPACITY_MIN) / Prefs.HANDLE_OPACITY_STEP,
+                label = { opacityLabel(Prefs.HANDLE_OPACITY_MIN + it * Prefs.HANDLE_OPACITY_STEP) }, onDone = ::reshow) {
+                Prefs.handleOpacity = Prefs.HANDLE_OPACITY_MIN + it * Prefs.HANDLE_OPACITY_STEP
+                applyHandle()
+            }
         }
         group(R.string.handle_colours) {
             swatches(R.string.handle_colour, usualColours.map { EdgeHandle.idleColour(it.first) },
@@ -905,6 +912,8 @@ class SetupActivity : Activity() {
     })
 
     private fun clockSizeLabel(size: Int) = getString(R.string.header_clock_size, size)
+
+    private fun opacityLabel(percent: Int) = getString(R.string.handle_opacity, percent)
 
     private fun themeIndex() = themes.indexOfFirst { it.first == Prefs.settingsTheme }.coerceAtLeast(0)
 
@@ -1517,7 +1526,11 @@ class SetupActivity : Activity() {
                         }
                         "setting" -> if (groupShown && shown()) {
                             val title = res("title") ?: error("A setting without a title in settings_search.xml")
-                            val label = if (title == R.string.header_clock_size) clockSizeLabel(Prefs.headerClockSize) else getString(title)
+                            val label = when (title) {
+                                R.string.header_clock_size -> clockSizeLabel(Prefs.headerClockSize)
+                                R.string.handle_opacity -> opacityLabel(Prefs.handleOpacity)
+                                else -> getString(title)
+                            }
                             val desc = when (title) {
                                 R.string.fingerprint_fit -> fingerprintDesc()
                                 R.string.search_definitions -> definitionsDesc()
@@ -2278,7 +2291,10 @@ class SetupActivity : Activity() {
     }
 
     /** A thick Material 3 slider; [label] replaces the title with one that shows the value. */
-    private fun slider(title: Int, max: Int, progress: Int, label: ((Int) -> String)? = null, onChange: (Int) -> Unit): View {
+    private fun slider(
+        title: Int, max: Int, progress: Int, label: ((Int) -> String)? = null, onDone: (() -> Unit)? = null,
+        onChange: (Int) -> Unit,
+    ): View {
         val bar = SeekBar(this).apply {
             this.max = max
             this.progress = progress
@@ -2313,7 +2329,9 @@ class SetupActivity : Activity() {
                 changed()
             }
             override fun onStartTrackingTouch(s: SeekBar) {}
-            override fun onStopTrackingTouch(s: SeekBar) {}
+            override fun onStopTrackingTouch(s: SeekBar) {
+                onDone?.invoke()
+            }
         })
         return row
     }
