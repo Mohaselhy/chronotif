@@ -19,7 +19,7 @@ class App : Application() {
         UsageData.init(this)
         Updater.sync(this)
         Dictionary.sync(this)
-        SearchShortcut.publish(this)
+        AppShortcuts.publish(this)
         Apps.watchPackages(this)
         config = Configuration(resources.configuration)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {

@@ -136,6 +136,24 @@
             </intent-filter>
         </activity>
 
+        <!-- Open panel (ADR 0028). Exported so gesture apps and launchers can bind it; it only
+             opens or closes the panel, and asks to unlock first while locked. Not noHistory: the
+             unlock prompt stops it, and finishing then would cancel the unlock. It finishes itself. -->
+        <activity
+            android:name=".ui.OpenPanelActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:icon="@drawable/ic_shortcut_panel"
+            android:label="@string/open_panel_label"
+            android:taskAffinity="${applicationId}.openpanel"
+            android:theme="@style/Theme.Chronotif.Panel"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode">
+            <intent-filter>
+                <action android:name="app.chronotif.action.OPEN_PANEL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".SearchTile"
             android:exported="true"

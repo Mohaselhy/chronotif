@@ -46,6 +46,14 @@ object Panel {
     private var current: OverlayPanel? = null
     @SuppressLint("StaticFieldLeak")
     private var kept: OverlayPanel? = null
+    /** When the last overlay panel closed, by uptime. */
+    private var closedAt = Long.MIN_VALUE / 2
+
+    /**
+     * Launching an activity takes window focus, which closes an open panel; a panel that closed
+     * this recently was open when the Open panel entry was used, so [toggle] leaves it closed.
+     */
+    private const val TOGGLE_WINDOW_MS = 600L
 
     fun open(context: Context, focusKey: String? = null, replyIndex: Int = -1) {
         val panel = current?.takeIf { !it.closing } ?: overlay(context, pulling = false)
@@ -54,6 +62,19 @@ object Panel {
             return
         }
         if (focusKey != null) panel.focusWhenReady(focusKey, replyIndex)
+    }
+
+    /**
+     * What the Open panel entry does (ADR 0028): closes the panel when it's open, otherwise opens
+     * it. Its activity may take window focus before this runs, closing the panel already.
+     */
+    fun toggle(context: Context) {
+        val open = current?.takeIf { !it.closing }
+        when {
+            open != null -> open.close()
+            SystemClock.uptimeMillis() - closedAt < TOGGLE_WINDOW_MS -> Unit
+            else -> open(context)
+        }
     }
 
     /** A status-bar pull the panel follows, or null when it can't (the caller then just opens it). */
@@ -111,6 +132,7 @@ object Panel {
 
     internal fun removed(panel: OverlayPanel) {
         if (current === panel) current = null
+        closedAt = SystemClock.uptimeMillis()
         if (kept !== panel) kept?.destroy()
         kept = panel
     }
@@ -230,6 +252,9 @@ internal class OverlayPanel(app: Context, val source: CardSource = CardSource.Re
     private val flingVelocity = ctx.dp(1000).toFloat()
     private var settling: ValueAnimator? = null
     private var windowUpdatedAt = 0L
+
+    /** Slides it away, as Back does. */
+    fun close() = view.close()
 
     fun focusWhenReady(key: String, replyIndex: Int) {
         if (hadFocus) view.focus(key, replyIndex) else pendingFocus = key to replyIndex

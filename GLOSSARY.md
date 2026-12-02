@@ -75,6 +75,10 @@ _Avoid_: Ongoing, Background
 Opening the panel by swiping down on, or tapping, the notification side of the status bar, in place of the system shade.
 _Avoid_: Top swipe, top-edge gesture
 
+**Open panel**:
+The entry gesture apps and launchers bind to: a shortcut on a long press of the app icon, and an exported activity behind it. It opens the Panel, or closes it if open (ADR 0028).
+_Avoid_: panel shortcut, trampoline
+
 **Edge handle**:
 A small handle on the side of the screen, in a shape and style the user picks, that works without the accessibility service. Each Handle gesture does the Handle action the user set for it; holding it and dragging moves it. Unless the user turns it off, it is tinted while anything is New.
 _Avoid_: Edge bar, sidebar, handle strip

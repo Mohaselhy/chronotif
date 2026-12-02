@@ -417,6 +417,7 @@
     <string name="search_pull_down">Pull down for Search</string>
     <string name="search_pull_down_desc">Pull down at the top of the panel or lock-screen view to open Search. It also opens from the edge handle (tap it or swipe inward on it, unless you\'ve changed its gestures), the Search tile, the Search widget and the app icon\'s shortcut.</string>
     <string name="search_label">Search</string>
+    <string name="open_panel_label">Open panel</string>
     <string name="search_tile_label">Chronotif Search</string>
     <string name="search_icon_widget_desc">A round button that opens Chronotif\'s Search</string>
     <string name="search_widget_desc">A search bar that opens Chronotif\'s Search</string>
