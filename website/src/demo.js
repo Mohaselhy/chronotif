@@ -4,6 +4,9 @@
 // split at the check the same way: messages since it stack in New, checked ones stack in Earlier
 // (ADR 0002). In Earlier, one app's neighbouring cards that arrived within 30 minutes of the newest
 // of them fold into a stack (ADR 0004). Earlier's Clear keeps a chat's New messages (ADR 0019).
+// A Priority app's cards and a pinned card sit in PRIORITY above NEW, stacked the same way, and a
+// check doesn't move them; a Quiet app's go straight to EARLIER (ADR 0031). Nothing here is older
+// than the Priority time limit, and an Excluded app would only be missing, so neither shows.
 // Media players sit on top; background work folds into a Running pill at the bottom.
 // Times are in minutes. All content is made up.
 
@@ -12,6 +15,8 @@ const APPS = {
   calendar: { name: "Calendar", color: "#e5484d", glyph: "17" },
   mail: { name: "Mail", color: "#3b82f6", glyph: "@" },
   weather: { name: "Weather", color: "#0e9fb5", glyph: "°" },
+  bank: { name: "Bank", color: "#d9822b", glyph: "€", level: "priority" },
+  shop: { name: "Shop", color: "#c2410c", glyph: "%", level: "quiet" },
   podcasts: { name: "Podcasts", color: "#8e4ec6", glyph: "♪︎" },
 };
 
@@ -42,10 +47,13 @@ function initialState() {
         ["Lunch at Rosa’s at 12?", 540],
         ["Running ten minutes late, save me a seat?", 598],
       ]),
+      { id: "sale", app: "shop", title: "Flash sale", body: "Up to 40% off until midnight.", alert: 596 },
       { id: "review", app: "calendar", title: "Design review", body: "In 15 minutes · Room 4", alert: 594 },
       { id: "ship", app: "mail", title: "Order update", body: "Your package has shipped.", alert: 575 },
+      { id: "code", app: "bank", title: "Sign-in code", body: "Your code is 482 913. Valid for 10 minutes.", alert: 548 },
+      { id: "paid", app: "bank", title: "Card payment", body: "€12.40 at Corner Café.", alert: 532 },
       { id: "rain", app: "weather", title: "Rain this evening", body: "Light rain from 6 PM.", alert: 520 },
-      chat("ana", "Ana", [["See you tomorrow!", 470]]),
+      { ...chat("ana", "Ana", [["See you tomorrow!", 470]]), pinned: true },
       chat("climb", "Climbing group", [
         ["Mia: Who’s in for Thursday?", 396],
         ["Noor: Me!", 403],
@@ -66,11 +74,25 @@ function newMessages(times, lastCheck) {
   return Math.min(Math.max(after, Math.min(1, times.length)), times.length);
 }
 
+const level = (item) => APPS[item.app].level ?? "normal";
+
+// Attention.place: where an item splits between Priority or New and Earlier. A pinned card sits whole
+// in Priority. A Priority app's split moves only when its card is opened, which the illustration
+// never does; a Quiet app's cards are never New.
+const inPriority = (item) => item.pinned || level(item) === "priority";
+
+function since(item, state) {
+  if (item.pinned) return -Infinity;
+  const l = level(item);
+  return l === "priority" ? 0 : l === "quiet" ? Infinity : state.lastCheck;
+}
+
 // Attention.split: which messages are New is decided before hiding, so hiding the only New one
 // leaves nothing New rather than moving a checked message up.
 function split(item, state) {
   const { messages } = item;
-  const newCount = item.alert > state.lastCheck ? newMessages(messages.map((m) => m.time), state.lastCheck) : 0;
+  const cutAt = since(item, state);
+  const newCount = item.alert > cutAt ? newMessages(messages.map((m) => m.time), cutAt) : 0;
   const cut = messages.length - newCount;
   const shown = (m) => !state.hidden.has(`${item.id}#${m.id}`);
   return { fresh: messages.slice(cut).filter(shown), earlier: messages.slice(0, cut).filter(shown) };
@@ -104,19 +126,25 @@ function appStacks(pieces) {
 }
 
 function sections(state) {
+  const priority = [];
   const fresh = [];
   const earlier = [];
   for (const item of state.items) {
+    const above = inPriority(item) ? priority : fresh;
     if (!item.messages) {
-      (item.alert > state.lastCheck ? fresh : earlier).push(piece(item));
+      (item.alert > since(item, state) ? above : earlier).push(piece(item));
       continue;
     }
     const s = split(item, state);
-    if (s.fresh.length) fresh.push(piece(item, s.fresh));
+    if (s.fresh.length) above.push(piece(item, s.fresh));
     if (s.earlier.length) earlier.push(piece(item, s.earlier, !s.fresh.length));
   }
   const newestFirst = (a, b) => b.time - a.time;
-  return { fresh: fresh.sort(newestFirst), earlier: appStacks(earlier.sort(newestFirst)) };
+  return {
+    priority: appStacks(priority.sort(newestFirst)),
+    fresh: fresh.sort(newestFirst),
+    earlier: appStacks(earlier.sort(newestFirst)),
+  };
 }
 
 function ago(state, t) {
@@ -176,13 +204,31 @@ function stacked(cardHtml, size, label, cls) {
 
 const moreMessages = (n) => `and ${n} more message${n === 1 ? "" : "s"}`;
 
+// An app stack or a single card or chat, in Priority (cls "d-stack--new", shown in full) or Earlier ("d-receded").
+function stackItem(state, stack, cls) {
+  const top = stack[0];
+  const c = card(state, top);
+  if (stack.length > 1) {
+    const more = stack.length - 1;
+    return stacked(c, stack.length, `and ${more} more from ${APPS[top.item.app].name}`, cls);
+  }
+  const n = top.msgs ? top.msgs.length - 1 : 0;
+  return n ? stacked(c, n + 1, moreMessages(n), cls) : `<div role="listitem" class="${cls}">${c}</div>`;
+}
+
 function render(state, list, arrived = new Set()) {
-  const { fresh, earlier } = sections(state);
+  const { priority, fresh, earlier } = sections(state);
   let html = "";
 
   html += `<div class="d-list" role="list">`;
   html += state.media.map((o) => player(o)).join("");
   html += `</div>`;
+
+  if (priority.length) {
+    const count = priority.reduce((n, stack) => n + stack.length, 0);
+    html += `<p class="d-head d-head--priority"><span>Priority<b>${count}</b></span></p>`;
+    html += `<div class="d-list" role="list">${priority.map((stack) => stackItem(state, stack, "d-stack--new")).join("")}</div>`;
+  }
 
   // New is left out when nothing in it shows, as in the app.
   if (fresh.length) {
@@ -201,18 +247,7 @@ function render(state, list, arrived = new Set()) {
   if (earlier.length) {
     html += `<p class="d-head"><span>Earlier</span><button type="button" class="d-clear" data-demo="clear" aria-label="Clear Earlier">Clear</button></p>`;
     html += `<div class="d-list" role="list">`;
-    html += earlier
-      .map((stack) => {
-        const top = stack[0];
-        const c = card(state, top);
-        if (stack.length > 1) {
-          const more = stack.length - 1;
-          return stacked(c, stack.length, `and ${more} more from ${APPS[top.item.app].name}`, "d-receded");
-        }
-        const n = top.msgs ? top.msgs.length - 1 : 0;
-        return n ? stacked(c, n + 1, moreMessages(n), "d-receded") : `<div role="listitem" class="d-receded">${c}</div>`;
-      })
-      .join("");
+    html += earlier.map((stack) => stackItem(state, stack, "d-receded")).join("");
     html += `</div>`;
   }
 
@@ -258,9 +293,10 @@ export function initDemo(root) {
         const moved = sections(state).fresh.length;
         state.now += 1;
         state.lastCheck = state.now;
-        return moved
+        const kept = sections(state).priority.length ? " Priority stays until opened." : "";
+        return (moved
           ? `Panel closed. ${plural(moved, "notification")} moved to Earlier.`
-          : "Panel closed. Nothing was new.";
+          : "Panel closed. Nothing was new.") + kept;
       });
     },
     arrive() {

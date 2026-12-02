@@ -801,6 +801,16 @@ class SetupActivity : Activity() {
                 Prefs.animationSpeed = it
             }
         }
+        appLevels()
+    }
+
+    /** Priority, Normal, Quiet or Excluded, by app or channel, on a page of its own (ADR 0031). */
+    private fun appLevels() {
+        group {
+            item(R.string.app_levels, getString(R.string.app_levels_desc)) {
+                startActivity(Intent(this, AppLevelsActivity::class.java))
+            }
+        }
     }
 
     private fun handle() {

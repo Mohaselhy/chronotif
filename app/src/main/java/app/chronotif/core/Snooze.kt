@@ -14,6 +14,10 @@ object Snooze {
     /** Before this hour it's still night: "tomorrow morning" is the morning about to come. */
     const val NIGHT_ENDS_HOUR = 4
 
+    /** Midnight at the end of [now]'s day: when a pin until tonight ends (ADR 0031). */
+    fun tonight(now: Long, zone: ZoneId): Long =
+        java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+
     /** When a notification snoozed at [now] for [choice] comes back. */
     fun until(choice: SnoozeFor, now: Long, zone: ZoneId): Long = when (choice) {
         SnoozeFor.MINUTES_15 -> now + 15 * 60_000L

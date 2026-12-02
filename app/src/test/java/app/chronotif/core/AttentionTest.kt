@@ -94,6 +94,24 @@ class AttentionTest {
     }
 
     @Test
+    fun aPriorityConversationSplitsAtItsLastOpenAndAQuietOneHasNothingNew() {
+        val msgs = listOf("a" to 10L, "b" to 20L, "c" to 30L)
+        val chat = N("chat", "chat", 30)
+        val priority = AppLevel(Level.PRIORITY)
+        // Checked at 25 but last opened at 15: Priority keeps what came in since the open.
+        val since = Attention.place(priority, lastCheck = 25, openedAt = 15).since
+        val split = Attention.split(chat, since, msgs, time = { it.second }, hidden = { false })
+        assertEquals(listOf("b", "c"), split.new.map { it.first })
+        assertEquals(listOf("a"), split.earlier.map { it.first })
+        // Only what arrived since the check is announced, and swiping it away leaves nothing to announce.
+        assertTrue(Attention.showsNew(chat, 25, msgs, { it.second }, { false }, priority))
+        assertFalse(Attention.showsNew(chat, 25, msgs, { it.second }, { it.first == "c" }, priority))
+        val quiet = Attention.place(AppLevel(Level.QUIET), lastCheck = 5).since
+        assertTrue(Attention.split(chat, quiet, msgs, time = { it.second }, hidden = { false }).new.isEmpty())
+        assertFalse(Attention.showsNew(chat, 5, msgs, { it.second }, { false }, AppLevel(Level.QUIET)))
+    }
+
+    @Test
     fun swipingAwayTheOnlyNewMessageLeavesNothingNewThoughCheckedOnesRemain() {
         val msgs = listOf("seen" to 5L, "new" to 30L)
         val chat = N("chat", "chat", 30)
@@ -134,6 +152,120 @@ class AttentionTest {
         assertEquals(listOf("v"), s.running.map { it.key })
         assertEquals(listOf("x"), s.fresh.map { it.key })
         assertTrue(listOf(call, music, vpn).none { Attention.isNew(it, 0) })
+    }
+
+    @Test
+    fun priorityAppsSitAboveNewUntilOpenedAndQuietAppsAreNeverNew() {
+        val levels = mapOf("bank" to AppLevel(Level.PRIORITY, since = 10), "promo" to AppLevel(Level.QUIET))
+        val opened = mapOf("b1" to 25L)
+        fun s(lastCheck: Long) = Attention.sections(
+            listOf(N("b1", "bank", 20), N("b2", "bank", 30), N("b3", "bank", 5), N("c", "chat", 40), N("p", "promo", 50)),
+            lastCheck,
+        ) { Attention.place(levels[it.app] ?: AppLevel.NORMAL, lastCheck, opened[it.key] ?: 0L) }
+        val before = s(lastCheck = 10)
+        // b1 was opened after it arrived, so it has left Priority; b2 hasn't been, b3 came before the app was picked.
+        assertEquals(listOf("b2"), before.priority.map { it.key })
+        assertEquals(listOf("c"), before.fresh.map { it.key })
+        assertEquals(listOf("p", "b1", "b3"), before.earlier.map { it.key })
+        // A check moves New to Earlier but leaves Priority alone.
+        val after = s(lastCheck = 100)
+        assertEquals(listOf("b2"), after.priority.map { it.key })
+        assertTrue(after.fresh.isEmpty())
+        assertFalse(after.isEmpty)
+    }
+
+    @Test
+    fun onlyAnArrivalSinceTheCheckIsAnnounced() {
+        val priority = AppLevel(Level.PRIORITY)
+        assertTrue(Attention.isNew(N("b", "bank", 30), lastCheck = 20, level = priority))
+        assertFalse("A Priority card already looked at stays up, but doesn't wake the view again",
+            Attention.isNew(N("b", "bank", 30), lastCheck = 40, level = priority))
+        assertFalse(Attention.isNew(N("p", "promo", 30), lastCheck = 20, level = AppLevel(Level.QUIET)))
+    }
+
+    @Test
+    fun changingAnAppsLevelNeverBringsCheckedCardsBackUp() {
+        val lastCheck = 100L
+        val now = 500L
+        // Normal to Priority: its New cards go along, Earlier stays.
+        val priority = Attention.relevel(AppLevel.NORMAL, Level.PRIORITY, lastCheck, now)
+        assertEquals(AppLevel(Level.PRIORITY, 100), priority)
+        assertEquals(100, Attention.place(priority, lastCheck).since)
+        // Priority to Normal: its Priority cards count as checked.
+        val normal = Attention.relevel(priority, Level.NORMAL, lastCheck, now)
+        assertEquals(now, Attention.place(normal, lastCheck).since)
+        // Quiet to Normal: nothing comes up; only later arrivals are New.
+        val quiet = Attention.relevel(AppLevel.NORMAL, Level.QUIET, lastCheck, now)
+        assertEquals(Long.MAX_VALUE, Attention.place(quiet, lastCheck).since)
+        assertEquals(now + 1, Attention.place(Attention.relevel(quiet, Level.NORMAL, lastCheck, now + 1), lastCheck).since)
+        // Quiet to Priority: nothing it posted while Quiet moves up.
+        assertEquals(now, Attention.relevel(quiet, Level.PRIORITY, lastCheck, now).since)
+        // Picking the same again changes nothing.
+        assertEquals(priority, Attention.relevel(priority, Level.PRIORITY, lastCheck, now))
+        // A Priority conversation splits at its last open, not at the check.
+        assertEquals(300, Attention.place(priority, lastCheck = 400, openedAt = 300).since)
+    }
+
+    @Test
+    fun leavingExcludedBringsBackOnlyWhatArrivedSinceTheCheckAndTheExclusion() {
+        val lastCheck = 100L
+        // Excluding at 200 counts as a check of the app's cards.
+        val excluded = Attention.relevel(AppLevel.NORMAL, Level.EXCLUDED, lastCheck, now = 200)
+        assertEquals(Long.MAX_VALUE, Attention.place(excluded, lastCheck).since)
+        assertFalse(Attention.isNew(N("x", "shop", 300), lastCheck, excluded))
+        // Brought back at 400: a card from 300, posted while it was Excluded, comes back New; one from 150 doesn't.
+        val back = Attention.relevel(excluded, Level.NORMAL, lastCheck, now = 400)
+        assertTrue(Attention.isNew(N("x", "shop", 300), lastCheck, back))
+        assertFalse(Attention.isNew(N("y", "shop", 150), lastCheck, back))
+        // A later check still moves it on as usual.
+        assertFalse(Attention.isNew(N("x", "shop", 300), lastCheck = 500, level = back))
+        // Back as a Priority app, the same cards go to Priority.
+        assertEquals(200, Attention.relevel(excluded, Level.PRIORITY, lastCheck, now = 400).since)
+        // Excluded to Quiet is a check like any other change to Quiet.
+        assertEquals(400, Attention.relevel(excluded, Level.QUIET, lastCheck, now = 400).since)
+    }
+
+    @Test
+    fun aPinnedCardSitsWholeInPriorityWhateverItsAppsLevel() {
+        val msgs = listOf("a" to 10L, "b" to 20L, "c" to 30L)
+        val chat = N("chat", "chat", 30)
+        for (level in listOf(AppLevel.NORMAL, AppLevel(Level.QUIET), AppLevel(Level.PRIORITY, since = 25))) {
+            val place = Attention.place(level, lastCheck = 100, openedAt = 90, pinned = true, now = 200, limit = 50)
+            assertTrue(place.priority)
+            val split = Attention.split(chat, place.since, msgs, time = { it.second }, hidden = { false })
+            assertEquals("Every message of a pinned chat sits in Priority", listOf("a", "b", "c"), split.new.map { it.first })
+            assertTrue(split.earlier.isEmpty())
+        }
+        // Announcing still follows the app's level: a pinned Quiet card never announces.
+        assertFalse(Attention.isNew(chat, lastCheck = 0, level = AppLevel(Level.QUIET)))
+    }
+
+    @Test
+    fun aPriorityAppsCardLeavesPriorityOnceOlderThanTheTimeLimit() {
+        val priority = AppLevel(Level.PRIORITY)
+        val hour = 3_600_000L
+        val now = 100 * hour
+        fun s(limit: Long) = Attention.sections(listOf(N("fresh", "bank", now - hour), N("old", "bank", now - 30 * hour)), 0L) {
+            Attention.place(priority, 0L, now = now, limit = limit)
+        }
+        val day = s(24 * hour)
+        assertEquals(listOf("fresh"), day.priority.map { it.key })
+        assertEquals(listOf("old"), day.earlier.map { it.key })
+        assertEquals("Never keeps both", listOf("fresh", "old"), s(Attention.NO_LIMIT).priority.map { it.key })
+        // A conversation's messages past the limit go to its Earlier stack; a new one keeps the chat up.
+        val since = Attention.place(priority, 0L, now = now, limit = 24 * hour).since
+        val split = Attention.split(N("c", "chat", now - hour), since, listOf("old" to now - 30 * hour, "new" to now - hour),
+            time = { it.second }, hidden = { false })
+        assertEquals(listOf("new"), split.new.map { it.first })
+        assertEquals(listOf("old"), split.earlier.map { it.first })
+    }
+
+    @Test
+    fun untilTonightEndsAtTheNextMidnight() {
+        val zone = java.time.ZoneId.of("Asia/Jakarta")
+        val at = java.time.ZonedDateTime.of(2026, 12, 2, 21, 15, 0, 0, zone).toInstant().toEpochMilli()
+        val end = java.time.ZonedDateTime.of(2026, 12, 3, 0, 0, 0, 0, zone).toInstant().toEpochMilli()
+        assertEquals(end, Snooze.tonight(at, zone))
     }
 
     @Test

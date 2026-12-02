@@ -93,7 +93,8 @@
           <p class="lede">
             Chronotif shows your notifications in the order they arrived. Everything since you last
             checked appears under <strong>New</strong>. What you’ve already seen recedes
-            under <strong>Earlier</strong>, still in order and still there when you need it.
+            under <strong>Earlier</strong>, still in order and still there when you need it. Apps you
+            pick as <strong>Priority</strong> keep their notifications above New until you act on them.
           </p>
           <div class="cta">
             <a class="button button--primary" href="%CHRONOTIF_APK_URL%">
@@ -293,11 +294,20 @@
 
             <dl class="sections">
               <div>
+                <dt><span class="tag tag--priority">Priority</span></dt>
+                <dd>
+                  Notifications from apps you pick as Priority apps, like your bank or a work chat,
+                  and any one you pin, newest first and shown in full. A check doesn’t move them: a
+                  Priority app’s stay here until you open or clear them or a day passes, and a pinned
+                  one until you unpin it.
+                </dd>
+              </div>
+              <div>
                 <dt><span class="tag tag--new">New</span></dt>
                 <dd>
                   Everything that arrived since your last check, newest first. A chat’s new messages
-                  stack together; everything else shows in full. This is the only part that asks for
-                  your attention.
+                  stack together; everything else shows in full. Only this and what arrives in Priority
+                  ask for your attention.
                 </dd>
               </div>
               <div>
@@ -315,6 +325,15 @@
                   still in order. A chat’s messages you’ve read stack here, apart from its new ones. A
                   burst from one app folds into a stack. <em>Clear</em> sweeps it all away, and a chat’s
                   new messages stay in New.
+                </dd>
+              </div>
+              <div>
+                <dt><span class="tag">Quiet and Excluded apps</span></dt>
+                <dd>
+                  Notifications from apps you pick as Quiet apps never count as new. They go straight to
+                  Earlier. Excluded apps never show in Chronotif at all. Pick either for a whole app or
+                  just one of its channels. Chronotif can’t silence another app, so its sound and
+                  vibration stay as Android sets them.
                 </dd>
               </div>
             </dl>
@@ -454,8 +473,9 @@
               <h3>Almost nothing stored</h3>
               <p>
                 Notifications are mirrored in memory only. The time of your last check, when the
-                last few apps notified (for Search, never what they said), your settings and Usage
-                data waiting to be sent are the only things saved, in app-private storage excluded
+                last few apps notified (for Search, never what they said), which cards you pinned or
+                opened, the names of apps’ notification channels (for App levels), your settings and
+                Usage data waiting to be sent are the only things saved, in app-private storage excluded
                 from backups.
               </p>
             </li>

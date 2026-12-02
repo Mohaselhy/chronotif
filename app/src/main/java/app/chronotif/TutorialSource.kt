@@ -4,6 +4,9 @@ package app.chronotif
 
 import android.app.Notification
 import android.content.Context
+import app.chronotif.core.AppLevel
+import app.chronotif.core.Attention
+import app.chronotif.core.Level
 
 /**
  * The Tutorial's notifications: [Samples] with a last check of their own. What the user does with
@@ -14,6 +17,8 @@ class TutorialSource(initial: List<Entry>, lastCheck: Long, internal var onEvent
 
     enum class Event {
         PANEL_OPENED, PANEL_CLOSED, STACK_OPENED, STACK_CLOSED, PREVIEW, CHECKED, REPLIED, SNOOZED, CLEARED,
+        /** A sample app made a Priority app or a Quiet app, or a sample pinned; the real settings never change. */
+        PRIORITY_SET, QUIET_SET, PINNED,
         /** Search pulled down in the Panel, opened anywhere else, an answer shown, an app tapped. */
         SEARCH, SEARCH_ELSEWHERE, ANSWER_SHOWN, APP_TAPPED,
         /**
@@ -26,16 +31,20 @@ class TutorialSource(initial: List<Entry>, lastCheck: Long, internal var onEvent
     private val entries = initial.toMutableList()
     private val hidden = HashMap<String, MutableSet<String>>()
     private val listeners = ArrayList<() -> Unit>()
+    private val levels = HashMap<String, AppLevel>()
+    private val channels = HashMap<Pair<String, String>, AppLevel>()
+    private val opened = HashMap<String, Long>()
+    private val pins = HashMap<String, Long>()
 
     override var lastCheck = lastCheck
         private set
 
     override val connected get() = true
 
-    /** Like [NotifStore.visible]: a conversation with every message hidden is gone. */
+    /** Like [NotifStore.visible]: a conversation with every message hidden, or an Excluded sample, is gone. */
     override fun visible(): List<Entry> = entries.filter { e ->
         val ids = Content.incomingIds(e.n)
-        ids.isEmpty() || !hiddenMessages(e.key).containsAll(ids)
+        (ids.isEmpty() || !hiddenMessages(e.key).containsAll(ids)) && level(e).level != Level.EXCLUDED
     }
 
     override fun get(key: String) = entries.firstOrNull { it.key == key }
@@ -47,6 +56,47 @@ class TutorialSource(initial: List<Entry>, lastCheck: Long, internal var onEvent
         lastCheck = seenUpTo
         changed()
         onEvent(Event.CHECKED)
+    }
+
+    override fun level(e: Entry): AppLevel {
+        val app = levels[e.appId] ?: AppLevel.NORMAL
+        if (app.level == Level.EXCLUDED) return app
+        return channels[e.appId to e.channelId] ?: app
+    }
+
+    override fun openedAt(e: Entry) = opened[e.key] ?: 0L
+
+    override fun pinnedUntil(e: Entry) = pins[e.key] ?: 0L
+
+    override fun appLevel(appId: String) = (levels[appId] ?: AppLevel.NORMAL).level
+
+    override fun channelLevel(appId: String, channelId: String) = channels[appId to channelId]?.level
+
+    // The samples' levels only last as long as the Tutorial; the real settings never change.
+    override fun setAppLevel(appId: String, level: Level) {
+        levels[appId] = Attention.relevel(levels[appId] ?: AppLevel.NORMAL, level, lastCheck, System.currentTimeMillis())
+        changed()
+        if (level == Level.PRIORITY) onEvent(Event.PRIORITY_SET) else if (level == Level.QUIET) onEvent(Event.QUIET_SET)
+    }
+
+    override fun setChannelLevel(appId: String, channelId: String, level: Level?) {
+        val app = levels[appId] ?: AppLevel.NORMAL
+        val from = channels[appId to channelId] ?: app
+        if (level == null) channels -= appId to channelId
+        else channels[appId to channelId] = Attention.relevel(from, level, lastCheck, System.currentTimeMillis())
+        changed()
+        if (level == Level.PRIORITY) onEvent(Event.PRIORITY_SET) else if (level == Level.QUIET) onEvent(Event.QUIET_SET)
+    }
+
+    override fun pin(e: Entry, until: Long) {
+        pins[e.key] = until
+        changed()
+        onEvent(Event.PINNED)
+    }
+
+    override fun unpin(e: Entry) {
+        pins -= e.key
+        changed()
     }
 
     override fun addListener(l: () -> Unit) {
@@ -70,6 +120,8 @@ class TutorialSource(initial: List<Entry>, lastCheck: Long, internal var onEvent
     override fun action(context: Context, e: Entry, a: Notification.Action) = false
 
     override fun reply(context: Context, e: Entry, a: Notification.Action, text: CharSequence): Boolean {
+        opened[e.key] = System.currentTimeMillis()
+        changed()
         onEvent(Event.REPLIED)
         return true
     }

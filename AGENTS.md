@@ -23,7 +23,7 @@ Every change starts from the established best practice for that problem on Andro
 
 ## Ordering
 
-Time order is the product. Every section sorts newest first by the time its card shows. Only two groupings exist: a Conversation stack, and in Earlier an App stack of one app's neighbouring cards that arrived within 30 minutes of its newest card (ADR 0004). A stack never gathers an app's cards from across the list. Check any new grouping, sorting or collapsing against this before building it.
+Time order is the product. Every section sorts newest first by the time its card shows. Only two groupings exist: a Conversation stack, and in Earlier and Priority an App stack of one app's neighbouring cards that arrived within 30 minutes of its newest card (ADR 0004, ADR 0031). A stack never gathers an app's cards from across the list. Check any new grouping, sorting or collapsing against this before building it.
 
 ## Comments
 

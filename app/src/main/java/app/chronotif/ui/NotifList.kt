@@ -21,12 +21,14 @@ import app.chronotif.Content
 import app.chronotif.Entry
 import app.chronotif.LockPolicy
 import app.chronotif.R
+import app.chronotif.SeenChannels
 import app.chronotif.Viewable
 import app.chronotif.core.Attention
 import app.chronotif.core.Kind
+import app.chronotif.core.Level
 
 /**
- * Renders calls, media, NEW / EARLIER and the collapsed Running group into a [LinearLayout], shared by the panel and the
+ * Renders calls, media, PRIORITY / NEW / EARLIER and the collapsed Running group into a [LinearLayout], shared by the panel and the
  * lock-screen view. Rows are keyed and views reused, so live updates animate in place
  * instead of rebuilding the list.
  */
@@ -128,7 +130,8 @@ class NotifList(
     val spacer: View? get() = views["sp"]?.takeIf { it.parent === container }
 
     /**
-     * The Pile's card: New's newest card or Conversation stack, or empty when nothing is New. Opened,
+     * The Pile's card: Priority's newest card or stack, else New's newest card or Conversation stack, or
+     * empty when both are empty. Opened,
      * a stack is several rows (its header and one card per message), and all of them stay out of the fold.
      */
     val pile: List<View> get() = pileIds.mapNotNull { views[it]?.takeIf { v -> v.parent === container } }
@@ -165,8 +168,11 @@ class NotifList(
         if (replying?.first.let { it == e.key || it?.startsWith("${e.key}#") == true }) replying = null
     }
 
-    /** Cards or Conversation stacks in New, and cards or stacks in Earlier, as last rendered. */
-    var newPieces = 0
+    /**
+     * What the Pile holds, as last rendered: Priority's cards and stacks, then New's cards and
+     * Conversation stacks. And the cards or stacks in Earlier.
+     */
+    var pilePieces = 0
         private set
     var earlierPieces = 0
         private set
@@ -209,6 +215,7 @@ class NotifList(
         expanded += key
         if (replyIndex >= 0) replying = key to replyIndex
         openStacks += newStackId(key)
+        openStacks += priorityStackId(key)
         openStacks += earlierStackId(key)
     }
 
@@ -236,7 +243,10 @@ class NotifList(
             }
         }
         val lastCheck = source.lastCheck
-        val s = Attention.sections(all, lastCheck)
+        // Pins and the Priority time limit end by the clock: the list is placed afresh each render.
+        val now = System.currentTimeMillis()
+        val places = all.associateWith { source.place(it, now) }
+        val s = Attention.sections(all, lastCheck) { places.getValue(it) }
         val running = s.running
         val rows = ArrayList<Row>()
         shownUpTo = 0L
@@ -287,45 +297,44 @@ class NotifList(
         // On the lock screen, the clock's room: the rest of the list unfolds from the Pile below it.
         if (onLock) rows += Row("sp", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, gap) }
 
-        // A conversation that lists its messages is split by message: those since the check
-        // stack in New, the rest in Earlier (ADR 0002). Each part sorts by its newest message, the
-        // time its card shows: apps quietly repost old chats, which moves the notification's own time.
-        class Fresh(val time: Long, val rows: List<Row>, val opened: Boolean, val open: (() -> Unit)?, val close: () -> Unit)
-        val fresh = ArrayList<Fresh>()
-        var newCount = 0
+        // A conversation that lists its messages is split by message: those since its split (the
+        // check; for a Priority app its last open or the time limit; for a pinned chat, none) stack
+        // in Priority or New, the rest in Earlier
+        // (ADR 0002, ADR 0031). Each part sorts by its newest message, the time its card shows: apps
+        // quietly repost old chats, which moves the notification's own time.
+        val priority = ArrayList<Piece>()
+        val fresh = ArrayList<Piece>()
         val earlier = ArrayList<Piece>()
-        for (e in s.fresh + s.earlier) {
+        for (e in s.priority + s.fresh + s.earlier) {
+            val place = places.getValue(e)
+            val since = place.since
+            // What arrived since the split goes to Priority for a Priority app or a pinned card, to New otherwise.
+            val above = if (place.priority) priority else fresh
             val c = contentOf(e, redacted(e))
             val hidden = source.hiddenMessages(e.key)
             val incoming = c.messages.filter { it.incoming }
             if (incoming.isEmpty()) {
-                when (cardPlace(e, c, hidden, lastCheck)) {
+                when (cardPlace(e, c, hidden, since)) {
                     true -> {
-                        val before = rows.size
-                        card(e, CardView.Style.FULL, newSince = lastCheck)
                         val canOpen = !c.redacted && (c.expandable || !e.n.actions.isNullOrEmpty())
-                        fresh += Fresh(e.alertTime, listOf(rows.removeAt(before)), e.key in expanded,
-                            { expanded += e.key }.takeIf { canOpen }, closeOf(e, null))
-                        newCount++
+                        above += Piece(e.alertTime, e, c, null, whole = true, opened = e.key in expanded,
+                            open = { expanded += e.key }.takeIf { canOpen }, close = closeOf(e, null)) { style ->
+                            card(e, style, newSince = since)
+                        }
                     }
                     false -> earlier += Piece(e.alertTime, e, c, null, whole = true) { style -> card(e, style) }
                     null -> {}
                 }
                 continue
             }
-            val split = Attention.split(e, lastCheck, incoming, time = { it.time }, hidden = { it.id in hidden })
+            val split = Attention.split(e, since, incoming, time = { it.time }, hidden = { it.id in hidden })
             val new = split.new
             val old = split.earlier
             if (new.isNotEmpty()) {
-                val before = rows.size
-                // Clearing New's stack clears the notification, its Earlier part with it (ADR 0002).
-                conversation(newStackId(e.key), e, c, new, CardView.Style.FULL, rows, today, e.clearable) { dismissAll(listOf(e)) }
-                val part = ArrayList<Row>()
-                while (rows.size > before) part += rows.removeAt(before)
-                val stackId = newStackId(e.key)
+                val stackId = if (above === priority) priorityStackId(e.key) else newStackId(e.key)
                 val one = new.singleOrNull()?.let { "${e.key}#${it.id}" }
                 val replyingHere = replying?.first.let { r -> r == e.key || new.any { r == "${e.key}#${it.id}" } }
-                // New holds the conversation's newest shown message, which also answers to its key (focus).
+                // Priority or New holds the conversation's newest shown message, which also answers to its key (focus).
                 val opened = if (one != null) one in expanded || e.key in expanded
                     else stackId in openStacks || replyingHere
                 // A stack opens with its newest message expanded, the one woken up for.
@@ -334,29 +343,61 @@ class NotifList(
                     expanded += e.key
                     source.noticed(CardSource.Noticed.STACK_OPENED)
                 })
-                fresh += Fresh(new.last().time, part, opened, open, closeOf(e, stackId))
-                newCount++
+                above += Piece(new.last().time, e, c, new, whole = true, opened, open, closeOf(e, stackId)) { style ->
+                    // Clearing this stack clears the notification, its Earlier part with it (ADR 0002).
+                    conversation(stackId, e, c, new, style, rows, today, e.clearable) { dismissAll(listOf(e)) }
+                }
             }
             if (old.isNotEmpty()) earlier += Piece(old.last().time, e, c, old, whole = new.isEmpty()) { style ->
                 conversation(earlierStackId(e.key), e, c, old, style, rows, today, canClear) { clear(listOf(this)) }
             }
         }
-        newPieces = newCount
+
         pileIds = emptyList()
         pileOpened = false
         pileOpen = null
         pileClose = null
-        if (fresh.isNotEmpty()) {
-            rows += header("h:new", ctx.getString(R.string.section_new) + "  $newCount", null)
-            val sorted = fresh.sortedByDescending { it.time }
-            sorted[0].let { top ->
-                pileIds = top.rows.map { it.id }
-                pileOpened = top.opened
-                pileOpen = top.open
-                pileClose = top.close
-            }
-            sorted.forEach { rows += it.rows }
+        /** The Pile's card is the first thing drawn after [start]: its rows, and how it opens and closes. */
+        fun pileTop(start: Int, opened: Boolean, open: (() -> Unit)?, close: () -> Unit) {
+            if (pileIds.isNotEmpty()) return
+            pileIds = rows.subList(start, rows.size).map { it.id }
+            pileOpened = opened
+            pileOpen = open
+            pileClose = close
         }
+        var pile = 0
+        // Priority apps' cards and pinned cards, above New, never receding at a check. One app's neighbouring cards
+        // that arrived close together stack, as in Earlier, but show in full.
+        if (priority.isNotEmpty()) {
+            rows += header("h:priority", ctx.getString(R.string.section_priority) + "  ${priority.size}", null)
+            val stacks = Attention.appStacks(priority.sortedByDescending { it.time }, time = { it.time }, app = ::stackApp)
+            stacks.forEachIndexed { i, stack ->
+                val start = rows.size
+                if (stack.size == 1) {
+                    val p = stack[0]
+                    p.show(CardView.Style.FULL)
+                    if (i == 0) pileTop(start, p.opened, p.open, p.close)
+                } else {
+                    appStack(stack, rows, today, CardView.Style.FULL)
+                    val id = appStackId(stack)
+                    if (i == 0) pileTop(start, id in openStacks, {
+                        openStacks += id
+                        source.noticed(CardSource.Noticed.STACK_OPENED)
+                    }, { openStacks -= id })
+                }
+            }
+            pile += stacks.size
+        }
+        if (fresh.isNotEmpty()) {
+            rows += header("h:new", ctx.getString(R.string.section_new) + "  ${fresh.size}", null)
+            fresh.sortedByDescending { it.time }.forEachIndexed { i, p ->
+                val start = rows.size
+                p.show(CardView.Style.FULL)
+                if (i == 0) pileTop(start, p.opened, p.open, p.close)
+            }
+            pile += fresh.size
+        }
+        pilePieces = pile
 
         earlierPieces = earlier.size
         if (earlier.isNotEmpty()) {
@@ -365,8 +406,7 @@ class NotifList(
                 clear = { clear(earlier) }.takeIf { earlier.any { it.canClear } })
             // One app's neighbouring cards that arrived close together fold into a stack (ADR 0004).
             // A conversation with several messages is already its own stack, so it stands alone.
-            val stacks = Attention.appStacks(earlier.sortedByDescending { it.time }, time = { it.time },
-                app = { p -> p.e.appId.takeIf { p.msgs == null || p.msgs.size == 1 } })
+            val stacks = Attention.appStacks(earlier.sortedByDescending { it.time }, time = { it.time }, app = ::stackApp)
             for (stack in stacks) {
                 if (stack.size == 1) stack[0].show(CardView.Style.RECEDED)
                 else appStack(stack, rows, today)
@@ -418,18 +458,24 @@ class NotifList(
     }
 
     private fun newStackId(key: String) = "new|$key"
+    private fun priorityStackId(key: String) = "priority|$key"
+    private fun appStackId(stack: List<Piece>) = "app|${stack[0].id}"
+
+    /** The app a card stacks by; a conversation with several messages is already its own stack, so it stands alone. */
+    private fun stackApp(p: Piece): String? = p.e.appId.takeIf { p.msgs == null || p.msgs.size == 1 }
     private fun earlierStackId(key: String) = "earlier|$key"
 
     /**
-     * Where a card without messages of its own goes: New (true), Earlier (false) or nowhere (null).
-     * A conversation whose content is hidden on the lock screen is one card, which follows the
-     * messages swiped away in the Panel: it isn't New once its New messages are gone.
+     * Where a card without messages of its own goes: Priority or New (true), Earlier (false) or
+     * nowhere (null), split at [since] ([Attention.place]). A conversation whose content is hidden on
+     * the lock screen is one card, which follows the messages swiped away in the Panel: it isn't New
+     * once its New messages are gone.
      */
-    private fun cardPlace(e: Entry, c: Content, hidden: Set<String>, lastCheck: Long): Boolean? {
-        if (!c.redacted || hidden.isEmpty()) return Attention.isNew(e, lastCheck)
+    private fun cardPlace(e: Entry, c: Content, hidden: Set<String>, since: Long): Boolean? {
+        if (!c.redacted || hidden.isEmpty()) return Attention.above(e, since)
         val msgs = Content.incoming(e.n)
-        if (msgs.isEmpty()) return Attention.isNew(e, lastCheck)
-        val split = Attention.split(e, lastCheck, msgs, time = { it.time }, hidden = { it.id in hidden })
+        if (msgs.isEmpty()) return Attention.above(e, since)
+        val split = Attention.split(e, since, msgs, time = { it.time }, hidden = { it.id in hidden })
         return when {
             split.new.isNotEmpty() -> true
             split.earlier.isNotEmpty() -> false
@@ -438,12 +484,14 @@ class NotifList(
     }
 
     /**
-     * One Earlier card or Conversation stack, at the time it shows; [msgs] is null for a plain
+     * One card or Conversation stack in Priority, New or Earlier, at the time it shows; [msgs] is null for a plain
      * notification. [whole] is true when it is everything its notification shows: false for the
-     * Earlier part of a conversation that also has messages in New. [draw] adds its rows in the given style.
+     * Earlier part of a conversation that also has messages in Priority or New. [draw] adds its rows in the given style.
      */
     private class Piece(
         val time: Long, val e: Entry, val c: Content, val msgs: List<Content.Msg>?, val whole: Boolean,
+        /** As the Pile's card: whether it's open, how it opens (null when there's nothing to open), and how it closes. */
+        val opened: Boolean = false, val open: (() -> Unit)? = null, val close: () -> Unit = {},
         val draw: Piece.(CardView.Style) -> Unit,
     ) {
         val id get() = msgs?.singleOrNull()?.let { "${e.key}#${it.id}" } ?: e.key
@@ -465,12 +513,12 @@ class NotifList(
     }
 
     /**
-     * One app's neighbouring Earlier cards, collapsed to the newest with the rest peeking out underneath,
+     * One app's neighbouring Earlier or Priority cards, collapsed to the newest with the rest peeking out underneath,
      * or opened in place under the app's name. A reply being typed in one keeps it open.
      */
-    private fun appStack(stack: List<Piece>, rows: MutableList<Row>, today: Ui.Today) {
+    private fun appStack(stack: List<Piece>, rows: MutableList<Row>, today: Ui.Today, style: CardView.Style = CardView.Style.RECEDED) {
         val top = stack[0]
-        val stackId = "app|${top.id}"
+        val stackId = appStackId(stack)
         val entries = stack.map { it.e }
         val replyingHere = replying?.first.let { r -> r != null && stack.any { r == it.e.key || r.startsWith("${it.e.key}#") } }
         if (stackId in openStacks || replyingHere) {
@@ -501,9 +549,9 @@ class NotifList(
             v.card.onSwiped = { clear(stack) }
             val msg = top.msgs?.single()
             if (msg != null) {
-                v.card.bind(top.e, top.c.forMessage(msg), CardView.Style.RECEDED, false, -1, today, id = "$stackId#top", at = msg.time)
+                v.card.bind(top.e, top.c.forMessage(msg), style, false, -1, today, id = "$stackId#top", at = msg.time)
             } else {
-                v.card.bind(top.e, top.c, CardView.Style.RECEDED, false, -1, today, id = "$stackId#top")
+                v.card.bind(top.e, top.c, style, false, -1, today, id = "$stackId#top")
             }
             if (top.e.key !in pendingDismiss) v.card.swipe.reset(v.card)
             v.layoutParams = gap(8)
@@ -717,6 +765,21 @@ class NotifList(
             override fun canSnooze() = e.kind == Kind.NOTIFICATION && e.clearable
 
             override fun snooze(until: Long) = source.snooze(live(e), until)
+
+            override fun levels() = if (e.kind != Kind.NOTIFICATION) null else CardPreview.Levels(
+                pinned = source.pinnedUntil(e) > System.currentTimeMillis(),
+                app = source.appLevel(e.appId),
+                channel = source.channelLevel(e.appId, e.channelId),
+                channelName = SeenChannels.name(e),
+            )
+
+            override fun setAppLevel(level: Level) = host.guarded { source.setAppLevel(e.appId, level) }
+
+            override fun setChannelLevel(level: Level?) = host.guarded { source.setChannelLevel(e.appId, e.channelId, level) }
+
+            override fun pin(until: Long) = host.guarded { source.pin(e, until) }
+
+            override fun unpin() = host.guarded { source.unpin(e) }
         }) ?: return
         overlays += Open(e.key, preview, stillShows)
         source.noticed(CardSource.Noticed.PREVIEW)

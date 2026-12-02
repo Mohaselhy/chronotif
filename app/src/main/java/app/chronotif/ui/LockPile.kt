@@ -267,7 +267,7 @@ class LockPile(
     }
 
     private fun decoHeight(): Int {
-        val n = list.newPieces
+        val n = list.pilePieces
         var h = when {
             n > 2 -> ctx.dp(14)
             n > 1 -> ctx.dp(7)
@@ -281,7 +281,7 @@ class LockPile(
     }
 
     private fun countLabel(): String? {
-        val n = list.newPieces
+        val n = list.pilePieces
         val e = list.earlierPieces
         if (n != labelNew || e != labelEarlier) {
             labelNew = n
@@ -372,13 +372,13 @@ class LockPile(
 
         // Slivers and the count, under the Pile's card (or where Earlier folds), fading as it unfolds.
         val label = countLabel()
-        if (first == null || p >= 1f || (label == null && list.newPieces < 2)) {
+        if (first == null || p >= 1f || (label == null && list.pilePieces < 2)) {
             deco.visibility = View.GONE
         } else {
             deco.visibility = View.VISIBLE
             deco.alpha = 1f - p
             val base = listBox.top + (if (top != null) first.bottom else first.top) - sy
-            val n = if (top != null) list.newPieces else 0
+            val n = if (top != null) list.pilePieces else 0
             placeDeco(sliver1, ctx.dp(14), base, n > 1)
             placeDeco(sliver2, ctx.dp(30), base + ctx.dp(7), n > 2)
             val slivers = if (n > 2) ctx.dp(14) else if (n > 1) ctx.dp(7) else 0

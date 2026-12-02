@@ -33,6 +33,7 @@ import app.chronotif.Viewable
 import app.chronotif.core.Kind
 import app.chronotif.core.Snooze
 import app.chronotif.core.SnoozeFor
+import app.chronotif.core.Level
 import java.time.ZoneId
 
 /** Something laid over a window's content that Back closes first: the Preview, the image viewer. */
@@ -81,7 +82,19 @@ class CardPreview private constructor(
         fun clear()
         fun canSnooze(): Boolean
         fun snooze(until: Long)
+        /** The card's pin and App levels (ADR 0031), or null for a call, player or Running, which they don't change. */
+        fun levels(): Levels?
+        /** Makes the card's app [level]; on the lock screen, after an unlock. */
+        fun setAppLevel(level: Level)
+        /** Gives the card's channel its own [level], or with null makes it follow its app. */
+        fun setChannelLevel(level: Level?)
+        /** Pins the card until [until] ([app.chronotif.Prefs.PIN_FOREVER] until unpinned). */
+        fun pin(until: Long)
+        fun unpin()
     }
+
+    /** What the Preview offers to change: whether the card is pinned, and its app's and channel's levels. */
+    class Levels(val pinned: Boolean, val app: Level, val channel: Level?, val channelName: String)
 
     companion object {
         fun show(anchor: View, e: Entry, c: Content, at: Long, actions: Actions): CardPreview? {
@@ -214,7 +227,7 @@ class CardPreview private constructor(
         return box
     }
 
-    /** The app's buttons, then Snooze and Clear. */
+    /** The app's buttons, then Snooze and Clear, then Pin and App level. */
     private fun showButtons() {
         buttons.removeAllViews()
         acts.forEachIndexed { i, a ->
@@ -237,7 +250,56 @@ class CardPreview private constructor(
             actions.clear()
             close()
         }
+        val levels = actions.levels() ?: return
+        if (levels.pinned) addButton(context.getString(R.string.unpin)) {
+            actions.unpin()
+            close()
+        } else addButton(context.getString(R.string.pin)) { showPinChoices() }
+        addButton(context.getString(R.string.app_level)) { showLevelTargets(levels) }
     }
+
+    /** Pin opens into how long; until unpinned comes first (ADR 0031). */
+    private fun showPinChoices() {
+        buttons.removeAllViews()
+        val now = System.currentTimeMillis()
+        listOf(
+            R.string.pin_forever to app.chronotif.Prefs.PIN_FOREVER,
+            R.string.pin_hour to now + 3_600_000L,
+            R.string.pin_tonight to Snooze.tonight(now, ZoneId.systemDefault()),
+        ).forEach { (label, until) ->
+            addButton(context.getString(label)) {
+                actions.pin(until)
+                close()
+            }
+        }
+    }
+
+    /** App level opens into what to change: the card's app, or only its channel. */
+    private fun showLevelTargets(levels: Levels) {
+        buttons.removeAllViews()
+        addButton(context.getString(R.string.level_this_app, levelName(levels.app))) {
+            showLevelChoices(levels.app, null) { actions.setAppLevel(it ?: Level.NORMAL) }
+        }
+        val channel = levels.channel?.let(::levelName) ?: context.getString(R.string.level_same_as_app)
+        addButton(context.getString(R.string.level_this_channel, levels.channelName, channel)) {
+            showLevelChoices(levels.channel, levels.app, actions::setChannelLevel)
+        }
+    }
+
+    /** The four levels, the current one ticked; for a channel ([app] not null), also following its app. */
+    private fun showLevelChoices(current: Level?, app: Level?, choose: (Level?) -> Unit) {
+        buttons.removeAllViews()
+        fun choice(label: String, to: Level?) {
+            addButton((if (to == current) "✓  " else "") + label) {
+                if (to != current) choose(to)
+                close()
+            }
+        }
+        if (app != null) choice(context.getString(R.string.level_same_as_app_named, levelName(app)), null)
+        Level.entries.forEach { choice(levelName(it), it) }
+    }
+
+    private fun levelName(l: Level) = context.getString(levelLabel(l))
 
     /** Snooze opens into how long; it comes back as New (ADR 0010). */
     private fun showSnoozeChoices() {
@@ -402,3 +464,15 @@ class CardPreview private constructor(
         return super.dispatchKeyEvent(event)
     }
 }
+
+/** An App level's name and what it does, as Settings and the Preview show them. */
+private val levelTexts = mapOf(
+    Level.PRIORITY to (R.string.level_priority to R.string.level_priority_desc),
+    Level.NORMAL to (R.string.level_normal to R.string.level_normal_desc),
+    Level.QUIET to (R.string.level_quiet to R.string.level_quiet_desc),
+    Level.EXCLUDED to (R.string.level_excluded to R.string.level_excluded_desc),
+)
+
+fun levelLabel(l: Level) = levelTexts.getValue(l).first
+
+fun levelDescription(l: Level) = levelTexts.getValue(l).second

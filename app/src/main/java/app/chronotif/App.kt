@@ -15,6 +15,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Prefs.init(this)
+        SeenChannels.init(this)
         DemoMode.init(this)
         UsageData.init(this)
         Updater.sync(this)

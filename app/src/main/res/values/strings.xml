@@ -7,7 +7,43 @@
     <string name="tile_off">Off</string>
 
     <!-- Panel / lock screen -->
+    <string name="section_priority">Priority</string>
     <string name="section_new">New</string>
+    <string name="pin">Pin</string>
+    <string name="unpin">Unpin</string>
+    <string name="pin_forever">Until I unpin</string>
+    <string name="pin_hour">For 1 hour</string>
+    <string name="pin_tonight">Until tonight</string>
+    <string name="app_level">App level</string>
+    <string name="level_this_app">This app · %1$s</string>
+    <string name="level_this_channel">%1$s · %2$s</string>
+    <string name="level_same_as_app">Same as app</string>
+    <string name="level_same_as_app_named">Same as app (%1$s)</string>
+    <string name="level_priority">Priority</string>
+    <string name="level_normal">Normal</string>
+    <string name="level_quiet">Quiet</string>
+    <string name="level_excluded">Excluded</string>
+    <string name="level_priority_desc">Sits in Priority, above New, until opened or the time limit passes</string>
+    <string name="level_normal_desc">New until you\'ve looked, then Earlier</string>
+    <string name="level_quiet_desc">Straight to Earlier; never New, never wakes the lock screen</string>
+    <string name="level_excluded_desc">Never shown in Chronotif, calls and players included</string>
+    <string name="app_levels">App levels</string>
+    <string name="app_levels_desc">Priority, Quiet or Excluded, by app or by channel</string>
+    <string name="app_levels_note">A Priority app\'s notifications sit in Priority, above New, until you open or clear them or the time limit passes. A Quiet app\'s go straight to Earlier and never bring up the lock-screen view. An Excluded app never shows in Chronotif. Chronotif can\'t silence an app or stop it waking the screen: that\'s set in Android\'s notification settings. To keep one notification on top, hold its card and tap Pin.</string>
+    <string name="app_levels_search">Search apps</string>
+    <string name="app_levels_changed">Changed</string>
+    <string name="app_levels_all">All apps</string>
+    <string name="app_levels_work">%1$s (work)</string>
+    <string name="priority_limit">Priority time limit</string>
+    <string name="priority_limit_desc">How long a Priority app\'s notification stays in Priority if you don\'t open it. Pinned notifications stay until you unpin them.</string>
+    <string name="priority_limit_4h">4 hours</string>
+    <string name="priority_limit_24h">24 hours</string>
+    <string name="priority_limit_3d">3 days</string>
+    <string name="priority_limit_never">Never</string>
+    <string name="app_level_this_app">Level</string>
+    <string name="app_level_channels">Channels</string>
+    <string name="app_level_channels_note">A channel follows the app until you give it a level of its own. Channels appear here once the app posts on them.</string>
+    <string name="app_level_channels_excluded">The app is Excluded, so its channels are left out too. They keep their own levels for when it comes back.</string>
     <string name="section_earlier">Earlier</string>
     <string name="section_running">Running</string>
     <string name="clear">Clear</string>
@@ -70,6 +106,10 @@
     <string name="tutorial_screen_intro">Your own notifications are hidden while you practise, and nothing you do here reaches an app or counts as a check.</string>
     <string name="tutorial_notifications">Notifications</string>
     <string name="tutorial_notifications_desc">Open the Panel, see New and Earlier, open a stack, preview a card, reply and clear.</string>
+    <plurals name="app_level_channels_set">
+        <item quantity="one">%d channel set</item>
+        <item quantity="other">%d channels set</item>
+    </plurals>
     <plurals name="tutorial_part_steps">
         <item quantity="one">%d step</item>
         <item quantity="other">%d steps</item>
@@ -107,6 +147,12 @@
     <string name="tutorial_stack_body">Maya\'s messages sit in one stack, with a count. Tap it to see each message, then tap her name above them to close it again.</string>
     <string name="tutorial_preview_title">Preview</string>
     <string name="tutorial_preview_body">Press and hold a card to see all of it without opening the app. From there, reply to Maya, or snooze a card for later.</string>
+    <string name="tutorial_priority_title">Priority apps</string>
+    <string name="tutorial_priority_body">Parcelly just wrote again. Hold its card, tap App level, then This app and Priority. Its card moves up into Priority, above New, and stays there until you open or clear it, even after you\'ve looked.</string>
+    <string name="tutorial_quiet_title">Quiet apps</string>
+    <string name="tutorial_quiet_body">Daybook just reminded you again. Hold its card, tap App level, then This app and Quiet. Its card goes straight to Earlier, and its next ones won\'t count as New or bring up the lock screen. Chronotif can\'t silence an app; its sound stays in Android\'s settings. Choose any app, or leave one out altogether, in Settings → Panel → App levels.</string>
+    <string name="tutorial_pin_title">Pin a notification</string>
+    <string name="tutorial_pin_body">To keep just one notification on top, hold Maya\'s card and tap Pin, then Until I unpin. It moves up into Priority and stays there, whatever you open or check, until you hold it again and tap Unpin. Her new messages join it there.</string>
     <string name="tutorial_clear_title">Clear</string>
     <string name="tutorial_clear_body">Swipe a card sideways to clear it.</string>
     <string name="tutorial_close_title">Close the Panel</string>
@@ -171,6 +217,10 @@
     <string name="sample_daybook_text">Room 4B, with Ana, Joel and 3 more</string>
     <string name="sample_parcelly_title">Out for delivery</string>
     <string name="sample_parcelly_text">Your parcel arrives today between 14:00 and 16:00.</string>
+    <string name="sample_parcelly_2_title">Driver is 2 stops away</string>
+    <string name="sample_parcelly_2_text">Have your code ready: 4821.</string>
+    <string name="sample_daybook_2_title">Lunch moved to 13:30</string>
+    <string name="sample_daybook_2_text">Ana updated the event.</string>
     <string name="sample_fernbank_title">Money in</string>
     <string name="sample_fernbank_text">You received 250.00 from Joel Park.</string>
     <string name="sample_stride_title">8,000 steps</string>
@@ -283,6 +333,7 @@
     <string name="animation_normal">Normal</string>
     <string name="animation_relaxed">Relaxed</string>
     <string name="settings_keywords_animation_speed">animation motion slow fast transition</string>
+    <string name="settings_keywords_app_levels" translatable="false">priority quiet excluded exclude hide mute silence important pin top favourite channel block</string>
     <string name="settings_keywords_lock_mode">lockscreen keyguard</string>
     <string name="settings_keywords_lock_privacy">private hide privacy</string>
     <string name="settings_keywords_lock_double_tap">screen off turn off gesture wake</string>

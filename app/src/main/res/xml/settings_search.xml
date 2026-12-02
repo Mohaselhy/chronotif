@@ -52,6 +52,7 @@
         </group>
         <setting title="@string/swipe_to_clear" summary="@string/swipe_to_clear_desc" keywords="@string/settings_keywords_swipe_to_clear" />
         <setting title="@string/animation_speed" summary="@string/animation_speed_desc" keywords="@string/settings_keywords_animation_speed" />
+        <setting title="@string/app_levels" summary="@string/app_levels_desc" keywords="@string/settings_keywords_app_levels" />
     </section>
 
     <section name="HANDLE">

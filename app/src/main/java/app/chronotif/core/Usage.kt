@@ -48,6 +48,13 @@ object Usage {
         SHORTCUT_DND("shortcut_dnd"),
         SHORTCUT_APP("shortcut_app"),
         QR_TILE("qr_tile"),
+        /** An app or channel made Priority, Quiet or Excluded, from a Preview or Settings; never which. */
+        PRIORITY_SET("priority_set"),
+        QUIET_SET("quiet_set"),
+        EXCLUDED_SET("excluded_set"),
+        /** A card pinned or unpinned; never which. */
+        PINNED("pinned"),
+        UNPINNED("unpinned"),
         TUTORIAL_PART_DONE("tutorial_part_done"),
         ANR("anr"),
         NATIVE_CRASH("native_crash"),

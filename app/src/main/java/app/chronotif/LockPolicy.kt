@@ -113,7 +113,8 @@ object LockPolicy {
         if (context.getSystemService(AudioManager::class.java).mode == AudioManager.MODE_RINGTONE) return true
 
         val now = System.currentTimeMillis()
-        return NotifStore.visible().any {
+        // An Excluded app's call or alarm still rings on screen; Chronotif mustn't cover it (ADR 0032).
+        return NotifStore.visible(includeExcluded = true).any {
             it.n.fullScreenIntent != null && now - it.sbn.postTime < 60_000 &&
                 (it.n.category == Notification.CATEGORY_CALL || it.n.category == Notification.CATEGORY_ALARM)
         }

@@ -11,6 +11,7 @@ import android.service.notification.StatusBarNotification
 import app.chronotif.core.AlertClock
 import app.chronotif.core.Attention
 import app.chronotif.core.Kind
+import app.chronotif.core.Level
 import app.chronotif.core.Meta
 
 class Entry(
@@ -28,6 +29,10 @@ class Entry(
     val isSummary get() = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
     /** Includes the system's auto-grouping, so its empty summaries can be hidden too. */
     val groupId: String? get() = if (sbn.isGroup) sbn.groupKey else null
+    /** The app's channel; a conversation's own channel counts as the channel it was split from. */
+    val channelId: String get() = ranking.channel?.let { it.parentChannelId ?: it.id } ?: n.channelId ?: ""
+    /** Unknown for a conversation's own channel, whose name is the conversation's. */
+    val channelName: String? get() = ranking.channel?.takeIf { it.parentChannelId == null }?.name?.toString()
     /** A made-up notification Chronotif draws itself, as the Tutorial does: never Android's, so nothing acts on it there. */
     val isSample: Boolean get() = pkg.startsWith(SAMPLE_PREFIX)
 
@@ -41,7 +46,7 @@ class Entry(
  * In-memory mirror of the active notifications, fed by [ListenerService].
  * Everything runs on the main thread (listener callbacks are delivered there).
  * The entries live only in memory; [put] keeps when each app last notified, and reads returning
- * snoozes, through [Prefs].
+ * snoozes, through [Prefs], and remembers the channels it sees in [SeenChannels].
  */
 object NotifStore {
     private val entries = LinkedHashMap<String, Entry>()
@@ -63,8 +68,12 @@ object NotifStore {
         if (hidden.getOrPut(key) { HashSet() }.add(messageId)) changed()
     }
 
-    /** What the UI shows: group summaries with children, suspended apps and DND-hidden ones drop out. */
-    fun visible(): List<Entry> {
+    /**
+     * What the UI shows: group summaries with children, suspended apps, DND-hidden ones and Excluded
+     * apps and channels drop out (ADR 0032). [includeExcluded] is only for safety checks, such as not
+     * covering an Excluded app's alarm.
+     */
+    fun visible(includeExcluded: Boolean = false): List<Entry> {
         val groupsWithChildren = HashSet<String>()
         for (e in entries.values) if (!e.isSummary) e.groupId?.let(groupsWithChildren::add)
         return entries.values.filter { e ->
@@ -72,7 +81,8 @@ object NotifStore {
                 !e.ranking.isSuspended &&
                 e.ranking.suppressedVisualEffects and
                 android.app.NotificationManager.Policy.SUPPRESSED_EFFECT_NOTIFICATION_LIST == 0 &&
-                !(e.isSummary && e.groupId in groupsWithChildren)
+                !(e.isSummary && e.groupId in groupsWithChildren) &&
+                (includeExcluded || Prefs.levelOf(e).level != Level.EXCLUDED)
         }
     }
 
@@ -83,14 +93,15 @@ object NotifStore {
     }
 
     /**
-     * Whether [e] shows something in New, as the list draws it ([Attention.showsNew]): a
-     * conversation whose New messages were all swiped away doesn't, even with checked ones left.
+     * Whether [e] shows something that arrived since the last check ([Attention.showsNew]), New or
+     * Priority: a conversation whose new messages were all swiped away doesn't, even with older ones left.
      */
     fun showsNew(e: Entry, lastCheck: Long): Boolean {
-        if (!Attention.isNew(e, lastCheck)) return false
-        // Nothing swiped away: a New notification always shows its newest message in New.
+        val level = Prefs.levelOf(e)
+        if (!Attention.isNew(e, lastCheck, level)) return false
+        // Nothing swiped away: a New notification always shows its newest message.
         val h = hidden[e.key] ?: return true
-        return Attention.showsNew(e, lastCheck, Content.incoming(e.n), time = { it.time }, hidden = { it.id in h })
+        return Attention.showsNew(e, lastCheck, Content.incoming(e.n), time = { it.time }, hidden = { it.id in h }, level = level)
     }
 
     /** Whether [e] shows anything at all: not a conversation whose every message was swiped away. */
@@ -106,6 +117,8 @@ object NotifStore {
         hidden.keys.retainAll(active.orEmpty().map { it.key }.toSet())
         clock.clear()
         active?.sortedBy { it.postTime }?.forEach { put(it, map) }
+        Prefs.forgetOpened(entries.keys)
+        Prefs.forgetPins(entries.keys)
         changed()
     }
 
@@ -126,6 +139,9 @@ object NotifStore {
         entries.remove(key)
         hidden.remove(key)
         clock.onRemoved(key)
+        if (Prefs.openedAt(key) != 0L) Prefs.forgetOpened(entries.keys)
+        // A snoozed card keeps its pin for when it comes back.
+        if (Prefs.pinnedUntil(key) != 0L) Prefs.forgetPins(entries.keys)
         map?.let(::rerank)
         changed()
     }
@@ -173,13 +189,17 @@ object NotifStore {
         entries.remove(sbn.key)
         val e = Entry(sbn, rankingOf(sbn.key, map), alertTime)
         entries[sbn.key] = e
+        SeenChannels.note(e)
         // Search suggests the apps that notified most recently; calls, players, Running and
         // Chronotif itself aren't suggestions.
         if (e.kind == Kind.NOTIFICATION && e.pkg != BuildConfig.APPLICATION_ID) Prefs.notified(e.appId, alertTime)
     }
 
     private fun rerank(map: RankingMap) {
-        for (e in entries.values) e.ranking = rankingOf(e.key, map)
+        for (e in entries.values) {
+            e.ranking = rankingOf(e.key, map)
+            SeenChannels.note(e)
+        }
     }
 
     private fun rankingOf(key: String, map: RankingMap) = Ranking().also { map.getRanking(key, it) }
