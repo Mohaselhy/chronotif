@@ -189,9 +189,9 @@ class ImageViewer private constructor(
             v.animate().cancel()
             if (show) {
                 v.visibility = VISIBLE
-                v.animate().alpha(1f).setDuration(150).start()
+                v.animate().alpha(1f).setDuration(Motion.ms(150)).start()
             } else {
-                v.animate().alpha(0f).setDuration(150).withEndAction { v.visibility = INVISIBLE }.start()
+                v.animate().alpha(0f).setDuration(Motion.ms(150)).withEndAction { v.visibility = INVISIBLE }.start()
             }
         }
     }
@@ -206,13 +206,13 @@ class ImageViewer private constructor(
         if (closing) return
         closing = true
         cancelShare()
-        animate().alpha(0f).setDuration(150).withEndAction { (parent as? ViewGroup)?.removeView(this) }.start()
+        animate().alpha(0f).setDuration(Motion.ms(150)).withEndAction { (parent as? ViewGroup)?.removeView(this) }.start()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         alpha = 0f
-        animate().alpha(1f).setDuration(150).start()
+        animate().alpha(1f).setDuration(Motion.ms(150)).start()
         requestApplyInsets()
         if (Build.VERSION.SDK_INT >= 33) {
             findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, back!!)
@@ -282,19 +282,19 @@ class ImageViewer private constructor(
                             else -> index
                         }
                         if (next == index) {
-                            image.animate().translationX(0f).setDuration(150).start()
+                            image.animate().translationX(0f).setDuration(Motion.ms(150)).start()
                         } else {
                             val out = if (next > index) -width.toFloat() else width.toFloat()
-                            image.animate().translationX(out).setDuration(150).withEndAction {
+                            image.animate().translationX(out).setDuration(Motion.ms(150)).withEndAction {
                                 index = next
                                 showItem()
                                 image.translationX = -out
-                                image.animate().translationX(0f).setDuration(150).start()
+                                image.animate().translationX(0f).setDuration(Motion.ms(150)).start()
                             }.start()
                         }
                     }
                     Drag.DOWN -> if (dy > height / 6f) close() else {
-                        image.animate().translationY(0f).setDuration(150).start()
+                        image.animate().translationY(0f).setDuration(Motion.ms(150)).start()
                         background.alpha = 255
                     }
                     Drag.NONE -> {}

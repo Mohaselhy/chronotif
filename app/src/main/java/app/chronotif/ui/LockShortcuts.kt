@@ -109,7 +109,7 @@ internal class LockShortcuts(
                 .setDuration(android.view.ViewConfiguration.getLongPressTimeout().toLong())
                 .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         } else {
-            v.animate().scaleX(1f).scaleY(1f).setDuration(150).start()
+            v.animate().scaleX(1f).scaleY(1f).setDuration(Motion.ms(150)).start()
         }
     }
 
@@ -117,7 +117,7 @@ internal class LockShortcuts(
     private fun fired(v: View) {
         v.foreground = null
         v.animate().cancel()
-        v.animate().scaleX(1f).scaleY(1f).setDuration(120)
+        v.animate().scaleX(1f).scaleY(1f).setDuration(Motion.ms(120))
             .setInterpolator(android.view.animation.OvershootInterpolator(3f)).start()
     }
 

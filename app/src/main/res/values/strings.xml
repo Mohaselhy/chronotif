@@ -277,6 +277,12 @@
     <string name="settings_keywords_handle_position">height move</string>
     <string name="settings_keywords_header_clock_size">font text big small</string>
     <string name="settings_keywords_swipe_to_clear">dismiss delete remove</string>
+    <string name="animation_speed">Animation speed</string>
+    <string name="animation_speed_desc">How quickly the panel, Search and Settings move. Android\'s animation scale in Developer options applies on top.</string>
+    <string name="animation_quick">Quick</string>
+    <string name="animation_normal">Normal</string>
+    <string name="animation_relaxed">Relaxed</string>
+    <string name="settings_keywords_animation_speed">animation motion slow fast transition</string>
     <string name="settings_keywords_lock_mode">lockscreen keyguard</string>
     <string name="settings_keywords_lock_privacy">private hide privacy</string>
     <string name="settings_keywords_lock_double_tap">screen off turn off gesture wake</string>

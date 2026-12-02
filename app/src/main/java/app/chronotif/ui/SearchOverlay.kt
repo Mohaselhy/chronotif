@@ -1028,7 +1028,7 @@ class SearchOverlay private constructor(
         if (closing) return
         closing = true
         hideKeyboard()
-        animate().alpha(0f).setDuration(150).withEndAction {
+        animate().alpha(0f).setDuration(Motion.ms(150)).withEndAction {
             (parent as? ViewGroup)?.removeView(this)
             onClosed()
         }.start()
@@ -1052,7 +1052,7 @@ class SearchOverlay private constructor(
             }
         }
         alpha = 0f
-        animate().alpha(1f).setDuration(150).start()
+        animate().alpha(1f).setDuration(Motion.ms(150)).start()
         requestApplyInsets()
         if (Build.VERSION.SDK_INT >= 33) {
             findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, back!!)

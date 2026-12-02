@@ -72,10 +72,10 @@ class SwipeDismiss(
                 val fling = abs(vx) > cfg.scaledMinimumFlingVelocity * 6 && sign(vx) == sign(dx)
                 if (!resisting && e.actionMasked == MotionEvent.ACTION_UP && (abs(dx) > v.width * 0.4f || fling)) {
                     dismissing = true
-                    v.animate().translationX(sign(dx) * v.width).alpha(0f).setDuration(160)
+                    v.animate().translationX(sign(dx) * v.width).alpha(0f).setDuration(Motion.ms(160))
                         .withEndAction(onDismiss).start()
                 } else {
-                    v.animate().translationX(0f).alpha(1f).setDuration(160).start()
+                    v.animate().translationX(0f).alpha(1f).setDuration(Motion.ms(160)).start()
                 }
                 return true
             }

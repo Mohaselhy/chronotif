@@ -356,7 +356,7 @@ class CardPreview private constructor(
         if (closing) return
         closing = true
         context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
-        animate().alpha(0f).setDuration(150).withEndAction { (parent as? ViewGroup)?.removeView(this) }.start()
+        animate().alpha(0f).setDuration(Motion.ms(150)).withEndAction { (parent as? ViewGroup)?.removeView(this) }.start()
     }
 
     /** What sits behind in the same window, blurred while the Preview is up. */
@@ -377,7 +377,7 @@ class CardPreview private constructor(
             }
         }
         alpha = 0f
-        animate().alpha(1f).setDuration(150).start()
+        animate().alpha(1f).setDuration(Motion.ms(150)).start()
         requestApplyInsets()
         if (Build.VERSION.SDK_INT >= 33) {
             findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, back!!)

@@ -187,7 +187,7 @@ class M3Switch(context: Context, private val c: M3) : View(context) {
             return
         }
         anim = ValueAnimator.ofFloat(pos, to).apply {
-            duration = 180
+            duration = Motion.ms(180)
             interpolator = DecelerateInterpolator()
             addUpdateListener { pos = it.animatedValue as Float; invalidate() }
             addListener(object : android.animation.AnimatorListenerAdapter() {

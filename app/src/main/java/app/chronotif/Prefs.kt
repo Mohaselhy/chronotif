@@ -215,6 +215,26 @@ object Prefs {
         get() = sp.getInt("settings_theme", THEME_SYSTEM)
         set(v) = sp.edit().putInt("settings_theme", v).apply()
 
+    /**
+     * How long Chronotif's own animations take: one of the ANIMATION_ constants. Android's
+     * animation scale applies on top, so Remove animations still turns them off.
+     */
+    var animationSpeed: Int
+        get() = sp.getInt("animation_speed", ANIMATION_QUICK)
+        set(v) = sp.edit().putInt("animation_speed", v).apply()
+
+    /** What [animationSpeed] multiplies each animation's length by. */
+    val animationFactor: Float
+        get() = when (animationSpeed) {
+            ANIMATION_NORMAL -> 1.5f
+            ANIMATION_RELAXED -> 2f
+            else -> 1f
+        }
+
+    const val ANIMATION_QUICK = 0
+    const val ANIMATION_NORMAL = 1
+    const val ANIMATION_RELAXED = 2
+
     const val THEME_SYSTEM = 0
     const val THEME_LIGHT = 1
     const val THEME_DARK = 2

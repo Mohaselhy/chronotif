@@ -64,7 +64,7 @@ class PullToSearch(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (pulling) {
                 pulling = false
                 armed = false
-                list.animate().translationY(0f).setDuration(220).setInterpolator(DecelerateInterpolator()).start()
+                list.animate().translationY(0f).setDuration(Motion.ms(220)).setInterpolator(DecelerateInterpolator()).start()
                 val reached = ev.rawY - downY >= OPEN_DP * list.resources.displayMetrics.density
                 if (ev.actionMasked == MotionEvent.ACTION_UP && reached) open()
                 return true

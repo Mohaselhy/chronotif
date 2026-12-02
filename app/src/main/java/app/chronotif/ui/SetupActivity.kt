@@ -357,9 +357,9 @@ class SetupActivity : Activity() {
                 scrim.alpha = 1f
                 return
             }
-            drawer.animate().translationX(0f).setDuration(260)
+            drawer.animate().translationX(0f).setDuration(Motion.ms(260))
                 .setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
-            scrim.animate().alpha(1f).setDuration(260).start()
+            scrim.animate().alpha(1f).setDuration(Motion.ms(260)).start()
         } else {
             if (!animate) {
                 drawer.translationX = away
@@ -368,10 +368,10 @@ class SetupActivity : Activity() {
                 scrim.visibility = View.GONE
                 return
             }
-            drawer.animate().translationX(away).setDuration(200)
+            drawer.animate().translationX(away).setDuration(Motion.ms(200))
                 .setInterpolator(android.view.animation.AccelerateInterpolator(1.5f))
                 .withEndAction { if (!expanded) drawer.visibility = View.GONE }.start()
-            scrim.animate().alpha(0f).setDuration(200)
+            scrim.animate().alpha(0f).setDuration(Motion.ms(200))
                 .withEndAction { if (!expanded) scrim.visibility = View.GONE }.start()
         }
     }
@@ -795,6 +795,11 @@ class SetupActivity : Activity() {
             toggle(R.string.swipe_to_clear, R.string.swipe_to_clear_desc, { Prefs.swipeToClear }) {
                 Prefs.swipeToClear = it
             }
+            segmented(R.string.animation_speed,
+                listOf(getString(R.string.animation_quick), getString(R.string.animation_normal), getString(R.string.animation_relaxed)),
+                Prefs.animationSpeed, note = getString(R.string.animation_speed_desc)) {
+                Prefs.animationSpeed = it
+            }
         }
     }
 
@@ -1203,8 +1208,8 @@ class SetupActivity : Activity() {
         updateBack()
         sheet.alpha = 0f
         card.translationY = dp(48).toFloat()
-        sheet.animate().alpha(1f).setDuration(180).start()
-        card.animate().translationY(0f).setDuration(260)
+        sheet.animate().alpha(1f).setDuration(Motion.ms(180)).start()
+        card.animate().translationY(0f).setDuration(Motion.ms(260))
             .setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
     }
 
@@ -1212,7 +1217,7 @@ class SetupActivity : Activity() {
         val sheet = supportSheet ?: return
         supportSheet = null
         updateBack()
-        sheet.animate().alpha(0f).setDuration(150).withEndAction {
+        sheet.animate().alpha(0f).setDuration(Motion.ms(150)).withEndAction {
             (sheet.parent as? ViewGroup)?.removeView(sheet)
         }.start()
     }
@@ -1583,6 +1588,11 @@ class SetupActivity : Activity() {
             R.string.header_short_names -> onOff(Prefs.headerShortNames)
             R.string.header_settings -> onOff(Prefs.headerSettings)
             R.string.swipe_to_clear -> onOff(Prefs.swipeToClear)
+            R.string.animation_speed -> getString(when (Prefs.animationSpeed) {
+                Prefs.ANIMATION_NORMAL -> R.string.animation_normal
+                Prefs.ANIMATION_RELAXED -> R.string.animation_relaxed
+                else -> R.string.animation_quick
+            })
             R.string.handle_enabled -> onOff(Prefs.handleEnabled)
             R.string.handle_side -> getString(if (Prefs.handleRight) R.string.side_right else R.string.side_left)
             R.string.handle_shape -> shapes.firstOrNull { it.second == Prefs.handleShape }?.let { getString(it.first) }
@@ -1733,7 +1743,7 @@ class SetupActivity : Activity() {
         }
         row.foreground = glow
         android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1400
+            duration = Motion.ms(1400)
             startDelay = 250
             addUpdateListener {
                 val t = it.animatedFraction

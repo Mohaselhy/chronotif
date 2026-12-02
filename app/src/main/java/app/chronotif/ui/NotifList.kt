@@ -181,7 +181,7 @@ class NotifList(
 
     private val transition = LayoutTransition().apply {
         enableTransitionType(LayoutTransition.CHANGING)
-        setDuration(200)
+        setDuration(Motion.ms(200))
     }
 
     /**

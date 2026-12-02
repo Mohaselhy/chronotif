@@ -207,8 +207,8 @@ class WhatsNewSheet private constructor(
         }
         alpha = 0f
         card.translationY = dp(24).toFloat()
-        animate().alpha(1f).setDuration(180).start()
-        card.animate().translationY(0f).setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
+        animate().alpha(1f).setDuration(Motion.ms(180)).start()
+        card.animate().translationY(0f).setDuration(Motion.ms(240)).setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
     }
 
     private fun button(label: String, filled: Boolean, onClick: () -> Unit) = TextView(context).apply {
@@ -240,7 +240,7 @@ class WhatsNewSheet private constructor(
     override fun close() {
         if (closed) return
         closed = true
-        animate().alpha(0f).setDuration(150).withEndAction {
+        animate().alpha(0f).setDuration(Motion.ms(150)).withEndAction {
             (parent as? ViewGroup)?.removeView(this)
         }.start()
         onClosed()

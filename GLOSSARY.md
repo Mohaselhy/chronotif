@@ -8,6 +8,10 @@ Chronotif separates notifications that arrived since the last check from those a
 Chronotif's notification screen, opened on demand on top of whatever is in use. Wherever Android allows, what's underneath keeps running, as it does under the system shade.
 _Avoid_: Shade (the system's), drawer
 
+**Animation speed**:
+How long Chronotif's own animations take: Quick, Normal or Relaxed. It stretches motion that plays on its own, such as the Panel sliding in, never motion that follows a finger. Android's animation scale applies on top.
+_Avoid_: Animation scale (Android's), transition speed
+
 **New**:
 Notifications that brought new activity since the user's last meaningful check. For a conversation, only its messages that arrived since that check are New. A conversation whose New messages were all swiped away isn't New, even if checked messages remain.
 

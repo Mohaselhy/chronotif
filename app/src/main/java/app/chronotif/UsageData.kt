@@ -416,6 +416,7 @@ object UsageData {
         "update_outcome_code" to Prefs.updateOutcomeCode.takeIf { it != 0 },
         "update_outcome_manual" to Prefs.updateOutcome?.let { Prefs.updateOutcomeManual },
         "set_settings_theme" to Prefs.settingsTheme,
+        "set_animation_speed" to Prefs.animationSpeed,
         "tutorial_parts_done" to Prefs.tutorialDone.size,
         "perm_listener" to ListenerService.isEnabled(app),
         "perm_overlay" to Settings.canDrawOverlays(app),

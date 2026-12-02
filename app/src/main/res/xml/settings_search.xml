@@ -51,6 +51,7 @@
             <setting title="@string/header_settings" />
         </group>
         <setting title="@string/swipe_to_clear" summary="@string/swipe_to_clear_desc" keywords="@string/settings_keywords_swipe_to_clear" />
+        <setting title="@string/animation_speed" summary="@string/animation_speed_desc" keywords="@string/settings_keywords_animation_speed" />
     </section>
 
     <section name="HANDLE">

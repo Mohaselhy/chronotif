@@ -2,6 +2,7 @@
 
 package app.chronotif.ui
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Rect
@@ -14,6 +15,7 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
+import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -31,8 +33,8 @@ import kotlin.math.abs
  * window, or by [PanelActivity] when overlays aren't allowed. Being on screen for a moment (or
  * interacting) counts as a meaningful check: on [dismissed], what was shown moves to EARLIER.
  *
- * The window, dim and header draw first; the cards are built right after that frame, so building
- * them never holds the panel back. A check counts from when the cards first showed, once the panel
+ * The window, dim and header draw first, sliding in; the cards are built right after that frame,
+ * so building them never holds the panel back. A check counts from when the cards first showed, once the panel
  * has opened fully: closing before the cards show, or letting a status-bar pull slide back, is no
  * check.
  *
@@ -51,9 +53,16 @@ class PanelView(
 
     companion object {
         private const val CHECK_DWELL_MS = 1500L
-        /** How long the cards take to come in: a pull only counts from a touch that starts after it. */
-        private const val OPEN_ANIMATION_MS = 260L
-        /** How far the list slides down as a status-bar pull brings it in. */
+        /**
+         * How long the panel takes to slide in when it opens without a pull. Pulling down to
+         * Search only counts from a touch that starts after it.
+         */
+        const val OPEN_MS = 300L
+        private const val CLOSE_MS = 200L
+        /**
+         * How far the panel slides down as it comes in, by a pull or on its own. A tap opens it
+         * with the motion a full pull ends with, so every way in looks the same.
+         */
         private const val PULL_TRAVEL_DP = 96
 
         /**
@@ -363,7 +372,7 @@ class PanelView(
     private val pull = PullToSearch(
         list = scroll,
         atTop = { !scroll.canScrollVertically(-1) },
-        ready = { !closing && seenSince != 0L && android.os.SystemClock.uptimeMillis() - openedAt >= OPEN_ANIMATION_MS },
+        ready = { !closing && seenSince != 0L && android.os.SystemClock.uptimeMillis() - openedAt >= Motion.ms(OPEN_MS) },
         open = {
             SearchOverlay.show(this, host)
             list.source.noticed(CardSource.Noticed.SEARCH)
@@ -433,24 +442,38 @@ class PanelView(
 
     // --- Animation ---
 
-    /** The backdrop fades in; the header is there from the first frame, and the cards follow in [revealCards]. */
+    /**
+     * Slides the panel in with its own backdrop, for [PanelActivity]. [Panel] runs the same motion
+     * itself, since its window's dim and blur have to follow along.
+     */
     fun animateIn() {
         openedAt = android.os.SystemClock.uptimeMillis()
-        if (windowDims) return
-        scrim.alpha = 0f
-        scrim.animate().alpha(1f).setDuration(180).start()
+        opening?.cancel()
+        opening = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = Motion.ms(OPEN_MS)
+            interpolator = DecelerateInterpolator(1.5f)
+            addUpdateListener {
+                val v = it.animatedValue as Float
+                pull(v)
+                scrim.alpha = v
+            }
+            start()
+        }
     }
 
-    /** The cards' first arrival slides in; coming back to the panel (the activity resuming) doesn't. */
+    /**
+     * The cards' first arrival fades in, inside the panel that is already sliding in. Coming back
+     * to the panel (the activity resuming) doesn't fade them.
+     */
     private fun revealCards() {
         openedAt = android.os.SystemClock.uptimeMillis()
         if (revealed) return
         revealed = true
         content.alpha = 0f
-        content.translationY = -dp(24).toFloat()
-        content.animate().alpha(1f).translationY(0f).setDuration(OPEN_ANIMATION_MS)
-            .setInterpolator(DecelerateInterpolator(2f)).start()
+        content.animate().alpha(1f).setDuration(Motion.ms(150)).start()
     }
+
+    private var opening: ValueAnimator? = null
 
     val isClosing get() = closing
 
@@ -458,8 +481,11 @@ class PanelView(
     fun close() {
         if (closing) return
         closing = true
-        scrim.animate().alpha(0f).setDuration(160).start()
-        scroll.animate().alpha(0f).translationY(-dp(64).toFloat()).setDuration(160)
+        opening?.cancel()
+        scrim.animate().alpha(0f).setDuration(Motion.ms(CLOSE_MS)).start()
+        // Out the way it came in: back up by the distance it slid down.
+        scroll.animate().alpha(0f).translationY(-dp(PULL_TRAVEL_DP).toFloat()).setDuration(Motion.ms(CLOSE_MS))
+            .setInterpolator(AccelerateInterpolator(1.5f))
             .withEndAction { onClose() }.start()
     }
 }
