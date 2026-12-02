@@ -124,6 +124,14 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun chronotifsOwnUpdateNoticeShowsInNewButIsNoSearchSuggestion() {
+        val update = plain("Chronotif 0.3.3 is available", 1000, 1, BuildConfig.APPLICATION_ID)
+        assertTrue("The update notice is listed", NotifStore.visible().contains(update))
+        assertEquals("and counts as New", 1, NotifStore.newCount())
+        assertFalse("Search doesn't suggest Chronotif", Prefs.lastNotified.containsKey(update.appId))
+    }
+
+    @Test
     fun whenAppsNotifiedIsWrittenOnceABurstSettlesAndKeptAcrossARestart() {
         val saved = context.getSharedPreferences("chronotif", Context.MODE_PRIVATE)
         val chat = plain("hi", 1000, 1, "example.chat")
