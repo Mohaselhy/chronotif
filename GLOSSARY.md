@@ -76,7 +76,7 @@ Opening the panel by swiping down on, or tapping, the notification side of the s
 _Avoid_: Top swipe, top-edge gesture
 
 **Open panel**:
-The entry gesture apps and launchers bind to: a shortcut on a long press of the app icon, and an exported activity behind it. It opens the Panel, or closes it if open (ADR 0028).
+The entry gesture apps and launchers bind to: a shortcut on a long press of the app icon, listed to other apps' shortcut pickers as *Chronotif panel*, and an exported activity behind it. It opens the Panel, or closes it if open (ADR 0028).
 _Avoid_: panel shortcut, trampoline
 
 **Edge handle**:

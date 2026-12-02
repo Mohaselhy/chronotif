@@ -154,6 +154,38 @@
             </intent-filter>
         </activity>
 
+        <!-- Chronotif's shortcuts in gesture apps' and launchers' shortcut pickers (ADR 0028):
+             only the default launcher sees the app icon's long-press shortcuts. -->
+        <activity
+            android:name=".ui.CreateShortcutActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@style/Theme.Chronotif.Panel" />
+
+        <activity-alias
+            android:name=".ui.PanelShortcut"
+            android:exported="true"
+            android:icon="@drawable/ic_shortcut_panel"
+            android:label="@string/panel_shortcut_label"
+            android:targetActivity=".ui.CreateShortcutActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.CREATE_SHORTCUT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.SearchShortcut"
+            android:exported="true"
+            android:icon="@drawable/ic_shortcut_search"
+            android:label="@string/search_tile_label"
+            android:targetActivity=".ui.CreateShortcutActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.CREATE_SHORTCUT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
         <service
             android:name=".SearchTile"
             android:exported="true"

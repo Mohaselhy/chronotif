@@ -10,7 +10,7 @@
       "Fixed the lock screen staying stock for the whole of a phone or WhatsApp call. Chronotif now shows during calls, with the call at the top: tap it to go back to the call without unlocking. It still stays away while a call is ringing.",
       "Under the web row, search the Play Store, Maps, YouTube, Spotify or YouTube Music for what you typed, if they're installed.",
       "New installs get a new edge handle setup: tap it or swipe inward for Search, swipe down for the panel, and hold it to turn the screen off. If you're updating, your handle works as before; pick the new setup under Settings → Edge handle → Gestures.",
-      "Gesture apps and launchers can open the panel: long-press Chronotif's icon for the new Open panel shortcut, or bind GMD Gestures, One Hand Control or Nova to it. The same gesture closes the panel again.",
+      "Gesture apps and launchers can open the panel: pick the Chronotif panel shortcut in GMD Gestures, One Hand Control or Nova, or long-press Chronotif's icon and tap Open panel. The same gesture closes the panel again. Chronotif Search is in their shortcut lists too.",
       "Chronotif now updates itself unless you turn that off, including if you never turned it on before: new versions (under 1 MB) download on any network and install. Allow installs on the notice in Settings so Android doesn't ask each time. With Install updates by themselves off under Settings → Updates, a notification asks you to install each update instead, and on Stable it reminds you each day until you do."
     ]
   },
