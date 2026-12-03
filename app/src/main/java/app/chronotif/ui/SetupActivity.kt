@@ -35,7 +35,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
-import app.chronotif.BuildConfig
+import app.chronotif.AppVersion
 import app.chronotif.EdgeHandle
 import app.chronotif.ListenerService
 import app.chronotif.PanelTile
@@ -396,7 +396,7 @@ class SetupActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(10))
             addView(text(getString(R.string.app_name), 22f, weight = 600))
-            addView(text(getString(R.string.version, BuildConfig.VERSION_NAME), 13f, secondary = true), gap(2))
+            addView(text(getString(R.string.version, AppVersion.name), 13f, secondary = true), gap(2))
         }, Ui.lp())
         val done = stepsDone()
         if (done < setupSteps) rows.addView(LinearLayout(this).apply {
@@ -1300,7 +1300,7 @@ class SetupActivity : Activity() {
             }
             item(R.string.usage_data_whats_sent, getString(R.string.usage_data_whats_sent_desc)) { openWhatsSent() }
         }
-        footnote(getString(R.string.version, BuildConfig.VERSION_NAME))
+        footnote(getString(R.string.version, AppVersion.name))
     }
 
     private fun support() {

@@ -1,8 +1,9 @@
 name: website
 
 # chronotif.com on its own: pull requests that touch website/ get a build check, and merging them
-# deploys. build.yml also calls this after each published release, because the download buttons
-# are baked in at build time. Release notes (src/releases.json) are left out of the push trigger,
+# deploys. build.yml also calls this for each release it may publish, because the download buttons
+# are baked in at build time. It starts alongside the APK build and waits for the release before
+# building the site. Release notes (src/releases.json) are left out of the push trigger,
 # so new `next` lines go live with a release, not when their pull request merges.
 on:
   push:
@@ -16,10 +17,17 @@ on:
       - "website/**"
       - ".github/workflows/website.yml"
   workflow_call:
+    inputs:
+      after-release:
+        description: Wait for this run's build job to publish, and deploy only if it did.
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
   contents: read
+  # Reads this run's build job to know when its release is out.
+  actions: read
 
 jobs:
   website:
@@ -52,7 +60,43 @@ jobs:
 
       - run: npm test
 
+      # Everything above runs while the APK builds. The release has to exist before the site is
+      # built, since the build reads the newest release from GitHub's API.
+      - name: Wait for the release
+        id: release
+        if: inputs.after-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          started=$(gh api "$run" --jq .run_started_at)
+          # A release published since this run started is the signal: GitHub shows it at once,
+          # while the build job's step status trails by several seconds. Deploying for someone
+          # else's release would still be right, since the site shows the newest releases.
+          new_release="[.[] | select(.draft == false and .published_at >= \"$started\") | .tag_name] | first // empty"
+          for (( i = 0; ; i++ )); do
+            tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=5" --jq "$new_release")
+            if [[ -n "$tag" ]]; then
+              echo "Published $tag"
+              break
+            fi
+            # The build job's status is only checked every few seconds, to spare the API.
+            (( i % 5 == 4 )) || { sleep 1; continue; }
+            build=$(gh api "$run/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '.jobs[] | select(.name == "build") | .status')
+            if [[ "$build" == completed ]]; then
+              # The release may have landed between the two checks.
+              tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=5" --jq "$new_release")
+              [[ -n "$tag" ]] && break
+              echo "::notice::Nothing was published, so the site stays as it is."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 1
+          done
+
       - name: Build
+        if: steps.release.outputs.skip != 'true'
         env:
           # The build reads the newest stable and nightly from GitHub's API; the token avoids its rate limit.
           GITHUB_TOKEN: ${{ github.token }}
@@ -60,7 +104,7 @@ jobs:
 
       # Uploads the dist/ and worker/video-sizes.json the step above built.
       - name: Deploy chronotif.com
-        if: github.event_name != 'pull_request' && env.CAN_DEPLOY == 'true'
+        if: github.event_name != 'pull_request' && env.CAN_DEPLOY == 'true' && steps.release.outputs.skip != 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

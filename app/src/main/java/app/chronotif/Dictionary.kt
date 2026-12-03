@@ -204,7 +204,7 @@ object Dictionary {
         val c = URL(source).openConnection() as HttpURLConnection
         c.connectTimeout = 15_000
         c.readTimeout = 30_000
-        c.setRequestProperty("User-Agent", "Chronotif/${BuildConfig.VERSION_NAME}")
+        c.setRequestProperty("User-Agent", "Chronotif/${AppVersion.name}")
         try {
             if (c.responseCode != HttpURLConnection.HTTP_OK) throw IOException("HTTP ${c.responseCode}")
             val total = c.contentLengthLong.takeIf { it > 0 } ?: DOWNLOAD_BYTES

@@ -301,7 +301,15 @@ these names.
 `versionName` in `app/build.gradle.kts` is the next stable version. Nightlies append
 `-nightly.<build>` and use tags `nightly-<version>-<build>`. Their version codes increase with
 the build number; the stable version reserves the highest code in that version's range so
-it can replace its nightlies. Build numbers must be 1 through 9998.
+it can replace its nightlies. Build numbers must be 1 through 9998. Only the release build
+gets the nightly number, and only in its manifest: code reads the version through `AppVersion`,
+not `BuildConfig` (ADR 0034).
+
+Each push to main saves Gradle's cache, and a publish restores the newest one. A publish of a
+commit main has already built takes its tests, lint and compiled code from that cache, and the
+website job gets ready alongside the APK build, so the release and the site are out in about a
+minute. A manual run started while main's build is still going waits for it, then reuses it. A
+commit main hasn't built, such as a tag on an older commit, builds in full and takes a few minutes.
 
 At 01:00 Asia/Jakarta each day, CI publishes a nightly from main if its commit changed since
 the last nightly. You can also run the build workflow manually to publish a nightly from a

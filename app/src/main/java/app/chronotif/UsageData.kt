@@ -325,7 +325,7 @@ object UsageData {
         c.requestMethod = "POST"
         c.doOutput = true
         c.setRequestProperty("Content-Type", "application/json")
-        c.setRequestProperty("User-Agent", "Chronotif/${BuildConfig.VERSION_NAME}")
+        c.setRequestProperty("User-Agent", "Chronotif/${AppVersion.name}")
         c.setFixedLengthStreamingMode(bytes.size)
         return try {
             c.outputStream.use { it.write(bytes) }
@@ -340,7 +340,7 @@ object UsageData {
     // --- What's sent with events ---
 
     private fun basics(): Map<String, Any?> = mapOf(
-        "\$app_version" to BuildConfig.VERSION_NAME,
+        "\$app_version" to AppVersion.name,
         "channel" to if (BuildConfig.NIGHTLY) "nightly" else "stable",
     )
 

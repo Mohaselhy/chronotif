@@ -22,12 +22,11 @@ android {
         applicationId = "app.chronotif"
         minSdk = 30
         targetSdk = 36
-        // This is the next stable version. CI adds the nightly suffix and build number.
+        // This is the next stable version. CI adds the nightly suffix and build number to release
+        // builds only (see androidComponents below).
         versionName = "0.3.3"
         val baseCode = versionName!!.split('.').map(String::toInt).fold(0) { acc, p -> acc * 100 + p }
-        versionCode = baseCode * 10000 + (nightlyBuild ?: 9999)
-        if (nightlyBuild != null) versionName = "$versionName-nightly.$nightlyBuild"
-        buildConfigField("boolean", "NIGHTLY", (nightlyBuild != null).toString())
+        versionCode = baseCode * 10000 + 9999
     }
 
     signingConfigs {
@@ -46,17 +45,12 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
-            // The debug build sends no Usage data: test runs on a developer's phone aren't use.
-            buildConfigField("String", "USAGE_DATA_KEY", "\"\"")
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
-            // PostHog's project key for Usage data (ADR 0016). It can only send events, not read
-            // them, so it's public like the rest of the code.
-            buildConfigField("String", "USAGE_DATA_KEY", "\"$USAGE_DATA_KEY\"")
         }
     }
 
@@ -66,7 +60,8 @@ android {
     }
 
     buildFeatures {
-        buildConfig = true
+        // BuildConfigSource below writes app.chronotif.BuildConfig instead.
+        buildConfig = false
     }
 
     testOptions {
@@ -110,12 +105,76 @@ abstract class ReleaseNotesAsset : DefaultTask() {
     }
 }
 
+/**
+ * Writes app.chronotif.BuildConfig in place of AGP's, which always holds the version name and
+ * code. Those differ for every nightly, so they would change the compiled code and make each
+ * publish compile, test and shrink the app again instead of taking it from the main build's
+ * cache. AppVersion reads them from the package at runtime.
+ */
+abstract class BuildConfigSource : DefaultTask() {
+    @get:Input
+    abstract val debug: Property<Boolean>
+
+    @get:Input
+    abstract val applicationId: Property<String>
+
+    @get:Input
+    abstract val nightly: Property<Boolean>
+
+    @get:Input
+    abstract val usageDataKey: Property<String>
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun write() {
+        val dir = output.get().asFile.resolve("app/chronotif")
+        dir.mkdirs()
+        dir.resolve("BuildConfig.java").writeText(
+            """
+            |package app.chronotif;
+            |
+            |public final class BuildConfig {
+            |  public static final boolean DEBUG = ${debug.get()};
+            |  public static final String APPLICATION_ID = "${applicationId.get()}";
+            |  public static final boolean NIGHTLY = ${nightly.get()};
+            |  public static final String USAGE_DATA_KEY = "${usageDataKey.get()}";
+            |}
+            |""".trimMargin()
+        )
+    }
+}
+
 val releaseNotesAsset = tasks.register<ReleaseNotesAsset>("releaseNotesAsset") {
     source.set(rootProject.layout.projectDirectory.file("website/src/releases.json"))
 }
 
 androidComponents {
+    // The nightly number only reaches the release build's manifest. No compiled code and no debug
+    // build changes with it, so a publish takes the compiled app, tests and lint that the push to
+    // main already ran from the Gradle build cache (build.yml).
+    onVariants(selector().withBuildType("release")) { variant ->
+        if (nightlyBuild != null) {
+            val stable = android.defaultConfig
+            variant.outputs.forEach {
+                it.versionCode.set(stable.versionCode!! - 9999 + nightlyBuild)
+                it.versionName.set("${stable.versionName}-nightly.$nightlyBuild")
+            }
+        }
+    }
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(releaseNotesAsset, ReleaseNotesAsset::output)
+        val release = variant.buildType == "release"
+        val buildConfig = tasks.register<BuildConfigSource>("write${variant.name.replaceFirstChar(Char::uppercase)}BuildConfig") {
+            debug.set(!release)
+            applicationId.set(variant.applicationId)
+            nightly.set(release && nightlyBuild != null)
+            // PostHog's project key for Usage data (ADR 0016). It can only send events, not read
+            // them, so it's public like the rest of the code. The debug build sends no Usage
+            // data: test runs on a developer's phone aren't use.
+            usageDataKey.set(if (release) USAGE_DATA_KEY else "")
+        }
+        variant.sources.java?.addGeneratedSourceDirectory(buildConfig, BuildConfigSource::output)
     }
 }

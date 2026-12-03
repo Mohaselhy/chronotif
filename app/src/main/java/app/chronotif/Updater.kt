@@ -237,9 +237,9 @@ object Updater {
                 val r = latest(c)
                 c.goOn()
                 when {
-                    r == null || !Version.isNewer(r.version, BuildConfig.VERSION_NAME) -> {
+                    r == null || !Version.isNewer(r.version, AppVersion.name) -> {
                         outcome(Outcome.CURRENT, manual = manual)
-                        status(R.string.update_none, BuildConfig.VERSION_NAME)
+                        status(R.string.update_none, AppVersion.name)
                     }
                     !manual && r.version == Prefs.updateFailedVersion -> {
                         outcome(Outcome.SKIPPED, manual = manual)
@@ -422,7 +422,7 @@ object Updater {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 15_000
         c.readTimeout = 30_000
-        c.setRequestProperty("User-Agent", "Chronotif/${BuildConfig.VERSION_NAME}")
+        c.setRequestProperty("User-Agent", "Chronotif/${AppVersion.name}")
         check.connection = c
         // Stopped before the connection was there to cut.
         try {
@@ -481,7 +481,7 @@ object Updater {
 
     /** The version Update available offers, while it's newer than this one. */
     val available: String?
-        get() = Prefs.updateAvailable?.takeIf { Version.isNewer(it, BuildConfig.VERSION_NAME) }
+        get() = Prefs.updateAvailable?.takeIf { Version.isNewer(it, AppVersion.name) }
 
     fun notify(context: Context, title: String, text: String, tap: PendingIntent?) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -536,7 +536,7 @@ class UpdateReceiver : BroadcastReceiver() {
             Updater.sync(context)
             if (Prefs.autoUpdate) {
                 Updater.notify(
-                    context, context.getString(R.string.update_done_title, BuildConfig.VERSION_NAME),
+                    context, context.getString(R.string.update_done_title, AppVersion.name),
                     context.getString(R.string.update_done_body), null,
                 )
             }

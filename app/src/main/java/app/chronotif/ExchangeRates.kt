@@ -79,7 +79,7 @@ object ExchangeRates {
         val c = URL(SOURCE).openConnection() as HttpURLConnection
         c.connectTimeout = 10_000
         c.readTimeout = 15_000
-        c.setRequestProperty("User-Agent", "Chronotif/${BuildConfig.VERSION_NAME}")
+        c.setRequestProperty("User-Agent", "Chronotif/${AppVersion.name}")
         return try {
             if (c.responseCode != HttpURLConnection.HTTP_OK) {
                 Log.w(TAG, "Exchange rates: HTTP ${c.responseCode}")

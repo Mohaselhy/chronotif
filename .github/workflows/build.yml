@@ -33,8 +33,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    outputs:
-      published: ${{ steps.release.outputs.publish }}
     env:
       KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
     steps:
@@ -90,6 +88,29 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      # Gradle's dependencies and build cache from the newest push to main. A publish of the same
+      # commit takes the tests, lint and compiled app from it instead of building them again
+      # (ADR 0034). Only main pushes save it: they never hold the signing key, and pull requests
+      # can't write to main's cache.
+      - name: Restore Gradle cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ github.sha }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      # The Android jars Robolectric downloads from Maven Central when tests run. Kept apart, so a
+      # publish, whose tests come from the Gradle cache, doesn't spend time restoring them.
+      - name: Restore Robolectric's jars
+        if: steps.release.outputs.publish != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: robolectric-${{ runner.os }}-
+
       # Every published APK uses the existing signing key so channel changes preserve app data.
       - name: Check signing key
         if: steps.release.outputs.publish == 'true'
@@ -108,14 +129,40 @@ jobs:
           CHRONOTIF_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           CHRONOTIF_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           NIGHTLY: ${{ steps.release.outputs.nightly }}
+          PUBLISH: ${{ steps.release.outputs.publish }}
         run: |
           args=()
           if [[ -n "$NIGHTLY" ]]; then args+=("-PnightlyBuild=$NIGHTLY"); fi
-          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease "${args[@]}"
+          # A publish takes nearly everything from main's cache (ADR 0034), leaving R8 in a fresh
+          # JVM; C1 alone finishes it sooner than waiting for C2 to warm up. Without tiered
+          # compilation the JVM picks a 48 MB code cache, which fills up and breaks the build, so
+          # it gets a full-size one. Don't add --stacktrace: lint takes it as an input, and
+          # its results would then miss the cache.
+          if [[ "$PUBLISH" == true ]]; then
+            args+=("-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=256m")
+          fi
+          # lintDebug runs every check on the same sources, so the release build's lintVital is skipped.
+          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease "${args[@]}"
 
       - name: Check nightly build
         if: steps.release.outputs.nightly == '' && steps.release.outputs.publish != 'true'
-        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -PnightlyBuild=1
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -x lintVitalRelease -PnightlyBuild=1
+
+      - name: Save Gradle cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ github.sha }}
+
+      - name: Save Robolectric's jars
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
 
       # Testers sideload this from the PR's Checks tab; it installs next to stable/nightly.
       - name: Build PR test APK
@@ -153,9 +200,14 @@ jobs:
             --title "$title" --generate-notes "${flags[@]}"
 
   # chronotif.com bakes the stable and nightly downloads in at build time, so redeploy it
-  # whenever a release is published.
+  # whenever a release is published. It starts with the build, gets ready while the APK builds,
+  # and deploys once the release is out (website.yml).
   website:
-    needs: build
-    if: needs.build.outputs.published == 'true'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/website.yml
+    with:
+      after-release: true
     secrets: inherit

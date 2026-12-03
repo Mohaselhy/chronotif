@@ -19,10 +19,10 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import app.chronotif.Background
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
-import app.chronotif.BuildConfig
+import app.chronotif.AppVersion
+import app.chronotif.Background
 import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.core.WhatsNew
@@ -51,7 +51,7 @@ class WhatsNewSheet private constructor(
 
         /** Starts reading the notes when What's new is due, so they're ready by the time the panel opens. */
         fun prepare(context: Context) {
-            if (Prefs.whatsNewCode == BuildConfig.VERSION_CODE.toLong() || bundled != null) return
+            if (Prefs.whatsNewCode == AppVersion.code || bundled != null) return
             load(context) {}
         }
 
@@ -61,10 +61,10 @@ class WhatsNewSheet private constructor(
          * [Background], once per process, since the first panel open after an update is waiting.
          */
         fun pending(context: Context, done: (List<WhatsNew.Release>?) -> Unit) {
-            val code = BuildConfig.VERSION_CODE.toLong()
+            val code = AppVersion.code
             if (Prefs.whatsNewCode == code) return done(null)
             val b = bundled ?: return load(context) { pending(context, done) }
-            val current = BuildConfig.VERSION_NAME
+            val current = AppVersion.name
             if (Prefs.whatsNewSeen == null && b.fresh) {
                 // A new install has nothing to catch up on.
                 Prefs.whatsNewSeen = WhatsNew.allKeys(b.releases, current)
@@ -102,9 +102,9 @@ class WhatsNewSheet private constructor(
 
         /** Records everything this version has as seen, so it shows once. */
         private fun markSeen(releases: List<WhatsNew.Release>) {
-            val all = WhatsNew.allKeys(releases, BuildConfig.VERSION_NAME)
+            val all = WhatsNew.allKeys(releases, AppVersion.name)
             Prefs.whatsNewSeen = Prefs.whatsNewSeen.orEmpty() + all
-            Prefs.whatsNewCode = BuildConfig.VERSION_CODE.toLong()
+            Prefs.whatsNewCode = AppVersion.code
         }
 
         /** The release notes bundled from the website's releases.json: the next version, then stable ones. */
@@ -165,7 +165,7 @@ class WhatsNewSheet private constructor(
             background = Ui.rounded(pal.card or 0xFF000000.toInt(), dp(28).toFloat())
             isClickable = true
             addView(Ui.text(context, 13f, pal.textSecondary).apply {
-                text = context.getString(R.string.whats_new_updated, BuildConfig.VERSION_NAME)
+                text = context.getString(R.string.whats_new_updated, AppVersion.name)
             })
             addView(Ui.text(context, 21f, pal.text, bold = true).apply {
                 text = first.headline ?: context.getString(R.string.whats_new_title)

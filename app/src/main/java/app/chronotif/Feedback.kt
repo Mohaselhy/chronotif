@@ -77,7 +77,7 @@ object Feedback {
                 else -> "stable"
             }
             val list = listOf(
-                "Chronotif" to "${BuildConfig.VERSION_NAME} ($channel)",
+                "Chronotif" to "${AppVersion.name} ($channel)",
                 "Android" to "${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})",
                 "Phone" to "${Build.MANUFACTURER} ${Build.MODEL}",
                 "System" to Usage.system(UsageData::systemProperty),
@@ -114,7 +114,7 @@ object Feedback {
         c.requestMethod = "POST"
         c.doOutput = true
         c.setRequestProperty("Content-Type", "application/json")
-        c.setRequestProperty("User-Agent", "Chronotif/${BuildConfig.VERSION_NAME}")
+        c.setRequestProperty("User-Agent", "Chronotif/${AppVersion.name}")
         c.setFixedLengthStreamingMode(bytes.size)
         return try {
             c.outputStream.use { it.write(bytes) }

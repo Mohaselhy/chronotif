@@ -43,6 +43,8 @@ object Prefs {
     private lateinit var sp: SharedPreferences
 
     fun init(context: Context) {
+        // Here rather than in App, because tests set up Prefs without App and read the version too.
+        AppVersion.init(context)
         sp = context.applicationContext.getSharedPreferences("chronotif", Context.MODE_PRIVATE)
         notifiedMemo = null
         levels = null
