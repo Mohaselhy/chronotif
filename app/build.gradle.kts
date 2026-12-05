@@ -22,6 +22,7 @@ android {
 
     defaultConfig {
         applicationId = "app.chronotif"
+        manifestPlaceholders["appLabel"] = if (customRelease) "Chronotif Custom" else "@string/app_name"
         minSdk = 30
         targetSdk = 36
         // This is the next stable version. CI adds the nightly suffix and build number to release
@@ -165,6 +166,9 @@ androidComponents {
     // build changes with it, so a publish takes the compiled app, tests and lint that the push to
     // main already ran from the Gradle build cache (build.yml).
     onVariants(selector().withBuildType("release")) { variant ->
+        if (customRelease && nightlyBuild == null) {
+            variant.outputs.forEach { it.versionCode.set(android.defaultConfig.versionCode!! + 1) }
+        }
         if (nightlyBuild != null) {
             val stable = android.defaultConfig
             variant.outputs.forEach {

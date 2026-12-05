@@ -527,6 +527,46 @@ object Prefs {
         get() = sp.getBoolean("compact_lock", true)
         set(v) = sp.edit().putBoolean("compact_lock", v).apply()
 
+    var compactX: Int
+        get() = sp.getInt("compact_x", 50).coerceIn(0, 100)
+        set(v) = sp.edit().putInt("compact_x", v.coerceIn(0, 100)).apply()
+
+    // The anchor is restricted to the upper 72% so the usual fingerprint area stays free.
+    var compactY: Int
+        get() = sp.getInt("compact_y", 65).coerceIn(25, 72)
+        set(v) = sp.edit().putInt("compact_y", v.coerceIn(25, 72)).apply()
+
+    var compactShape: Int
+        get() = sp.getInt("compact_shape", 0).coerceIn(0, 1)
+        set(v) = sp.edit().putInt("compact_shape", v.coerceIn(0, 1)).apply()
+
+    var compactHideEmpty: Boolean
+        get() = sp.getBoolean("compact_hide_empty", false)
+        set(v) = sp.edit().putBoolean("compact_hide_empty", v).apply()
+
+    private fun compactCustom(key: String) = Appearance.Custom(
+        sp.getInt(key + "_hue", Appearance.Custom.DEFAULT.hue).coerceIn(0, 359),
+        sp.getInt(key + "_vividness", Appearance.Custom.DEFAULT.vividness).coerceIn(0, 100),
+        sp.getInt(key + "_shade", Appearance.Custom.DEFAULT.shade).coerceIn(0, 100),
+    )
+
+    private fun setCompactCustom(key: String, v: Appearance.Custom) {
+        sp.edit().putInt(key + "_hue", v.hue).putInt(key + "_vividness", v.vividness)
+            .putInt(key + "_shade", v.shade).apply()
+    }
+
+    var compactCircleCustom: Appearance.Custom
+        get() = compactCustom("compact_circle_custom")
+        set(v) = setCompactCustom("compact_circle_custom", v)
+
+    var compactWindowCustom: Appearance.Custom
+        get() = compactCustom("compact_window_custom")
+        set(v) = setCompactCustom("compact_window_custom", v)
+
+    var compactRadius: Int
+        get() = sp.getInt("compact_radius", 24).coerceIn(8, 36)
+        set(v) = sp.edit().putInt("compact_radius", v.coerceIn(8, 36)).apply()
+
     var compactCircleSize: Int
         get() = sp.getInt("compact_circle_size", 48).coerceIn(32, 72)
         set(v) = sp.edit().putInt("compact_circle_size", v.coerceIn(32, 72)).apply()
@@ -539,14 +579,14 @@ object Prefs {
         get() = sp.getInt("compact_height", 35).coerceIn(20, 42)
         set(v) = sp.edit().putInt("compact_height", v.coerceIn(20, 42)).apply()
 
-    // 0 = dynamic Material colour, 1 = neutral, 2 = blue.
+    // 0 = dynamic Material colour, 1 = neutral, 2 = blue, 3 = manual.
     var compactCircleColour: Int
-        get() = sp.getInt("compact_circle_colour", 0).coerceIn(0, 2)
-        set(v) = sp.edit().putInt("compact_circle_colour", v.coerceIn(0, 2)).apply()
+        get() = sp.getInt("compact_circle_colour", 0).coerceIn(0, 3)
+        set(v) = sp.edit().putInt("compact_circle_colour", v.coerceIn(0, 3)).apply()
 
     var compactWindowColour: Int
-        get() = sp.getInt("compact_window_colour", 0).coerceIn(0, 2)
-        set(v) = sp.edit().putInt("compact_window_colour", v.coerceIn(0, 2)).apply()
+        get() = sp.getInt("compact_window_colour", 0).coerceIn(0, 3)
+        set(v) = sp.edit().putInt("compact_window_colour", v.coerceIn(0, 3)).apply()
 
     var compactOpacity: Int
         get() = sp.getInt("compact_opacity", 95).coerceIn(60, 100)

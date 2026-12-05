@@ -86,11 +86,18 @@ object LockPolicy {
         }
     }
 
-    /** Compact mode follows the same system visibility and call/alarm protections as the legacy view. */
+    /** Diagnose without exposing notification contents; retain all system privacy protections. */
+    fun compactBlockReason(context: Context): String? = when {
+        !Prefs.enabled || !Prefs.compactLock -> "Compact mode disabled"
+        !NotifStore.connected -> "Notification listener disconnected"
+        !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked -> "Device unlocked"
+        !systemShowsNotifications(context) -> "System lock-screen notifications disabled"
+        busy(context) -> "Call or alarm in progress"
+        else -> null
+    }
+
     fun compactEntries(context: Context): List<Entry> {
-        if (!Prefs.enabled || !Prefs.compactLock || !NotifStore.connected) return emptyList()
-        if (!context.getSystemService(KeyguardManager::class.java).isKeyguardLocked ||
-            !systemShowsNotifications(context) || busy(context)) return emptyList()
+        if (compactBlockReason(context) != null) return emptyList()
         val lock = Snapshot(context)
         return NotifStore.visible().filter {
             !it.isSample && it.kind == Kind.NOTIFICATION && NotifStore.showsAnything(it) &&

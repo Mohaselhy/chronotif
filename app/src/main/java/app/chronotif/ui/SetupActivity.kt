@@ -1046,18 +1046,51 @@ class SetupActivity : Activity() {
         }
     }
 
-    private fun compactColours() = listOf(R.string.compact_system, R.string.compact_neutral, R.string.compact_blue)
+    private fun compactColours() = listOf(R.string.compact_system, R.string.compact_neutral, R.string.compact_blue, R.string.compact_manual)
+
+    private fun pickCompactColour(circle: Boolean) {
+        val theme = if (c.dark) android.R.style.Theme_DeviceDefault_Dialog_Alert
+            else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+        val builder = android.app.AlertDialog.Builder(this, theme)
+        val pick = ColourPicker(builder.context, if (circle) Prefs.compactCircleCustom else Prefs.compactWindowCustom)
+        builder.setTitle(if (circle) R.string.compact_circle_colour else R.string.compact_window_colour)
+            .setView(pick)
+            .setPositiveButton(R.string.accent_custom_use) { _, _ ->
+                if (circle) { Prefs.compactCircleCustom = pick.colour; Prefs.compactCircleColour = 3 }
+                else { Prefs.compactWindowCustom = pick.colour; Prefs.compactWindowColour = 3 }
+                reshow()
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
 
     private fun lock() {
         group {
             toggle(R.string.compact_lock, R.string.compact_lock_desc, { Prefs.compactLock }) {
                 Prefs.compactLock = it
+                applyHandle()
                 StatusBarSwipe.instance?.refresh()
             }
             item(null, getString(R.string.compact_permission_desc), trailing = button(
                 getString(R.string.compact_permission), filled = false) {
                 open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             })
+            fun diagnostic(): String {
+                val service = StatusBarSwipe.instance
+                return if (service == null) getString(R.string.compact_not_connected)
+                else getString(R.string.compact_connected, service.lastWakeReport)
+            }
+            val status = item(null, diagnostic())
+            refreshers += {
+                val texts = (status.getChildAt(0) as LinearLayout).getChildAt(0) as LinearLayout
+                (texts.getChildAt(0) as TextView).text = diagnostic()
+            }
+            slider(R.string.compact_x, 100, Prefs.compactX,
+                label = { "${getString(R.string.compact_x)}: $it%" }) { Prefs.compactX = it }
+            slider(R.string.compact_y, 47, Prefs.compactY - 25,
+                label = { "${getString(R.string.compact_y)}: ${it + 25}%" }) { Prefs.compactY = it + 25 }
+            tiles(R.string.compact_shape, listOf(R.string.compact_circle, R.string.compact_rounded).map { getString(it) to null },
+                columns = 2, selected = Prefs.compactShape) { Prefs.compactShape = it }
+            toggle(R.string.compact_hide_empty, null, { Prefs.compactHideEmpty }) { Prefs.compactHideEmpty = it }
             slider(R.string.compact_circle_size, 40, Prefs.compactCircleSize - 32,
                 label = { "${getString(R.string.compact_circle_size)}: ${it + 32} dp" }) { Prefs.compactCircleSize = it + 32 }
             slider(R.string.compact_width, 34, Prefs.compactWidth - 60,
@@ -1065,9 +1098,13 @@ class SetupActivity : Activity() {
             slider(R.string.compact_height, 22, Prefs.compactHeight - 20,
                 label = { "${getString(R.string.compact_height)}: ${it + 20}%" }) { Prefs.compactHeight = it + 20 }
             tiles(R.string.compact_circle_colour, compactColours().map { getString(it) to null },
-                columns = 3, selected = Prefs.compactCircleColour) { Prefs.compactCircleColour = it }
+                columns = 2, selected = Prefs.compactCircleColour) { Prefs.compactCircleColour = it }
+            item(null, trailing = button(getString(R.string.compact_pick_colour), filled = false) { pickCompactColour(true) })
             tiles(R.string.compact_window_colour, compactColours().map { getString(it) to null },
-                columns = 3, selected = Prefs.compactWindowColour) { Prefs.compactWindowColour = it }
+                columns = 2, selected = Prefs.compactWindowColour) { Prefs.compactWindowColour = it }
+            item(null, trailing = button(getString(R.string.compact_pick_colour), filled = false) { pickCompactColour(false) })
+            slider(R.string.compact_radius, 28, Prefs.compactRadius - 8,
+                label = { "${getString(R.string.compact_radius)}: ${it + 8} dp" }) { Prefs.compactRadius = it + 8 }
             slider(R.string.compact_opacity, 40, Prefs.compactOpacity - 60,
                 label = { "${getString(R.string.compact_opacity)}: ${it + 60}%" }) { Prefs.compactOpacity = it + 60 }
         }
@@ -1791,6 +1828,8 @@ class SetupActivity : Activity() {
             R.string.handle_landscape -> onOff(Prefs.handleHideLandscape)
             R.string.status_swipe_enabled -> onOff(Prefs.statusSwipeEnabled)
             R.string.compact_lock -> onOff(Prefs.compactLock)
+            R.string.compact_hide_empty -> onOff(Prefs.compactHideEmpty)
+            R.string.compact_shape -> getString(if (Prefs.compactShape == 0) R.string.compact_circle else R.string.compact_rounded)
             R.string.compact_circle_colour -> compactColours().getOrNull(Prefs.compactCircleColour)?.let(::getString)
             R.string.compact_window_colour -> compactColours().getOrNull(Prefs.compactWindowColour)?.let(::getString)
             R.string.lock_mode -> lockModes.getOrNull(Prefs.lockMode)?.let(::getString)

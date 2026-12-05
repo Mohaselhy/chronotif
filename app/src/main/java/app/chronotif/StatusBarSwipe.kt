@@ -59,7 +59,7 @@ class StatusBarSwipe : AccessibilityService() {
         fun isEnabled(ctx: Context): Boolean {
             val me = ComponentName(ctx, StatusBarSwipe::class.java).flattenToString()
             val on = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-            return on?.split(':')?.any { it.equals(me, ignoreCase = true) } == true
+            return on?.split(':')?.any { ComponentName.unflattenFromString(it)?.flattenToString() == me } == true
         }
     }
 
@@ -69,7 +69,29 @@ class StatusBarSwipe : AccessibilityService() {
     private var barVisible = true
     private var receiverRegistered = false
     private val compact by lazy { app.chronotif.ui.CompactLockWindow(this) }
-    private val compactChanged: () -> Unit = { compact.refresh(ownUiShown == 0) }
+    private var screenOff = false
+    private val wakeHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    var lastWakeReport: String = "No lock-screen test yet"
+        private set
+    private val wakeCheck = Runnable {
+        if (!screenOff && getSystemService(PowerManager::class.java).isInteractive &&
+            getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+            lastWakeReport = compact.refresh(ownUiShown == 0)
+        }
+    }
+    private val compactChanged: () -> Unit = {
+        if (!screenOff) {
+            val result = compact.refresh(ownUiShown == 0)
+            if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) lastWakeReport = result
+        }
+    }
+
+    private fun cancelWakeChecks() = wakeHandler.removeCallbacks(wakeCheck)
+    private fun checkWake() {
+        cancelWakeChecks()
+        // A bounded recheck after wake allows keyguard and the display to settle.
+        for (delay in longArrayOf(120L, 450L, 1100L)) wakeHandler.postDelayed(wakeCheck, delay)
+    }
 
     @SuppressLint("RtlHardcoded")
     private val params = WindowManager.LayoutParams(
@@ -116,9 +138,11 @@ class StatusBarSwipe : AccessibilityService() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) { compact.hide(); hide() }
-            else if (intent.action == Intent.ACTION_USER_PRESENT) { compact.hide(); refresh() }
-            else refresh()
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> { screenOff = true; cancelWakeChecks(); compact.hide(); hide() }
+                Intent.ACTION_USER_PRESENT -> { screenOff = false; cancelWakeChecks(); compact.hide(); refresh() }
+                Intent.ACTION_SCREEN_ON -> { screenOff = false; refresh(); checkWake() }
+            }
         }
     }
 
@@ -132,11 +156,14 @@ class StatusBarSwipe : AccessibilityService() {
                     addAction(Intent.ACTION_SCREEN_OFF)
                     addAction(Intent.ACTION_USER_PRESENT)
                 },
+                if (Build.VERSION.SDK_INT >= 33) RECEIVER_EXPORTED else 0,
             )
             receiverRegistered = true
             NotifStore.addListener(compactChanged)
         }
+        screenOff = !getSystemService(PowerManager::class.java).isInteractive
         refresh()
+        if (!screenOff) checkWake()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -171,7 +198,7 @@ class StatusBarSwipe : AccessibilityService() {
 
     /** Re-evaluates whether the strip should be shown. Called again from setup when settings change. */
     fun refresh() {
-        compact.refresh(ownUiShown == 0)
+        if (screenOff) compact.hide() else compactChanged()
         // A pull keeps its strip until the finger lifts, though the panel it brings in is showing.
         if (view?.pulling == true) return
         when {
@@ -187,7 +214,7 @@ class StatusBarSwipe : AccessibilityService() {
 
     /** Everything but Chronotif's own screens being open. */
     private fun allowed(): Boolean {
-        if (!Prefs.enabled || !Prefs.statusSwipeEnabled) return false
+        if (!Prefs.enabled || Prefs.compactLock || !Prefs.statusSwipeEnabled) return false
         // The probe needs it; see probeParams.
         if (!Settings.canDrawOverlays(this)) return false
         if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return false
@@ -273,6 +300,7 @@ class StatusBarSwipe : AccessibilityService() {
 
     private fun teardown() {
         if (instance === this) instance = null
+        cancelWakeChecks()
         compact.hide()
         NotifStore.removeListener(compactChanged)
         hide()
