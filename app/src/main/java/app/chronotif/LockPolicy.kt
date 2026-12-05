@@ -86,6 +86,25 @@ object LockPolicy {
         }
     }
 
+    /** Diagnose without exposing notification contents; retain all system privacy protections. */
+    fun compactBlockReason(context: Context): String? = when {
+        !Prefs.enabled || !Prefs.compactLock -> "Compact mode disabled"
+        !NotifStore.connected -> "Notification listener disconnected"
+        !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked -> "Device unlocked"
+        !systemShowsNotifications(context) -> "System lock-screen notifications disabled"
+        busy(context) -> "Call or alarm in progress"
+        else -> null
+    }
+
+    fun compactEntries(context: Context): List<Entry> {
+        if (compactBlockReason(context) != null) return emptyList()
+        val lock = Snapshot(context)
+        return NotifStore.visible().filter {
+            !it.isSample && it.kind == Kind.NOTIFICATION && NotifStore.showsAnything(it) &&
+                visibility(it, lock) != Vis.HIDE
+        }.sortedByDescending { it.sbn.postTime }
+    }
+
     /**
      * Whether a Media player is playing. Its session says so when it shares one; otherwise the
      * ongoing flag does, which players drop when paused.

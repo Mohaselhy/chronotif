@@ -38,10 +38,46 @@ class NewInstallDefaultsTest {
     }
 
     @Test
-    fun aNewInstallShowsTheLockScreenViewWheneverThereAreNotificationsAndConvertsCurrencies() {
+    fun aNewInstallKeepsTheNativeLockScreenAndConvertsCurrencies() {
         Prefs.init(context)
-        assertEquals(Prefs.LOCK_ALWAYS, Prefs.lockMode)
+        assertEquals(Prefs.LOCK_OFF, Prefs.lockMode)
         assertTrue(Prefs.currencyRates)
+    }
+
+    @Test
+    fun compactWindowDefaultsAndDimensionsPersist() {
+        Prefs.init(context)
+        assertTrue(Prefs.compactLock)
+        assertEquals(48, Prefs.compactCircleSize)
+        assertEquals(86, Prefs.compactWidth)
+        assertEquals(35, Prefs.compactHeight)
+        Prefs.compactCircleSize = 100
+        Prefs.compactWidth = 10
+        Prefs.compactHeight = 99
+        Prefs.compactOpacity = 5
+        Prefs.compactCircleColour = 2
+        Prefs.compactWindowColour = 1
+        Prefs.compactLock = false
+        Prefs.init(context)
+        assertFalse(Prefs.compactLock)
+        assertEquals(72, Prefs.compactCircleSize)
+        assertEquals(60, Prefs.compactWidth)
+        assertEquals(42, Prefs.compactHeight)
+        assertEquals(60, Prefs.compactOpacity)
+        assertEquals(2, Prefs.compactCircleColour)
+        assertEquals(1, Prefs.compactWindowColour)
+    }
+
+    @Test
+    fun theOptionalClockDefaultsOffAndRemembersTheUsersChoice() {
+        Prefs.init(context)
+        assertFalse(Prefs.headerClock)
+        Prefs.headerClock = true
+        Prefs.init(context)
+        assertTrue(Prefs.headerClock)
+        Prefs.headerClock = false
+        Prefs.init(context)
+        assertFalse(Prefs.headerClock)
     }
 
     @Test
@@ -54,7 +90,7 @@ class NewInstallDefaultsTest {
         // A second start, now with settings saved, doesn't take it for an old install.
         Prefs.init(context)
         assertEquals(app.chronotif.core.HandleAction.SEARCH, Prefs.handleAction(app.chronotif.core.HandleGesture.TAP))
-        assertEquals("And keeps 0.2.7's defaults too", Prefs.LOCK_ALWAYS, Prefs.lockMode)
+        assertEquals("Native lock screen remains the default", Prefs.LOCK_OFF, Prefs.lockMode)
     }
 
     @Test

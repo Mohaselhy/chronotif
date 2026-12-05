@@ -1009,7 +1009,19 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun theLegacyLockScreenClockIsHiddenUntilEnabled() {
+        plain("Lunch?", 4000, 1, "example.chat")
+        assertFalse(Prefs.headerClock)
+        withLockView { activity ->
+            val clocks = views(activity.window.decorView).filterIsInstance<TextClock>()
+            assertTrue(clocks.isNotEmpty())
+            assertTrue(clocks.none { it.isShown })
+        }
+    }
+
+    @Test
     fun theClockIsntEmptySpace() {
+        Prefs.headerClock = true
         plain("Lunch?", 4000, 1, "example.chat")
         withLockView { activity ->
             val (x, y) = activity.clockSpot()
@@ -1028,6 +1040,7 @@ class NotificationBehaviorTest {
 
     @Test
     fun onTheLockScreenTheClockOpensAlarmsAndTheDateTheCalendarAfterTheUnlock() {
+        Prefs.headerClock = true
         plain("Lunch?", 4000, 1, "example.chat")
         withLockView { activity ->
             val clock = views(activity.window.decorView).filterIsInstance<TextClock>().maxBy { it.textSize }
@@ -2006,19 +2019,22 @@ class NotificationBehaviorTest {
     }
 
     @Test
-    fun thePanelHeaderShowsAClockWithTheDateUnderItInsteadOfTheTitle() = withPanelHeader { _, header ->
-        assertFalse(texts(header).toString(), texts(header).contains(context.getString(R.string.tile_label)))
-        val row = header.getChildAt(0) as app.chronotif.ui.ClockDateRow
-        val clock = row.getChildAt(0) as android.widget.TextClock
-        assertEquals("h:mm", clock.format12Hour)
-        assertEquals("H:mm", clock.format24Hour)
-        val sp48 = android.util.TypedValue.applyDimension(
-            android.util.TypedValue.COMPLEX_UNIT_SP, 48f, context.resources.displayMetrics)
-        assertEquals(sp48, clock.textSize, 0.01f)
-        measure(header, 1080)
-        assertFalse(row.beside)
-        val date = row.getChildAt(1)
-        assertTrue("The date sits under the clock", date.top >= clock.bottom)
+    fun thePanelHeaderShowsAClockWithTheDateUnderItInsteadOfTheTitle() {
+        Prefs.headerClock = true
+        withPanelHeader { _, header ->
+            assertFalse(texts(header).toString(), texts(header).contains(context.getString(R.string.tile_label)))
+            val row = header.getChildAt(0) as app.chronotif.ui.ClockDateRow
+            val clock = row.getChildAt(0) as android.widget.TextClock
+            assertEquals("h:mm", clock.format12Hour)
+            assertEquals("H:mm", clock.format24Hour)
+            val sp48 = android.util.TypedValue.applyDimension(
+                android.util.TypedValue.COMPLEX_UNIT_SP, 48f, context.resources.displayMetrics)
+            assertEquals(sp48, clock.textSize, 0.01f)
+            measure(header, 1080)
+            assertFalse(row.beside)
+            val date = row.getChildAt(1)
+            assertTrue("The date sits under the clock", date.top >= clock.bottom)
+        }
     }
 
     @Test
@@ -2035,6 +2051,7 @@ class NotificationBehaviorTest {
 
     @Test
     fun aDateBesideTheClockMovesUnderItWhenItDoesNotFit() {
+        Prefs.headerClock = true
         Prefs.headerDateBeside = true
         Prefs.headerDateAlign = Prefs.DATE_ALIGN_BOTTOM
         withPanelHeader { _, header ->
@@ -2061,6 +2078,7 @@ class NotificationBehaviorTest {
 
     @Test
     fun tappingTheClockOpensAlarmsAndTheDateOpensTheCalendarThenThePanelCloses() {
+        Prefs.headerClock = true
         withPanelHeader { activity, header ->
             val row = header.getChildAt(0) as ViewGroup
             assertTrue(row.getChildAt(0).performClick())
@@ -2098,6 +2116,7 @@ class NotificationBehaviorTest {
 
     @Test
     fun tappingTheClockWithNoClockAppDoesNothing() {
+        Prefs.headerClock = true
         withPanelHeader { activity, header ->
             shadowOf(activity.application).checkActivities(true)
             val row = header.getChildAt(0) as ViewGroup
@@ -2107,14 +2126,17 @@ class NotificationBehaviorTest {
     }
 
     @Test
-    fun theHeaderClockAndDateReadAsButtonsToTalkBack() = withPanelHeader { _, header ->
-        val row = header.getChildAt(0) as ViewGroup
-        listOf(0 to R.string.header_open_alarms, 1 to R.string.header_open_calendar).forEach { (i, label) ->
-            val info = android.view.accessibility.AccessibilityNodeInfo.obtain()
-            row.getChildAt(i).onInitializeAccessibilityNodeInfo(info)
-            assertEquals(android.widget.Button::class.java.name, info.className)
-            assertTrue(info.actionList.any { it.id == android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK &&
-                it.label == context.getString(label) })
+    fun theHeaderClockAndDateReadAsButtonsToTalkBack() {
+        Prefs.headerClock = true
+        withPanelHeader { _, header ->
+            val row = header.getChildAt(0) as ViewGroup
+            listOf(0 to R.string.header_open_alarms, 1 to R.string.header_open_calendar).forEach { (i, label) ->
+                val info = android.view.accessibility.AccessibilityNodeInfo.obtain()
+                row.getChildAt(i).onInitializeAccessibilityNodeInfo(info)
+                assertEquals(android.widget.Button::class.java.name, info.className)
+                assertTrue(info.actionList.any { it.id == android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK &&
+                    it.label == context.getString(label) })
+            }
         }
     }
 

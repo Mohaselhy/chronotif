@@ -37,7 +37,7 @@ class ListenerService : NotificationListenerService() {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_ON -> if (LockPolicy.shouldShow(context)) showLockView()
+                Intent.ACTION_SCREEN_ON -> if (!Prefs.compactLock && LockPolicy.shouldShow(context)) showLockView()
                 Intent.ACTION_SCREEN_OFF -> {
                     LockSession.reset()
                     UsageData.flush()
@@ -127,7 +127,7 @@ class ListenerService : NotificationListenerService() {
 
     /** Applies the current edge-handle settings. Called again from setup when they change. */
     fun refreshHandle() {
-        val want = Prefs.enabled && Prefs.handleEnabled && Settings.canDrawOverlays(this)
+        val want = Prefs.enabled && !Prefs.compactLock && Prefs.handleEnabled && Settings.canDrawOverlays(this)
         if (want) {
             (handle ?: EdgeHandle(this).also { handle = it }).show()
         } else {
