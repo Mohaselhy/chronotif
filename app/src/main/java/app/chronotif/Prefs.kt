@@ -517,9 +517,9 @@ object Prefs {
         get() = sp.getBoolean("handle_hide_landscape", true)
         set(v) = sp.edit().putBoolean("handle_hide_landscape", v).apply()
 
-    /** When the lock-screen view shows. Whenever there are notifications, unless the install predates 0.2.7. */
+    /** Native keyguard is the default for fresh candidate installs; the legacy lock view is opt-in. */
     var lockMode: Int
-        get() = sp.getInt("lock_mode", LOCK_ALWAYS)
+        get() = sp.getInt("lock_mode", LOCK_OFF)
         set(v) = sp.edit().putInt("lock_mode", v).apply()
 
     var lockHideContent: Boolean
@@ -573,7 +573,7 @@ object Prefs {
     const val CLOCK_SIZE_MAX = 64
 
     var headerClock: Boolean
-        get() = sp.getBoolean("header_clock", true)
+        get() = sp.getBoolean("header_clock", false)
         set(v) = sp.edit().putBoolean("header_clock", v).apply()
 
     /** In sp, so it still grows with the system font size. */
