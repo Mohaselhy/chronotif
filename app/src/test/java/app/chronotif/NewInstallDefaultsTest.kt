@@ -38,10 +38,22 @@ class NewInstallDefaultsTest {
     }
 
     @Test
-    fun aNewInstallShowsTheLockScreenViewWheneverThereAreNotificationsAndConvertsCurrencies() {
+    fun aNewInstallKeepsTheNativeLockScreenAndConvertsCurrencies() {
         Prefs.init(context)
-        assertEquals(Prefs.LOCK_ALWAYS, Prefs.lockMode)
+        assertEquals(Prefs.LOCK_OFF, Prefs.lockMode)
         assertTrue(Prefs.currencyRates)
+    }
+
+    @Test
+    fun theOptionalClockDefaultsOffAndRemembersTheUsersChoice() {
+        Prefs.init(context)
+        assertFalse(Prefs.headerClock)
+        Prefs.headerClock = true
+        Prefs.init(context)
+        assertTrue(Prefs.headerClock)
+        Prefs.headerClock = false
+        Prefs.init(context)
+        assertFalse(Prefs.headerClock)
     }
 
     @Test
@@ -54,7 +66,7 @@ class NewInstallDefaultsTest {
         // A second start, now with settings saved, doesn't take it for an old install.
         Prefs.init(context)
         assertEquals(app.chronotif.core.HandleAction.SEARCH, Prefs.handleAction(app.chronotif.core.HandleGesture.TAP))
-        assertEquals("And keeps 0.2.7's defaults too", Prefs.LOCK_ALWAYS, Prefs.lockMode)
+        assertEquals("Native lock screen remains the default", Prefs.LOCK_OFF, Prefs.lockMode)
     }
 
     @Test
