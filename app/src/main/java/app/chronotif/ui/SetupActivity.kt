@@ -1046,7 +1046,31 @@ class SetupActivity : Activity() {
         }
     }
 
+    private fun compactColours() = listOf(R.string.compact_system, R.string.compact_neutral, R.string.compact_blue)
+
     private fun lock() {
+        group {
+            toggle(R.string.compact_lock, R.string.compact_lock_desc, { Prefs.compactLock }) {
+                Prefs.compactLock = it
+                StatusBarSwipe.instance?.refresh()
+            }
+            item(null, getString(R.string.compact_permission_desc), trailing = button(
+                getString(R.string.compact_permission), filled = false) {
+                open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            })
+            slider(R.string.compact_circle_size, 40, Prefs.compactCircleSize - 32,
+                label = { "${getString(R.string.compact_circle_size)}: ${it + 32} dp" }) { Prefs.compactCircleSize = it + 32 }
+            slider(R.string.compact_width, 34, Prefs.compactWidth - 60,
+                label = { "${getString(R.string.compact_width)}: ${it + 60}%" }) { Prefs.compactWidth = it + 60 }
+            slider(R.string.compact_height, 22, Prefs.compactHeight - 20,
+                label = { "${getString(R.string.compact_height)}: ${it + 20}%" }) { Prefs.compactHeight = it + 20 }
+            tiles(R.string.compact_circle_colour, compactColours().map { getString(it) to null },
+                columns = 3, selected = Prefs.compactCircleColour) { Prefs.compactCircleColour = it }
+            tiles(R.string.compact_window_colour, compactColours().map { getString(it) to null },
+                columns = 3, selected = Prefs.compactWindowColour) { Prefs.compactWindowColour = it }
+            slider(R.string.compact_opacity, 40, Prefs.compactOpacity - 60,
+                label = { "${getString(R.string.compact_opacity)}: ${it + 60}%" }) { Prefs.compactOpacity = it + 60 }
+        }
         group {
             tiles(R.string.lock_mode, lockModes.map { getString(it) to null },
                 columns = 3, selected = Prefs.lockMode) { Prefs.lockMode = it }
@@ -1766,6 +1790,9 @@ class SetupActivity : Activity() {
             R.string.handle_new_colour -> picked(newColours, Prefs.handleNewColour)
             R.string.handle_landscape -> onOff(Prefs.handleHideLandscape)
             R.string.status_swipe_enabled -> onOff(Prefs.statusSwipeEnabled)
+            R.string.compact_lock -> onOff(Prefs.compactLock)
+            R.string.compact_circle_colour -> compactColours().getOrNull(Prefs.compactCircleColour)?.let(::getString)
+            R.string.compact_window_colour -> compactColours().getOrNull(Prefs.compactWindowColour)?.let(::getString)
             R.string.lock_mode -> lockModes.getOrNull(Prefs.lockMode)?.let(::getString)
             R.string.lock_privacy -> onOff(Prefs.lockHideContent)
             R.string.lock_double_tap -> onOff(Prefs.lockDoubleTapSleep)

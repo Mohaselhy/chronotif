@@ -100,6 +100,13 @@
     </section>
 
     <section name="LOCK">
+        <setting title="@string/compact_lock" summary="@string/compact_lock_desc" />
+        <setting title="@string/compact_circle_size" />
+        <setting title="@string/compact_width" />
+        <setting title="@string/compact_height" />
+        <setting title="@string/compact_circle_colour" />
+        <setting title="@string/compact_window_colour" />
+        <setting title="@string/compact_opacity" />
         <setting title="@string/lock_mode" keywords="@string/settings_keywords_lock_mode" />
         <setting title="@string/lock_privacy" summary="@string/lock_privacy_desc" keywords="@string/settings_keywords_lock_privacy" />
         <setting title="@string/lock_double_tap" summary="@string/lock_double_tap_desc" keywords="@string/settings_keywords_lock_double_tap" />

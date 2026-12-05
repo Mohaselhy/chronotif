@@ -76,6 +76,7 @@ class SettingsSearchTest {
     }
 
     @Test fun `picking a result opens its page and closes search`() {
+        Prefs.headerClock = true // Clock size is only visible when the optional clock is on.
         val o = open()
         o.field.setText("clock size")
         val label = o.activity.getString(R.string.header_clock_size, Prefs.headerClockSize)

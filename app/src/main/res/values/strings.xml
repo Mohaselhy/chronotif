@@ -617,6 +617,21 @@
     <string name="open_panel">Open panel now</string>
 
     <string name="setup_lock">Lock screen</string>
+    <string name="compact_lock">Compact notifications</string>
+    <string name="compact_lock_desc">Show a circular arrow on the native lock screen. Tap to expand or collapse notifications. Legacy lock screen mode is not used while this is enabled.</string>
+    <string name="compact_permission">Accessibility</string>
+    <string name="compact_permission_desc">Enable the existing Chronotif accessibility service to display the small window. It does not read screen contents.</string>
+    <string name="compact_circle_size">Circle size</string>
+    <string name="compact_width">Window width</string>
+    <string name="compact_height">Window height</string>
+    <string name="compact_circle_colour">Circle colour</string>
+    <string name="compact_window_colour">Window colour</string>
+    <string name="compact_opacity">Window opacity</string>
+    <string name="compact_system">System</string>
+    <string name="compact_neutral">Neutral</string>
+    <string name="compact_blue">Blue</string>
+    <string name="compact_expand">Show notifications</string>
+    <string name="compact_collapse">Hide notifications</string>
     <string name="lock_mode">Show on lock screen</string>
     <string name="lock_off">Off</string>
     <string name="lock_new">When something is new</string>

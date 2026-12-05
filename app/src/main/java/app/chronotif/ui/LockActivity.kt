@@ -132,6 +132,8 @@ class LockActivity : Activity(), NotifList.Host {
                 listOf(calendarIntent(System.currentTimeMillis()))
             }
         }
+        // Use the existing appearance switch for both the panel and legacy lock view.
+        clockBox.visibility = if (Prefs.headerClock) View.VISIBLE else View.GONE
         this.clockBox = clockBox
         clockFace = listOf(date, clock)
         val clockRoom = View(this)
