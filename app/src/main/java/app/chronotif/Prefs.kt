@@ -522,6 +522,36 @@ object Prefs {
         get() = sp.getInt("lock_mode", LOCK_OFF)
         set(v) = sp.edit().putInt("lock_mode", v).apply()
 
+    /** A small, non-focusable notification window on the native lock screen. */
+    var compactLock: Boolean
+        get() = sp.getBoolean("compact_lock", true)
+        set(v) = sp.edit().putBoolean("compact_lock", v).apply()
+
+    var compactCircleSize: Int
+        get() = sp.getInt("compact_circle_size", 48).coerceIn(32, 72)
+        set(v) = sp.edit().putInt("compact_circle_size", v.coerceIn(32, 72)).apply()
+
+    var compactWidth: Int
+        get() = sp.getInt("compact_width", 86).coerceIn(60, 94)
+        set(v) = sp.edit().putInt("compact_width", v.coerceIn(60, 94)).apply()
+
+    var compactHeight: Int
+        get() = sp.getInt("compact_height", 35).coerceIn(20, 42)
+        set(v) = sp.edit().putInt("compact_height", v.coerceIn(20, 42)).apply()
+
+    // 0 = dynamic Material colour, 1 = neutral, 2 = blue.
+    var compactCircleColour: Int
+        get() = sp.getInt("compact_circle_colour", 0).coerceIn(0, 2)
+        set(v) = sp.edit().putInt("compact_circle_colour", v.coerceIn(0, 2)).apply()
+
+    var compactWindowColour: Int
+        get() = sp.getInt("compact_window_colour", 0).coerceIn(0, 2)
+        set(v) = sp.edit().putInt("compact_window_colour", v.coerceIn(0, 2)).apply()
+
+    var compactOpacity: Int
+        get() = sp.getInt("compact_opacity", 95).coerceIn(60, 100)
+        set(v) = sp.edit().putInt("compact_opacity", v.coerceIn(60, 100)).apply()
+
     var lockHideContent: Boolean
         get() = sp.getBoolean("lock_hide_content", false)
         set(v) = sp.edit().putBoolean("lock_hide_content", v).apply()

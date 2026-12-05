@@ -45,6 +45,30 @@ class NewInstallDefaultsTest {
     }
 
     @Test
+    fun compactWindowDefaultsAndDimensionsPersist() {
+        Prefs.init(context)
+        assertTrue(Prefs.compactLock)
+        assertEquals(48, Prefs.compactCircleSize)
+        assertEquals(86, Prefs.compactWidth)
+        assertEquals(35, Prefs.compactHeight)
+        Prefs.compactCircleSize = 100
+        Prefs.compactWidth = 10
+        Prefs.compactHeight = 99
+        Prefs.compactOpacity = 5
+        Prefs.compactCircleColour = 2
+        Prefs.compactWindowColour = 1
+        Prefs.compactLock = false
+        Prefs.init(context)
+        assertFalse(Prefs.compactLock)
+        assertEquals(72, Prefs.compactCircleSize)
+        assertEquals(60, Prefs.compactWidth)
+        assertEquals(42, Prefs.compactHeight)
+        assertEquals(60, Prefs.compactOpacity)
+        assertEquals(2, Prefs.compactCircleColour)
+        assertEquals(1, Prefs.compactWindowColour)
+    }
+
+    @Test
     fun theOptionalClockDefaultsOffAndRemembersTheUsersChoice() {
         Prefs.init(context)
         assertFalse(Prefs.headerClock)

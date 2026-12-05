@@ -68,6 +68,8 @@ class StatusBarSwipe : AccessibilityService() {
     private var probe: View? = null
     private var barVisible = true
     private var receiverRegistered = false
+    private val compact by lazy { app.chronotif.ui.CompactLockWindow(this) }
+    private val compactChanged: () -> Unit = { compact.refresh(ownUiShown == 0) }
 
     @SuppressLint("RtlHardcoded")
     private val params = WindowManager.LayoutParams(
@@ -114,7 +116,9 @@ class StatusBarSwipe : AccessibilityService() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) hide() else refresh()
+            if (intent.action == Intent.ACTION_SCREEN_OFF) { compact.hide(); hide() }
+            else if (intent.action == Intent.ACTION_USER_PRESENT) { compact.hide(); refresh() }
+            else refresh()
         }
     }
 
@@ -130,6 +134,7 @@ class StatusBarSwipe : AccessibilityService() {
                 },
             )
             receiverRegistered = true
+            NotifStore.addListener(compactChanged)
         }
         refresh()
     }
@@ -166,6 +171,7 @@ class StatusBarSwipe : AccessibilityService() {
 
     /** Re-evaluates whether the strip should be shown. Called again from setup when settings change. */
     fun refresh() {
+        compact.refresh(ownUiShown == 0)
         // A pull keeps its strip until the finger lifts, though the panel it brings in is showing.
         if (view?.pulling == true) return
         when {
@@ -267,6 +273,8 @@ class StatusBarSwipe : AccessibilityService() {
 
     private fun teardown() {
         if (instance === this) instance = null
+        compact.hide()
+        NotifStore.removeListener(compactChanged)
         hide()
         if (receiverRegistered) {
             runCatching { unregisterReceiver(screenReceiver) }
