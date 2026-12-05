@@ -86,6 +86,18 @@ object LockPolicy {
         }
     }
 
+    /** Compact mode follows the same system visibility and call/alarm protections as the legacy view. */
+    fun compactEntries(context: Context): List<Entry> {
+        if (!Prefs.enabled || !Prefs.compactLock || !NotifStore.connected) return emptyList()
+        if (!context.getSystemService(KeyguardManager::class.java).isKeyguardLocked ||
+            !systemShowsNotifications(context) || busy(context)) return emptyList()
+        val lock = Snapshot(context)
+        return NotifStore.visible().filter {
+            !it.isSample && it.kind == Kind.NOTIFICATION && NotifStore.showsAnything(it) &&
+                visibility(it, lock) != Vis.HIDE
+        }.sortedByDescending { it.sbn.postTime }
+    }
+
     /**
      * Whether a Media player is playing. Its session says so when it shares one; otherwise the
      * ongoing flag does, which players drop when paused.
