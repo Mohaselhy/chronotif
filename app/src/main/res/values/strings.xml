@@ -769,7 +769,9 @@
     <string name="lock_trigger_permission">Accessibility settings</string>
     <string name="lock_trigger_permission_desc">Requires the Chronotif accessibility service and permission to display over other apps. System lock-screen notification privacy still applies.</string>
     <string name="lock_trigger_x">Handle horizontal position</string>
-    <string name="lock_trigger_y">Handle vertical position</string>
+    <string name="lock_trigger_y">Swipe zone vertical position</string>
+    <string name="lock_trigger_width">Swipe zone width</string>
+    <string name="lock_trigger_height">Swipe zone height (limited above fingerprint)</string>
     <string name="lock_trigger_tap">Tap also opens notifications</string>
     <string name="lock_trigger_label">Swipe up to show notifications</string>
     <string name="lock_trigger_close">Close notifications</string>

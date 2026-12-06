@@ -34,7 +34,7 @@ class NewInstallDefaultsTest {
         Prefs.lockTriggerTap = false
         Prefs.init(context)
         assertEquals(10, Prefs.lockTriggerX)
-        assertEquals(68, Prefs.lockTriggerY)
+        assertEquals(72, Prefs.lockTriggerY)
         assertFalse(Prefs.lockTriggerTap)
     }
 

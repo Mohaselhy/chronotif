@@ -531,8 +531,16 @@ object Prefs {
         set(v) = sp.edit().putInt("lock_trigger_x", v.coerceIn(10, 90)).apply()
 
     var lockTriggerY: Int
-        get() = sp.getInt("lock_trigger_y", 58).coerceIn(50, 68)
-        set(v) = sp.edit().putInt("lock_trigger_y", v.coerceIn(50, 68)).apply()
+        get() = sp.getInt("lock_trigger_zone_y", 60).coerceIn(45, 72)
+        set(v) = sp.edit().putInt("lock_trigger_zone_y", v.coerceIn(45, 72)).apply()
+
+    var lockTriggerWidth: Int
+        get() = sp.getInt("lock_trigger_zone_width", 46).coerceIn(20, 60)
+        set(v) = sp.edit().putInt("lock_trigger_zone_width", v.coerceIn(20, 60)).apply()
+
+    var lockTriggerHeight: Int
+        get() = sp.getInt("lock_trigger_zone_height", 36).coerceIn(12, 36)
+        set(v) = sp.edit().putInt("lock_trigger_zone_height", v.coerceIn(12, 36)).apply()
 
     var lockTriggerTap: Boolean
         get() = sp.getBoolean("lock_trigger_tap", true)

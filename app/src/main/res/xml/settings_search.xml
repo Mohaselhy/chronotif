@@ -103,6 +103,8 @@
         <setting title="@string/lock_on_demand" summary="@string/lock_on_demand_desc" />
         <setting title="@string/lock_trigger_x" />
         <setting title="@string/lock_trigger_y" />
+        <setting title="@string/lock_trigger_width" />
+        <setting title="@string/lock_trigger_height" />
         <setting title="@string/lock_trigger_tap" />
         <setting title="@string/lock_mode" keywords="@string/settings_keywords_lock_mode" />
         <setting title="@string/lock_privacy" summary="@string/lock_privacy_desc" keywords="@string/settings_keywords_lock_privacy" />

@@ -216,8 +216,10 @@ class LockActivity : Activity(), NotifList.Host {
             shortcuts.cover((0 until decor.childCount).any { decor.getChildAt(it) is Overlay })
         }
 
-        list = NotifList(this, listBox, onLock = true, source = Tutorial.source.takeIf { practice } ?: CardSource.Real)
-        pile = LockPile(stage, scroll, clockRoom, clockBox, listBox, list, backdrop) { openPile() }
+        list = NotifList(this, listBox, onLock = true, source = Tutorial.source.takeIf { practice } ?: CardSource.Real,
+            flatLock = onDemand)
+        if (!onDemand) pile = LockPile(stage, scroll, clockRoom, clockBox, listBox, list, backdrop) { openPile() }
+        else listBox.setPadding(dp(12), dp(12), dp(12), dp(16))
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -266,7 +268,7 @@ class LockActivity : Activity(), NotifList.Host {
 
     override fun onStart() {
         super.onStart()
-        if (!::pile.isInitialized) return
+        if (!::list.isInitialized) return
         if (onDemand && !demandUiVisible) {
             demandUiVisible = true
             app.chronotif.StatusBarSwipe.ownUiVisible(true)
@@ -314,7 +316,7 @@ class LockActivity : Activity(), NotifList.Host {
             demandUiVisible = false
             app.chronotif.StatusBarSwipe.ownUiVisible(false)
         }
-        if (!::pile.isInitialized) return
+        if (!::list.isInitialized) return
         if (practice) Tutorial.shown(Tutorial.Surface.LOCK, false)
         shortcuts.stop()
         app.chronotif.UsageData.flush()
@@ -323,7 +325,7 @@ class LockActivity : Activity(), NotifList.Host {
 
     override fun onDestroy() {
         main.removeCallbacks(tapUnlocks)
-        if (::pile.isInitialized) unregisterReceiver(receiver)
+        if (::list.isInitialized) unregisterReceiver(receiver)
         super.onDestroy()
     }
 
@@ -572,8 +574,8 @@ class LockActivity : Activity(), NotifList.Host {
                 downY = ev.rawY
                 downAt = ev.eventTime
                 moved = false
-                onPile = pile.hitsCard(ev)
-                onCount = !onPile && pile.hitsCount(ev)
+                onPile = !onDemand && pile.hitsCard(ev)
+                onCount = !onDemand && !onPile && pile.hitsCount(ev)
                 val r = android.graphics.Rect()
                 onHint = hint.getGlobalVisibleRect(r) && r.contains(ev.rawX.toInt(), ev.rawY.toInt())
                 downX = ev.rawX

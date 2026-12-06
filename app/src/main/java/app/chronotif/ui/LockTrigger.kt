@@ -34,11 +34,11 @@ internal class LockTrigger(private val service: AccessibilityService) {
         val bounds = wm.currentWindowMetrics.bounds
         val w = bounds.width()
         val h = bounds.height()
-        val width = dp(88)
-        val height = dp(48)
-        if (w < width || h < height * 5) { hide(); return }
-        val x = ((w - width) * Prefs.lockTriggerX / 100).coerceIn(0, w - width)
-        val y = (h * Prefs.lockTriggerY / 100 - height / 2).coerceIn(h / 2, (h * 7 / 10 - height).coerceAtLeast(h / 2))
+        val safe = LockTriggerGeometry.calculate(w, h, dp(12),
+            app.chronotif.FingerprintSensor.top(service), Prefs.lockTriggerX, Prefs.lockTriggerY,
+            Prefs.lockTriggerWidth, Prefs.lockTriggerHeight)
+        if (safe == null) { hide(); return }
+        val (x, y, width, height) = safe
         val p = WindowManager.LayoutParams(width, height, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT).apply {
@@ -74,8 +74,9 @@ internal class LockTrigger(private val service: AccessibilityService) {
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             background = GradientDrawable().apply {
-                setColor(0xB0333740.toInt())
-                cornerRadius = dp(24).toFloat()
+                setColor(0x19333740)
+                setStroke(dp(1), 0x44888888)
+                cornerRadius = dp(16).toFloat()
             }
             contentDescription = service.getString(R.string.lock_trigger_label)
             isClickable = true
