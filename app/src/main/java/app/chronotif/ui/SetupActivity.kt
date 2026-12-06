@@ -1061,6 +1061,24 @@ class SetupActivity : Activity() {
                             .show()
                     }
                 })
+                item(R.string.own_action_test_title, getString(R.string.own_action_test_desc), onClick = {
+                    val km = getSystemService(android.app.KeyguardManager::class.java)
+                    if (!km.isKeyguardLocked && !km.isDeviceLocked) {
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle(R.string.own_action_test_title)
+                            .setMessage(app.chronotif.OwnActionTest.summary(this))
+                            .setNeutralButton(R.string.own_action_test_clear) { _, _ ->
+                                app.chronotif.OwnActionTest.clear(this)
+                            }
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(R.string.own_action_test_create) { _, _ ->
+                                if (!app.chronotif.OwnActionTest.create(this))
+                                    android.widget.Toast.makeText(this, R.string.own_action_test_unavailable,
+                                        android.widget.Toast.LENGTH_LONG).show()
+                            }
+                            .show()
+                    }
+                })
                 toggle(R.string.floating_lock_cards, R.string.floating_lock_cards_desc, { Prefs.floatingLockCards }) {
                     Prefs.floatingLockCards = it
                     StatusBarSwipe.instance?.refresh()

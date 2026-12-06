@@ -793,4 +793,20 @@
     <string name="action_diag_no_tap">No floating action button press received since reset or process restart.</string>
     <string name="action_diag_allowed_path">Diagnostic: reached the existing permitted-action path. Delivery and app result not verified.</string>
     <string name="action_diag_summary">Button presses: %1$d\n\nLast result: %2$s</string>
+    <string name="own_action_test_title">Test notification action</string>
+    <string name="own_action_test_desc">Create a harmless Chronotif notification or inspect the result after unlocking.</string>
+    <string name="own_action_test_clear">Clear</string>
+    <string name="own_action_test_create">Create test</string>
+    <string name="own_action_test_unavailable">Test unavailable. Check Chronotif notification permission and channel settings.</string>
+    <string name="own_action_test_channel">Action diagnostic test</string>
+    <string name="own_action_test_notification">Chronotif action test</string>
+    <string name="own_action_test_body">This public test contains no personal data. The button only records a diagnostic result.</string>
+    <string name="own_action_test_button">Test action</string>
+    <string name="own_action_test_idle">No active test (or process restarted).</string>
+    <string name="own_action_test_waiting">Test posted. No receiver result yet.</string>
+    <string name="own_action_test_requested">Floating test sent; receiver result not yet confirmed.</string>
+    <string name="own_action_test_failed">Floating test could not be sent.</string>
+    <string name="own_action_test_received_locked">Test receiver ran while the device was locked.</string>
+    <string name="own_action_test_received_unlocked">Test receiver ran while the device was unlocked.</string>
+    <string name="own_action_test_summary">Last result: %1$s\n\nCreate a fresh test for each comparison. Test results are local and reset on process restart.</string>
 </resources>

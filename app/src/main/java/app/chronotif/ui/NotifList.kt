@@ -721,6 +721,9 @@ class NotifList(
                     android.widget.Toast.LENGTH_LONG).show()
                 return
             }
+            // Only the app's own explicitly created, harmless diagnostic action.
+            // This does not change the eligibility policy for other notification actions.
+            if (app.chronotif.OwnActionTest.tryOwnTest(ctx, current, live)) return
             val reason = Act.floatingActionBlockReason(ctx, current, live)
             app.chronotif.ActionDiagnostic.record(reason ?: R.string.action_diag_allowed_path)
             if (Act.canRunFloatingAction(ctx, current, live)) source.action(host.context, current, live)

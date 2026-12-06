@@ -298,6 +298,11 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Private receiver for the app's own harmless, explicitly requested test only. -->
+        <receiver
+            android:name=".OwnActionTestReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".UpdateReceiver"
             android:exported="false">
