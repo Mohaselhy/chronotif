@@ -219,6 +219,7 @@ class NotifList(
 
     /** A conversation focuses its latest message card: see [messageCard]. */
     fun focus(key: String, replyIndex: Int) {
+        if (source.get(key)?.kind == Kind.RUNNING) runningRevealed = true
         expanded += key
         if (replyIndex >= 0) replying = key to replyIndex
         openStacks += newStackId(key)
