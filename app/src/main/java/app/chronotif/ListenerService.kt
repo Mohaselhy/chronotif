@@ -37,7 +37,7 @@ class ListenerService : NotificationListenerService() {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_ON -> if (LockPolicy.shouldShow(context)) showLockView()
+                Intent.ACTION_SCREEN_ON -> if (!BuildConfig.CUSTOM && LockPolicy.shouldShow(context)) showLockView()
                 Intent.ACTION_SCREEN_OFF -> {
                     LockSession.reset()
                     UsageData.flush()
@@ -137,6 +137,8 @@ class ListenerService : NotificationListenerService() {
     }
 
     private fun showLockView() {
+        // Custom build never starts the replacement keyguard, regardless of restored preferences.
+        if (BuildConfig.CUSTOM) return
         // Allowed from the background because the user granted "display over other apps".
         try {
             startActivity(

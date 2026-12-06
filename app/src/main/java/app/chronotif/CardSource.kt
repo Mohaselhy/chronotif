@@ -142,11 +142,26 @@ interface CardSource {
         // Act can't tell a sample by its button alone, so the backstop for buttons and replies is here.
         override fun action(context: Context, e: Entry, a: Notification.Action): Boolean {
             if (e.isSample) return false
-            val sent = Act.action(context, a)
+            // On the custom build, ordinary app actions run only after the native unlock.
+            // Recheck the live notification so an updated/removed action is not sent.
+            val current = get(e.key)
+            val live = current?.n?.actions?.firstOrNull {
+                it.actionIntent == a.actionIntent && it.title == a.title &&
+                    it.semanticAction == a.semanticAction
+            }
+            val km = context.getSystemService(android.app.KeyguardManager::class.java)
+            val blocked = BuildConfig.CUSTOM && (km.isKeyguardLocked || km.isDeviceLocked) &&
+                (current?.kind != app.chronotif.core.Kind.MEDIA || Act.needsUnlock(a))
+            val sent = if (live == null || blocked) Act.Sent.FAILED else Act.action(context, live)
             if (sent != Act.Sent.FAILED) {
                 Prefs.markOpened(e.key)
                 count(Usage.Count.ACTION_TAPPED)
+            } else if (BuildConfig.CUSTOM) {
+                android.widget.Toast.makeText(context, R.string.notification_action_failed,
+                    android.widget.Toast.LENGTH_SHORT).show()
             }
+            // Delivery is not proof of reading a conversation or stopping a service.
+            // Let Android's notification listener report the real update/removal.
             return sent == Act.Sent.OPENS
         }
         override fun reply(context: Context, e: Entry, a: Notification.Action, text: CharSequence) =
