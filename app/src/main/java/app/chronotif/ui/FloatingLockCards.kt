@@ -16,6 +16,8 @@ import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
+import app.chronotif.Prefs
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -37,6 +39,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private var observing = false
     private var listening = false
     private var expanded = false
+    private var activeGeometry: FloatingCardGeometry.Bounds? = null
     private var rowsView: LinearLayout? = null
     private val source = CardSource.Real
     private val changed: () -> Unit = {
@@ -71,7 +74,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         val navBottom = wm.currentWindowMetrics.windowInsets
             .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars() or android.view.WindowInsets.Type.displayCutout()).bottom
         return FloatingCardGeometry.calculate(b.width(), b.height(), service.dp(12),
-            FingerprintSensor.positionedTop(service), statusTop, navBottom)
+            FingerprintSensor.positionedTop(service), statusTop, navBottom, Prefs.floatingCardLift)
     }
     fun recheckWake(refresh: () -> Unit) {
         main.removeCallbacksAndMessages(WAKE_TOKEN)
@@ -86,7 +89,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             listening = true
         }
         if (!allowed()) { hideAll(); return }
-        if (panel != null) return
+        if (panel != null && geometry() == activeGeometry) return
+        if (panel != null) closePanel()
         try {
             if (!observing) {
                 for (key in listOf("lock_screen_show_notifications", "lock_screen_allow_private_notifications")) {
@@ -134,6 +138,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             p.y = g.screenHeight - g.bottom
             wm.addView(scroll, p)
             panel = scroll
+            activeGeometry = g
             rowsView = rows
             list = cards
             main.removeCallbacks(watchdog)
@@ -168,6 +173,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         expanded = false
         val old = panel
         panel = null
+        activeGeometry = null
         old?.let { runCatching { wm.removeViewImmediate(it) } }
     }
     fun hideAll() = closePanel()
@@ -193,12 +199,53 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var atTop = false
         private var gesture = 0
         private var single = false
+        private var collapsedTouch = false
+        private var moved = false
+        private var downTime = 0L
+        private val slop = ViewConfiguration.get(ctx).scaledTouchSlop.toFloat()
         override fun onMeasure(w: Int, h: Int) {
             val cap = if (expanded()) maxHeight else collapsedHeight
             super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(
                 minOf(cap, View.MeasureSpec.getSize(h).takeIf { it > 0 } ?: cap), View.MeasureSpec.AT_MOST))
         }
+        override fun performClick(): Boolean {
+            if (!expanded()) {
+                super.performClick()
+                open()
+                return true
+            }
+            return super.performClick()
+        }
+
         override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+            // A folded card is the opener: intercept only its bounded window, not the keyguard.
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) collapsedTouch = !expanded()
+            if (collapsedTouch) {
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        x = e.rawX; y = e.rawY
+                        downTime = e.eventTime
+                        single = true
+                        moved = false
+                    }
+                    MotionEvent.ACTION_POINTER_DOWN -> single = false
+                    MotionEvent.ACTION_MOVE -> {
+                        if (abs(e.rawX - x) > slop || abs(e.rawY - y) > slop) moved = true
+                    }
+                    MotionEvent.ACTION_CANCEL -> { single = false; collapsedTouch = false }
+                    MotionEvent.ACTION_UP -> {
+                        val dx = e.rawX - x
+                        val dy = e.rawY - y
+                        val swipe = -dy > dp(32) && -dy > abs(dx)
+                        val tap = !moved && abs(dx) <= slop && abs(dy) <= slop &&
+                            e.eventTime - downTime < ViewConfiguration.getLongPressTimeout()
+                        collapsedTouch = false
+                        if (single && (swipe || tap)) performClick()
+                        single = false
+                    }
+                }
+                return true
+            }
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     x = e.rawX; y = e.rawY
@@ -213,7 +260,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 MotionEvent.ACTION_MOVE -> if (single && gesture == 0) {
                     val dy = e.rawY - y
                     val direction = when {
-                        !expanded() && -dy > dp(32) && -dy > abs(e.rawX - x) -> 1
                         expanded() && atTop && dy > dp(48) && dy > abs(e.rawX - x) -> -1
                         else -> 0
                     }
@@ -228,7 +274,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 MotionEvent.ACTION_UP -> if (gesture != 0) {
                     val action = gesture
                     gesture = 0
-                    if (action > 0) open() else close()
+                    if (action < 0) close()
                     return true
                 }
             }

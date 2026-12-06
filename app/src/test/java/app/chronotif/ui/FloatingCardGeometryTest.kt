@@ -25,6 +25,13 @@ class FloatingCardGeometryTest {
         val g = FloatingCardGeometry.calculate(1080, 2340, 36, .90f, 0, 500)!!
         assertTrue(g.bottom <= 2340 - 500 - 36)
     }
+    @Test fun liftOnlyMovesCardsAwayFromSensor() {
+        val base = FloatingCardGeometry.calculate(1080, 2340, 36, .86f)!!
+        val lifted = FloatingCardGeometry.calculate(1080, 2340, 36, .86f, liftPercent = 5)!!
+        val negative = FloatingCardGeometry.calculate(1080, 2340, 36, .86f, liftPercent = -5)!!
+        assertEquals(base.bottom - 117, lifted.bottom)
+        assertEquals(base.bottom, negative.bottom)
+    }
     @Test fun knownSensorIsNeverCovered() {
         val g = FloatingCardGeometry.calculate(1080, 2340, 36, .64f)!!
         assertTrue(g.bottom < (2340 * .64f).toInt())

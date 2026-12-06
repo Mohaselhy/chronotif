@@ -1054,6 +1054,11 @@ class SetupActivity : Activity() {
                     Prefs.floatingLockCards = it
                     StatusBarSwipe.instance?.refresh()
                 }
+                slider(R.string.floating_card_lift, 12, Prefs.floatingCardLift,
+                    label = { "${getString(R.string.floating_card_lift)}: $it%" }) {
+                    Prefs.floatingCardLift = it
+                    StatusBarSwipe.instance?.refresh()
+                }
                 permission(R.string.floating_lock_access, R.string.floating_lock_access_desc,
                     granted = { StatusBarSwipe.isEnabled(this) },
                     broken = { settled && StatusBarSwipe.isEnabled(this) && StatusBarSwipe.instance == null }) {
