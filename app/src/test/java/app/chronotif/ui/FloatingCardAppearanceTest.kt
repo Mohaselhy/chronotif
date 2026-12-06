@@ -10,7 +10,9 @@ class FloatingCardAppearanceTest {
 
     @Test fun classicPreservesExistingRadius() { assertEquals(22f, radius(0, 100), 0f) }
     @Test fun roundedUsesSofterCorners() { assertEquals(30f, radius(1, 100), 0f) }
-    @Test fun pillTracksCompactHeight() { assertEquals(40f, radius(2, 80), 0f); assertEquals(60f, radius(2, 120), 0f) }
+    @Test fun pillTracksCompactHeight() { assertEquals(40f, radius(2, 80), 0f); assertEquals(48f, radius(2, 120), 0f) }
+    @Test fun tallCollapsedPillHasBoundedCorners() { assertEquals(48f, radius(2, 280), 0f) }
+    @Test fun compactPillRetainsCapsuleEnds() { assertEquals(24f, radius(2, 48), 0f); assertEquals(48f, radius(2, 96), 0f) }
     @Test fun expandedPillKeepsReadableCorners() { assertEquals(36f, radius(2, 400, true), 0f) }
     @Test fun radiusNeverExceedsHalfOfSmallestDimension() { assertEquals(10f, radius(2, 200, width = 20), 0f) }
     @Test fun fontsPreserveDefaultAndClampSettings() {
