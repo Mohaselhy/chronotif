@@ -29,6 +29,7 @@ class PanelTile : TileService() {
     }
 
     override fun onClick() {
+        if (BuildConfig.CUSTOM) return
         if (isLocked) unlockAndRun(::launch) else launch()
     }
 
