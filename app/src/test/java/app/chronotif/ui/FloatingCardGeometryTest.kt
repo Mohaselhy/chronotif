@@ -32,6 +32,12 @@ class FloatingCardGeometryTest {
         assertEquals(base.bottom - 117, lifted.bottom)
         assertEquals(base.bottom, negative.bottom)
     }
+    @Test fun measuredLowSensorAllowsOriginalLowerPlacement() {
+        val g = FloatingCardGeometry.calculate(1080, 2340, 36, .94f)!!
+        assertTrue(g.bottom > 2340 * 85 / 100)
+        assertTrue(g.bottom <= (2340 * .94f).toInt() - 46)
+        assertTrue(g.collapsedHeight <= g.bottom - g.top)
+    }
     @Test fun knownSensorIsNeverCovered() {
         val g = FloatingCardGeometry.calculate(1080, 2340, 36, .64f)!!
         assertTrue(g.bottom < (2340 * .64f).toInt())

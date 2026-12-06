@@ -433,26 +433,39 @@ class NotifList(
 
         parsed.keys.retainAll(all.mapTo(HashSet()) { it.key })
         if (floatingLock && floatingCollapsed) {
-            // The original card/stack view is the handle. No external panel background.
+            // Keep the original priority/new Pile card and media above it. The window
+            // wraps only these rows; the native keyguard remains responsible for the sensor.
             val notifications = rows.filter { r ->
                 listOf("c:", "m:", "as:", "cs:").any { r.id.startsWith(it) }
             }
             val media = rows.filter { it.id.startsWith("mp:") }
-            val candidates = notifications + media + rows.filter { it.id == "p:running" }
-            val first = candidates.firstOrNull()
+            val runningRow = rows.firstOrNull { it.id == "p:running" }
+            val front = notifications.firstOrNull { it.id in pileIds } ?: notifications.firstOrNull()
             val compact = ArrayList<Row>()
-            if (first != null) {
-                compact += first
-                // Only decorative edges of the hidden cards: never reveal their content.
-                for (i in 1..minOf(2, candidates.size - 1)) {
+            media.firstOrNull()?.let { compact += it }
+            if (front != null) compact += front
+            else if (media.isEmpty() && runningRow != null) compact += runningRow
+
+            // Count hidden notification rows/stacks, not messages inside an already visible stack.
+            val remaining = (notifications.size - if (front != null) 1 else 0) +
+                (media.size - if (media.isNotEmpty()) 1 else 0) +
+                if (runningRow != null && (front != null || media.isNotEmpty())) 1 else 0
+            if (compact.isNotEmpty() && remaining > 0) {
+                // Reuse the original LockPile sliver palette, rounded lower corners and count chip.
+                for (i in 1..minOf(2, remaining)) {
                     compact += Row("floating-sliver:$i", { View(ctx) }) { v ->
-                        v.background = Ui.rounded(if (i == 1) pal.sliver1 else pal.sliver2, dp(8).toFloat())
+                        v.background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(if (i == 1) pal.sliver1 else pal.sliver2)
+                            val rr = dp(if (i == 1) 14 else 12).toFloat()
+                            cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, rr, rr, rr, rr)
+                        }
                         v.layoutParams = LinearLayout.LayoutParams(-1, dp(7)).apply {
                             leftMargin = dp(i * 14)
                             rightMargin = dp(i * 14)
                         }
                     }
                 }
+                compact += pill("floating-more", ctx.getString(R.string.more_in_stack, remaining)) { }
             }
             reconcile(compact)
         } else reconcile(rows)

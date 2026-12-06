@@ -201,6 +201,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var single = false
         private var collapsedTouch = false
         private var moved = false
+        private var mediaTouch = false
+        private var mediaCancelled = false
         private var downTime = 0L
         private val slop = ViewConfiguration.get(ctx).scaledTouchSlop.toFloat()
         override fun onMeasure(w: Int, h: Int) {
@@ -208,6 +210,29 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(
                 minOf(cap, View.MeasureSpec.getSize(h).takeIf { it > 0 } ?: cap), View.MeasureSpec.AT_MOST))
         }
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            // If compact media and the Pile are taller than the safe room, keep the
+            // front notification and count at the bottom visible, rather than cropping them.
+            if (!expanded()) {
+                val child = getChildAt(0)
+                if (child != null) scrollTo(0, maxOf(0, child.height - height))
+            }
+        }
+
+        private fun hitsMedia(e: MotionEvent): Boolean {
+            val rows = getChildAt(0) as? LinearLayout ?: return false
+            val at = IntArray(2)
+            for (i in 0 until rows.childCount) {
+                val child = rows.getChildAt(i)
+                if ((child.tag as? String)?.startsWith("mp:") != true) continue
+                child.getLocationOnScreen(at)
+                if (e.rawX >= at[0] && e.rawX < at[0] + child.width &&
+                    e.rawY >= at[1] && e.rawY < at[1] + child.height) return true
+            }
+            return false
+        }
+
         override fun performClick(): Boolean {
             if (!expanded()) {
                 super.performClick()
@@ -227,12 +252,26 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         downTime = e.eventTime
                         single = true
                         moved = false
+                        mediaTouch = hitsMedia(e)
+                        mediaCancelled = false
                     }
                     MotionEvent.ACTION_POINTER_DOWN -> single = false
                     MotionEvent.ACTION_MOVE -> {
-                        if (abs(e.rawX - x) > slop || abs(e.rawY - y) > slop) moved = true
+                        val dx = e.rawX - x
+                        val dy = e.rawY - y
+                        if (abs(dx) > slop || abs(dy) > slop) moved = true
+                        if (mediaTouch && !mediaCancelled && single && -dy > dp(32) && -dy > abs(dx)) {
+                            val cancel = MotionEvent.obtain(e)
+                            cancel.action = MotionEvent.ACTION_CANCEL
+                            super.dispatchTouchEvent(cancel)
+                            cancel.recycle()
+                            mediaCancelled = true
+                        }
                     }
-                    MotionEvent.ACTION_CANCEL -> { single = false; collapsedTouch = false }
+                    MotionEvent.ACTION_CANCEL -> {
+                        single = false
+                        collapsedTouch = false
+                    }
                     MotionEvent.ACTION_UP -> {
                         val dx = e.rawX - x
                         val dy = e.rawY - y
@@ -240,10 +279,22 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         val tap = !moved && abs(dx) <= slop && abs(dy) <= slop &&
                             e.eventTime - downTime < ViewConfiguration.getLongPressTimeout()
                         collapsedTouch = false
-                        if (single && (swipe || tap)) performClick()
+                        // Media transport controls continue to receive normal taps;
+                        // only the notification card/count or an upward swipe opens the Pile.
+                        if (single && (swipe || (!mediaTouch && tap))) {
+                            if (mediaTouch && !mediaCancelled) {
+                                val cancel = MotionEvent.obtain(e)
+                                cancel.action = MotionEvent.ACTION_CANCEL
+                                super.dispatchTouchEvent(cancel)
+                                cancel.recycle()
+                                mediaCancelled = true
+                            }
+                            performClick()
+                        }
                         single = false
                     }
                 }
+                if (mediaTouch && !mediaCancelled) return super.dispatchTouchEvent(e)
                 return true
             }
             when (e.actionMasked) {

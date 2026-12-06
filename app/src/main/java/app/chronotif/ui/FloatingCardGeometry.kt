@@ -12,12 +12,12 @@ internal object FloatingCardGeometry {
         // Reserve the whole sensor area and a gap: never receive touches on its coordinates.
         val measured = sensorTop?.takeIf { it in 0.5f..1f }
         val safetyGap = maxOf(margin, h / 50)
-        val safeBottom = minOf(h * (if (measured != null) 85 else 76) / 100,
+        val safeBottom = minOf(h * (if (measured != null) 90 else 76) / 100,
             ((measured ?: .72f) * h).toInt() - safetyGap,
             h - navBottom.coerceAtLeast(0) - margin)
         val bottom = safeBottom - h * liftPercent.coerceIn(0, 12) / 100
         if (bottom - top < margin * 4 || bottom <= h / 2) return null
-        val collapsedHeight = minOf(h * 24 / 100, bottom - top)
+        val collapsedHeight = minOf(h * 42 / 100, bottom - top)
         return Bounds(h, w - margin * 2, top, bottom, collapsedHeight)
     }
 }
