@@ -82,6 +82,32 @@ object Act {
         return replyInput(a) == null && pi.isActivity
     }
 
+    /**
+     * Honor only Termux's own explicitly tapped Exit service action when Android does not
+     * require authentication. Never synthesize intents, lend activity launch privileges,
+     * execute shell commands, or queue a later action. All other actions remain guarded.
+     */
+    fun tryFloatingTermuxExit(context: Context, e: Entry, a: Notification.Action): Boolean {
+        if (Build.VERSION.SDK_INT < 31 || e.isSample || e.pkg != "com.termux") return false
+        if (e.sbn.user != android.os.Process.myUserHandle()) return false
+        if (e.n.flags and Notification.FLAG_ONGOING_EVENT == 0) return false
+        if (!LockPolicy.allowsFloatingCards(context) ||
+            LockPolicy.visibility(context, e) != LockPolicy.Vis.SHOW) return false
+        if (a.title?.toString()?.trim()?.equals("Exit", ignoreCase = true) != true ||
+            needsUnlock(a) || !a.remoteInputs.isNullOrEmpty()) return false
+        val pi = a.actionIntent ?: return false
+        if (pi.creatorPackage != e.pkg || pi.creatorUserHandle != e.sbn.user ||
+            !pi.isService || pi.isActivity) return false
+        return try {
+            pi.send()
+            true
+        } catch (_: PendingIntent.CanceledException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
     fun replyInput(a: Notification.Action): RemoteInput? =
         a.remoteInputs?.firstOrNull { it.allowFreeFormInput }
 

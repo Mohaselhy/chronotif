@@ -697,6 +697,12 @@ class NotifList(
     override fun onAction(e: Entry, id: String, index: Int) {
         val a = e.n.actions?.getOrNull(index) ?: return
         if (floatingLock && (Act.replyInput(a) != null || e.kind != Kind.MEDIA)) {
+            // Only act on the still-current notification and exactly the tapped action.
+            val current = source.get(e.key)
+            val liveAction = current?.n?.actions?.getOrNull(index)
+            if (source === CardSource.Real && current != null && liveAction != null &&
+                liveAction.actionIntent == a.actionIntent && liveAction.title == a.title &&
+                Act.tryFloatingTermuxExit(host.context, current, liveAction)) return
             host.guarded { }
             return
         }
