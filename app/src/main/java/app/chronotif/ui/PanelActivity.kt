@@ -29,6 +29,7 @@ class PanelActivity : Activity(), NotifList.Host {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (app.chronotif.BuildConfig.CUSTOM) { finish(); return }
         Ui.edgeToEdge(window)
         val blur = Backdrop.blurBehind(window)
         panel = PanelView(this, this, blur, source = Tutorial.source ?: CardSource.Real) {
@@ -57,12 +58,12 @@ class PanelActivity : Activity(), NotifList.Host {
 
     override fun onResume() {
         super.onResume()
-        panel.shown()
+        if (::panel.isInitialized) panel.shown()
     }
 
     override fun onPause() {
         super.onPause()
-        panel.dismissed()
+        if (::panel.isInitialized) panel.dismissed()
     }
 
     override fun onStop() {
