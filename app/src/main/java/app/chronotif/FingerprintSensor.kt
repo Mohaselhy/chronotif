@@ -41,6 +41,10 @@ object FingerprintSensor {
             // HyperOS and MIUI keep the sensor's animation here, on phones with an in-screen sensor.
             runCatching { Settings.System.getString(context.contentResolver, "fod_animation_type") }.getOrNull() != null
 
+    /** A fitted or device-reported position only; never treat a guessed position as measured. */
+    fun positionedTop(context: Context): Float? =
+        Prefs.fingerprintTop.takeIf { it in 0.5f..1f } ?: exact(context)?.takeIf { it in 0.5f..1f }
+
     /** The sensor's top edge as a fraction of the screen's height, or null with no sensor there. */
     fun top(context: Context): Float? =
         FingerprintSpot.top(Prefs.fingerprintTop.takeIf { it > 0f }, exact(context), present(context))
