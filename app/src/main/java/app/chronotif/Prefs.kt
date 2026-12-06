@@ -56,6 +56,11 @@ object Prefs {
         // Asked before either writes its marker, which would make a new install look old.
         val old = existingInstall(context)
         keepOldDefaults(old)
+        // Custom build returns to the original app. Select the existing native-lock option
+        // once, including upgrades from experimental lock-screen builds.
+        if (BuildConfig.CUSTOM && !sp.getBoolean("custom_native_lock_v1", false)) {
+            sp.edit().putInt("lock_mode", LOCK_OFF).putBoolean("custom_native_lock_v1", true).apply()
+        }
         keepOldGestures(old)
         keepOldOpacity(old)
         // Starts the Support sheet's quiet first week from the first run of a version that has it.
