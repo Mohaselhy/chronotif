@@ -7,8 +7,14 @@ class FloatingCardGeometryTest {
     @Test fun unknownSensorReservesLowerArea() {
         val g = FloatingCardGeometry.calculate(1080, 2340, 36, null)!!
         assertTrue(g.bottom <= 1638)
-        assertTrue(g.triggerY + g.triggerHeight <= g.bottom)
+        assertTrue(g.collapsedHeight < g.bottom - g.top)
+        assertTrue(g.top <= 2340 / 10)
+        assertTrue(g.bottom - g.top > 2340 / 2)
         assertTrue(g.top > 0)
+    }
+    @Test fun statusBarIsReserved() {
+        val g = FloatingCardGeometry.calculate(1080, 2340, 36, .85f, 200)!!
+        assertTrue(g.top >= 236)
     }
     @Test fun knownSensorIsNeverCovered() {
         val g = FloatingCardGeometry.calculate(1080, 2340, 36, .64f)!!

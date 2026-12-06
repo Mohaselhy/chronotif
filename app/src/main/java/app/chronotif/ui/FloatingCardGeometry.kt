@@ -3,15 +3,14 @@ package app.chronotif.ui
 
 internal object FloatingCardGeometry {
     data class Bounds(val screenHeight: Int, val width: Int, val top: Int, val bottom: Int,
-        val triggerWidth: Int, val triggerHeight: Int, val triggerY: Int)
+        val collapsedHeight: Int)
 
-    fun calculate(w: Int, h: Int, margin: Int, sensorTop: Float?): Bounds? {
+    fun calculate(w: Int, h: Int, margin: Int, sensorTop: Float?, statusTop: Int = 0): Bounds? {
         if (w <= margin * 4 || h <= margin * 8) return null
-        val top = h * 25 / 100
+        val top = maxOf(h * 7 / 100, statusTop + margin)
         val bottom = minOf(h * 76 / 100, ((sensorTop ?: .72f) * h).toInt() - maxOf(margin, h / 50))
-        val triggerHeight = minOf(h * 10 / 100, bottom - h / 2)
-        if (bottom - top < margin * 4 || triggerHeight < margin * 2) return null
-        val triggerY = minOf(h * 58 / 100 - triggerHeight / 2, bottom - triggerHeight)
-        return Bounds(h, w - margin * 2, top, bottom, w * 46 / 100, triggerHeight, triggerY)
+        if (bottom - top < margin * 4 || bottom <= h / 2) return null
+        val collapsedHeight = minOf(h * 24 / 100, bottom - top)
+        return Bounds(h, w - margin * 2, top, bottom, collapsedHeight)
     }
 }

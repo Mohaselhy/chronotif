@@ -97,6 +97,9 @@ class NotifList(
     private var replying: Pair<String, Int>? = null
     private var runningRevealed = false
 
+    /** Floating lock cards start with one real card and open into the original list. */
+    var floatingCollapsed: Boolean = floatingLock
+
     /**
      * Lock screen only: room between the clock and New. The lock-screen view sizes it so that,
      * scrolled to the top, New's first card rests at the bottom as the Pile (ADR 0011).
@@ -284,7 +287,7 @@ class NotifList(
                 host.launched()
             }
         } else if (s.isEmpty && running.isEmpty()) {
-            if (!onLock || floatingLock) rows += message("m:empty", R.string.empty_title, R.string.empty_body)
+            if (!onLock) rows += message("m:empty", R.string.empty_title, R.string.empty_body)
         }
 
         // Live state first, like the system shade: calls, then media players.
@@ -429,7 +432,30 @@ class NotifList(
         }
 
         parsed.keys.retainAll(all.mapTo(HashSet()) { it.key })
-        reconcile(rows)
+        if (floatingLock && floatingCollapsed) {
+            // The original card/stack view is the handle. No external panel background.
+            val notifications = rows.filter { r ->
+                listOf("c:", "m:", "as:", "cs:").any { r.id.startsWith(it) }
+            }
+            val media = rows.filter { it.id.startsWith("mp:") }
+            val candidates = notifications + media + rows.filter { it.id == "p:running" }
+            val first = candidates.firstOrNull()
+            val compact = ArrayList<Row>()
+            if (first != null) {
+                compact += first
+                // Only decorative edges of the hidden cards: never reveal their content.
+                for (i in 1..minOf(2, candidates.size - 1)) {
+                    compact += Row("floating-sliver:$i", { View(ctx) }) { v ->
+                        v.background = Ui.rounded(if (i == 1) pal.sliver1 else pal.sliver2, dp(8).toFloat())
+                        v.layoutParams = LinearLayout.LayoutParams(-1, dp(7)).apply {
+                            leftMargin = dp(i * 14)
+                            rightMargin = dp(i * 14)
+                        }
+                    }
+                }
+            }
+            reconcile(compact)
+        } else reconcile(rows)
     }
 
     /** A card's [Content] as last worked out: see [contentOf]. */

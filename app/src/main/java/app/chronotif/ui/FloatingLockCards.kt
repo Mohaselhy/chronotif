@@ -19,7 +19,6 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
 import app.chronotif.CardSource
 import app.chronotif.FingerprintSensor
@@ -32,14 +31,23 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     override val context: Context = ContextThemeWrapper(service, R.style.Theme_Chronotif_Lock)
     private val wm = service.getSystemService(WindowManager::class.java)
     private val main = Handler(Looper.getMainLooper())
-    private var trigger: View? = null
     private var panel: CardScroll? = null
     private var list: NotifList? = null
     private var ownUiClear = true
     private var observing = false
+    private var listening = false
+    private var expanded = false
+    private var rowsView: LinearLayout? = null
     private val source = CardSource.Real
     private val changed: () -> Unit = {
-        if (allowed()) list?.render() else hideAll()
+        if (allowed()) {
+            val cards = list
+            if (cards == null) refresh(ownUiClear)
+            else {
+                cards.render()
+                if (rowsView?.childCount == 0) closePanel()
+            }
+        } else hideAll()
     }
     private val privacyObserver = object : ContentObserver(main) {
         override fun onChange(selfChange: Boolean) { hideAll(); refresh(ownUiClear) }
@@ -47,7 +55,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private val watchdog = object : Runnable {
         override fun run() {
             if (!allowed()) hideAll()
-            else if (panel != null || trigger != null) main.postDelayed(this, 250L)
+            else if (panel != null) main.postDelayed(this, 250L)
         }
     }
     private fun allowed() = ownUiClear &&
@@ -58,7 +66,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     // Leave the top/status bar and entire lower fingerprint/shortcut region to SystemUI.
     private fun geometry(): FloatingCardGeometry.Bounds? {
         val b = wm.currentWindowMetrics.bounds
-        return FloatingCardGeometry.calculate(b.width(), b.height(), service.dp(12), FingerprintSensor.top(service))
+        val statusTop = wm.currentWindowMetrics.windowInsets
+            .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.statusBars() or android.view.WindowInsets.Type.displayCutout()).top
+        return FloatingCardGeometry.calculate(b.width(), b.height(), service.dp(12), FingerprintSensor.top(service), statusTop)
     }
     fun recheckWake(refresh: () -> Unit) {
         main.removeCallbacksAndMessages(WAKE_TOKEN)
@@ -68,9 +78,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
     fun refresh(noOwnUi: Boolean) {
         ownUiClear = noOwnUi
+        if (!listening) {
+            source.addListener(changed)
+            listening = true
+        }
         if (!allowed()) { hideAll(); return }
-        val g = geometry() ?: run { hideAll(); return }
-        if (panel != null || trigger != null) return
+        if (panel != null) return
         try {
             if (!observing) {
                 for (key in listOf("lock_screen_show_notifications", "lock_screen_allow_private_notifications")) {
@@ -78,35 +91,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 }
                 observing = true
             }
-            val v = object : TextView(context) {
-                private var x = 0f
-                private var y = 0f
-                private var tracking = false
-                init {
-                    text = "⌃"
-                    textSize = 23f
-                    gravity = Gravity.CENTER
-                    setTextColor(Color.WHITE)
-                    background = Ui.rounded(0x30333740, dp(18).toFloat())
-                    contentDescription = context.getString(R.string.floating_lock_trigger)
-                }
-                override fun onTouchEvent(e: MotionEvent): Boolean {
-                    when (e.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> { x = e.rawX; y = e.rawY; tracking = true }
-                        MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> tracking = false
-                        MotionEvent.ACTION_UP -> {
-                            val dy = y - e.rawY
-                            if (tracking && dy > dp(40) && dy > abs(e.rawX - x)) open()
-                            tracking = false
-                        }
-                    }
-                    return true
-                }
-            }
-            wm.addView(v, params(g.triggerWidth, g.triggerHeight, g.triggerY, "Chronotif swipe handle"))
-            trigger = v
-            main.removeCallbacks(watchdog)
-            main.postDelayed(watchdog, 250L)
+            showStack()
         } catch (_: RuntimeException) { hideAll() }
     }
     private fun params(w: Int, h: Int, y: Int, name: String) =
@@ -120,16 +105,17 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             title = name
             setFitInsetsTypes(0)
         }
-    private fun open() {
+    private fun showStack() {
         if (!allowed()) { hideAll(); return }
         val g = geometry() ?: return
-        removeTrigger()
+        expanded = false
         val rows = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(service.dp(10), service.dp(6), service.dp(10), service.dp(6))
+            setPadding(service.dp(6), service.dp(4), service.dp(6), service.dp(4))
             setBackgroundColor(Color.TRANSPARENT)
         }
-        val scroll = CardScroll(context, g.bottom - g.top) { closeAnimated() }.apply {
+        val scroll = CardScroll(context, g.bottom - g.top, g.collapsedHeight, { expanded },
+            { setExpanded(true) }, { setExpanded(false) }).apply {
             setBackgroundColor(Color.TRANSPARENT)
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -138,52 +124,55 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         val cards = NotifList(this, rows, onLock = true, floatingLock = true)
         try {
             cards.render()
-            // Measure to anchor short lists near the bottom, with no window below the cards.
-            scroll.measure(View.MeasureSpec.makeMeasureSpec(g.width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(g.bottom - g.top, View.MeasureSpec.AT_MOST))
-            val height = scroll.measuredHeight.coerceIn(1, g.bottom - g.top)
-            val p = params(g.width, -2, g.bottom - height, "Chronotif floating notification cards")
-            // Bottom anchor keeps list growth above the reserved fingerprint region.
+            if (rows.childCount == 0) return
+            val p = params(g.width, -2, 0, "Chronotif floating notification stack")
+            // Wrap content; the stack grows upward, never through the reserved sensor area.
             p.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             p.y = g.screenHeight - g.bottom
-            if (ValueAnimator.areAnimatorsEnabled()) {
-                rows.translationY = service.dp(36).toFloat()
-                rows.alpha = 0f
-            }
             wm.addView(scroll, p)
             panel = scroll
+            rowsView = rows
             list = cards
-            source.addListener(changed)
             main.removeCallbacks(watchdog)
             main.post(watchdog)
-            if (ValueAnimator.areAnimatorsEnabled()) rows.animate().translationY(0f).alpha(1f).setDuration(220L).start()
-        } catch (_: RuntimeException) { hideAll(); refresh(ownUiClear) }
+        } catch (_: RuntimeException) { hideAll() }
     }
-    private fun closeAnimated() {
+    private fun setExpanded(value: Boolean) {
+        if (!allowed()) { hideAll(); return }
         val v = panel ?: return
-        if (!ValueAnimator.areAnimatorsEnabled()) { closePanel(); refresh(ownUiClear); return }
-        v.getChildAt(0).animate().translationY(service.dp(32).toFloat()).alpha(0f).setDuration(180L)
-            .withEndAction { if (panel === v) { closePanel(); refresh(ownUiClear) } }.start()
-    }
-    private fun removeTrigger() {
-        trigger?.let { runCatching { wm.removeViewImmediate(it) } }
-        trigger = null
+        val cards = list ?: return
+        val rows = rowsView ?: return
+        if (expanded == value) return
+        expanded = value
+        cards.resetUi()
+        cards.floatingCollapsed = !value
+        cards.render()
+        if (rows.childCount == 0) { closePanel(); return }
+        v.scrollTo(0, 0)
+        v.requestLayout()
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            rows.animate().cancel()
+            rows.translationY = service.dp(if (value) 32 else -12).toFloat()
+            rows.alpha = .65f
+            rows.animate().translationY(0f).alpha(1f).setDuration(220L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        }
     }
     private fun closePanel() {
         main.removeCallbacks(watchdog)
-        if (list != null) source.removeListener(changed)
         list = null
+        rowsView = null
+        expanded = false
         val old = panel
         panel = null
         old?.let { runCatching { wm.removeViewImmediate(it) } }
     }
-    fun hideAll() {
-        removeTrigger()
-        closePanel()
-    }
+    fun hideAll() = closePanel()
     fun destroy() {
         main.removeCallbacksAndMessages(null)
         hideAll()
+        if (listening) source.removeListener(changed)
+        listening = false
         if (observing) runCatching { service.contentResolver.unregisterContentObserver(privacyObserver) }
         observing = false
     }
@@ -194,39 +183,53 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         Toast.makeText(service, R.string.floating_lock_unlock_first, Toast.LENGTH_SHORT).show()
         refresh(ownUiClear)
     }
-    private class CardScroll(ctx: Context, private val maxHeight: Int, private val close: () -> Unit) : ScrollView(ctx) {
+    private class CardScroll(ctx: Context, private val maxHeight: Int, private val collapsedHeight: Int,
+        private val expanded: () -> Boolean, private val open: () -> Unit, private val close: () -> Unit) : ScrollView(ctx) {
         private var x = 0f
         private var y = 0f
         private var atTop = false
-        private var closing = false
+        private var gesture = 0
+        private var single = false
         override fun onMeasure(w: Int, h: Int) {
+            val cap = if (expanded()) maxHeight else collapsedHeight
             super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(
-                minOf(maxHeight, View.MeasureSpec.getSize(h).takeIf { it > 0 } ?: maxHeight), View.MeasureSpec.AT_MOST))
+                minOf(cap, View.MeasureSpec.getSize(h).takeIf { it > 0 } ?: cap), View.MeasureSpec.AT_MOST))
         }
         override fun dispatchTouchEvent(e: MotionEvent): Boolean {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    x = e.rawX; y = e.rawY; atTop = !canScrollVertically(-1); closing = false
+                    x = e.rawX; y = e.rawY
+                    atTop = !canScrollVertically(-1)
+                    gesture = 0
+                    single = true
                 }
                 MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
-                    atTop = false
-                    if (closing) { closing = false; return true }
+                    single = false
+                    if (gesture != 0) { gesture = 0; return true }
                 }
-                MotionEvent.ACTION_MOVE -> if (!closing && atTop &&
-                    e.rawY - y > dp(48) && e.rawY - y > abs(e.rawX - x)) {
-                    val cancel = MotionEvent.obtain(e)
-                    cancel.action = MotionEvent.ACTION_CANCEL
-                    super.dispatchTouchEvent(cancel)
-                    cancel.recycle()
-                    closing = true
+                MotionEvent.ACTION_MOVE -> if (single && gesture == 0) {
+                    val dy = e.rawY - y
+                    val direction = when {
+                        !expanded() && -dy > dp(32) && -dy > abs(e.rawX - x) -> 1
+                        expanded() && atTop && dy > dp(48) && dy > abs(e.rawX - x) -> -1
+                        else -> 0
+                    }
+                    if (direction != 0) {
+                        val cancel = MotionEvent.obtain(e)
+                        cancel.action = MotionEvent.ACTION_CANCEL
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        gesture = direction
+                    }
                 }
-                MotionEvent.ACTION_UP -> if (closing) {
-                    closing = false
-                    close()
+                MotionEvent.ACTION_UP -> if (gesture != 0) {
+                    val action = gesture
+                    gesture = 0
+                    if (action > 0) open() else close()
                     return true
                 }
             }
-            return if (closing) true else super.dispatchTouchEvent(e)
+            return if (gesture != 0) true else super.dispatchTouchEvent(e)
         }
     }
     private companion object { val WAKE_TOKEN = Any() }

@@ -765,7 +765,7 @@
     <string name="appearance_sample_body2">Tomorrow, 10:00</string>
     <string name="settings_keywords_appearance">look theme colour color blur transparency transparent opacity frosted glass background customise customize</string>
     <string name="floating_lock_cards">Floating lock notifications</string>
-    <string name="floating_lock_cards_desc">Swipe up on the small handle to show the original cards above the fingerprint area. Swipe down at the top of the list to close. System lock-screen notification privacy still applies.</string>
+    <string name="floating_lock_cards_desc">Swipe up on the front notification card to unfold the original stack. Swipe down at the top of the expanded list to fold it. Cards stop above the fingerprint area; system notification privacy still applies.</string>
     <string name="floating_lock_access">Gesture access</string>
     <string name="floating_lock_access_desc">Enable the existing Chronotif accessibility service to use the bounded swipe gesture and floating cards.</string>
     <string name="floating_lock_unlock_first">Unlock your phone first to use this action.</string>
