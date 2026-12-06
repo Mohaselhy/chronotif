@@ -28,6 +28,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import app.chronotif.ui.Panel
+import app.chronotif.ui.FloatingLockCards
 import kotlin.math.abs
 
 /**
@@ -68,6 +69,7 @@ class StatusBarSwipe : AccessibilityService() {
     private var probe: View? = null
     private var barVisible = true
     private var receiverRegistered = false
+    private val floatingCards by lazy { FloatingLockCards(this) }
 
     @SuppressLint("RtlHardcoded")
     private val params = WindowManager.LayoutParams(
@@ -114,7 +116,13 @@ class StatusBarSwipe : AccessibilityService() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) hide() else refresh()
+            if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                floatingCards.hideAll()
+                hide()
+            } else {
+                refresh()
+                if (intent.action == Intent.ACTION_SCREEN_ON) floatingCards.recheckWake { refresh() }
+            }
         }
     }
 
@@ -146,6 +154,7 @@ class StatusBarSwipe : AccessibilityService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        floatingCards.hideAll()
         refresh()
     }
 
@@ -166,6 +175,7 @@ class StatusBarSwipe : AccessibilityService() {
 
     /** Re-evaluates whether the strip should be shown. Called again from setup when settings change. */
     fun refresh() {
+        floatingCards.refresh(ownUiShown == 0)
         // A pull keeps its strip until the finger lifts, though the panel it brings in is showing.
         if (view?.pulling == true) return
         when {
@@ -181,7 +191,7 @@ class StatusBarSwipe : AccessibilityService() {
 
     /** Everything but Chronotif's own screens being open. */
     private fun allowed(): Boolean {
-        if (!Prefs.enabled || !Prefs.statusSwipeEnabled) return false
+        if (BuildConfig.CUSTOM || !Prefs.enabled || !Prefs.statusSwipeEnabled) return false
         // The probe needs it; see probeParams.
         if (!Settings.canDrawOverlays(this)) return false
         if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return false
@@ -267,6 +277,7 @@ class StatusBarSwipe : AccessibilityService() {
 
     private fun teardown() {
         if (instance === this) instance = null
+        floatingCards.destroy()
         hide()
         if (receiverRegistered) {
             runCatching { unregisterReceiver(screenReceiver) }

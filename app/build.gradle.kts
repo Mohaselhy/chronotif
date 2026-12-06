@@ -5,6 +5,8 @@ plugins {
 // Release signing comes from the environment (CI secrets or a local shell).
 // Without it, release builds fall back to the debug key so they stay installable.
 val releaseKeystore: String? = System.getenv("CHRONOTIF_KEYSTORE")
+// Custom release is a separate package; signing is performed locally with its permanent key.
+val customRelease = providers.gradleProperty("customRelease").orNull == "true"
 
 // PostHog (EU) project key for Usage data, compiled into Stable and Nightly builds only.
 val USAGE_DATA_KEY = "phc_zWiU4QUsQFcsXwSrzyUB9BFvagv2B2YE4tLq5xpjtEEr"
@@ -20,6 +22,8 @@ android {
 
     defaultConfig {
         applicationId = "app.chronotif"
+        manifestPlaceholders["appLabel"] = if (customRelease) "Chronotif Custom" else "@string/app_name"
+        manifestPlaceholders["allowReplacementLock"] = (!customRelease).toString()
         minSdk = 30
         targetSdk = 36
         // This is the next stable version. CI adds the nightly suffix and build number to release
@@ -47,10 +51,14 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
+            if (customRelease) {
+                applicationIdSuffix = ".custom"
+                versionNameSuffix = "-custom-stage8k"
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: if (customRelease) null else signingConfigs.getByName("debug")
         }
     }
 
@@ -122,6 +130,9 @@ abstract class BuildConfigSource : DefaultTask() {
     abstract val nightly: Property<Boolean>
 
     @get:Input
+    abstract val custom: Property<Boolean>
+
+    @get:Input
     abstract val usageDataKey: Property<String>
 
     @get:OutputDirectory
@@ -139,6 +150,7 @@ abstract class BuildConfigSource : DefaultTask() {
             |  public static final boolean DEBUG = ${debug.get()};
             |  public static final String APPLICATION_ID = "${applicationId.get()}";
             |  public static final boolean NIGHTLY = ${nightly.get()};
+            |  public static final boolean CUSTOM = ${custom.get()};
             |  public static final String USAGE_DATA_KEY = "${usageDataKey.get()}";
             |}
             |""".trimMargin()
@@ -155,6 +167,9 @@ androidComponents {
     // build changes with it, so a publish takes the compiled app, tests and lint that the push to
     // main already ran from the Gradle build cache (build.yml).
     onVariants(selector().withBuildType("release")) { variant ->
+        if (customRelease && nightlyBuild == null) {
+            variant.outputs.forEach { it.versionCode.set(android.defaultConfig.versionCode!! + 21) }
+        }
         if (nightlyBuild != null) {
             val stable = android.defaultConfig
             variant.outputs.forEach {
@@ -170,10 +185,11 @@ androidComponents {
             debug.set(!release)
             applicationId.set(variant.applicationId)
             nightly.set(release && nightlyBuild != null)
+            custom.set(release && customRelease)
             // PostHog's project key for Usage data (ADR 0016). It can only send events, not read
             // them, so it's public like the rest of the code. The debug build sends no Usage
             // data: test runs on a developer's phone aren't use.
-            usageDataKey.set(if (release) USAGE_DATA_KEY else "")
+            usageDataKey.set(if (release && !customRelease) USAGE_DATA_KEY else "")
         }
         variant.sources.java?.addGeneratedSourceDirectory(buildConfig, BuildConfigSource::output)
     }
