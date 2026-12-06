@@ -68,7 +68,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         val b = wm.currentWindowMetrics.bounds
         val statusTop = wm.currentWindowMetrics.windowInsets
             .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.statusBars() or android.view.WindowInsets.Type.displayCutout()).top
-        return FloatingCardGeometry.calculate(b.width(), b.height(), service.dp(12), FingerprintSensor.top(service), statusTop)
+        val navBottom = wm.currentWindowMetrics.windowInsets
+            .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars() or android.view.WindowInsets.Type.displayCutout()).bottom
+        return FloatingCardGeometry.calculate(b.width(), b.height(), service.dp(12),
+            FingerprintSensor.positionedTop(service), statusTop, navBottom)
     }
     fun recheckWake(refresh: () -> Unit) {
         main.removeCallbacksAndMessages(WAKE_TOKEN)

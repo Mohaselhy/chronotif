@@ -16,11 +16,20 @@ class FloatingCardGeometryTest {
         val g = FloatingCardGeometry.calculate(1080, 2340, 36, .85f, 200)!!
         assertTrue(g.top >= 236)
     }
+    @Test fun measuredLowerSensorAllowsLowerStack() {
+        val g = FloatingCardGeometry.calculate(1080, 2340, 36, .86f)!!
+        assertTrue(g.bottom > 2340 * 76 / 100)
+        assertTrue(g.bottom <= (2340 * .86f).toInt() - 46)
+    }
+    @Test fun navigationInsetIsReserved() {
+        val g = FloatingCardGeometry.calculate(1080, 2340, 36, .90f, 0, 500)!!
+        assertTrue(g.bottom <= 2340 - 500 - 36)
+    }
     @Test fun knownSensorIsNeverCovered() {
         val g = FloatingCardGeometry.calculate(1080, 2340, 36, .64f)!!
         assertTrue(g.bottom < (2340 * .64f).toInt())
     }
     @Test fun noSafeRoomMeansNoWindow() {
-        assertNull(FloatingCardGeometry.calculate(1080, 2340, 36, .48f))
+        assertNull(FloatingCardGeometry.calculate(1080, 2340, 36, .50f))
     }
 }
