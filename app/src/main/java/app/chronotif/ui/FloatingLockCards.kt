@@ -203,9 +203,14 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     override fun launched() { hideAll() }
     override fun requestActionUnlock(e: app.chronotif.Entry, action: android.app.Notification.Action) {
         if (!allowed() || LockPolicy.visibility(service, e) != LockPolicy.Vis.SHOW) return
-        // Open only the native notification shade, on the user's explicit tap.
-        // Never send, replay, or automatically click the blocked action.
-        // SystemUI retains its own authentication and profile checks.
+        // Request native authentication for this one explicit Delete tap.
+        // The activity revalidates the original action after unlock; never run it while locked.
+        if (UnlockActionActivity.request(service, e, action)) {
+            hideAll()
+            return
+        }
+        // If authentication handoff is unavailable, leave the action to SystemUI.
+        // No automatic clicks or confirmation.
         if (service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)) {
             hideAll()
         } else {
