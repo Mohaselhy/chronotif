@@ -82,6 +82,57 @@ object Act {
         return replyInput(a) == null && pi.isActivity
     }
 
+    /**
+     * Conservative policy for a floating notification action. A false authentication
+     * flag is not a grant to bypass SystemUI's authentication decision on secure locks.
+     * Keep existing media controls and a narrow set of user-tapped, app-authored
+     * notification actions; unknown actions remain system-only on a secure lock.
+     * Do not add privileges, cross profiles, or send authentication-required actions.
+     */
+    fun canRunFloatingAction(context: Context, e: Entry, a: Notification.Action): Boolean =
+        floatingActionEligible(context, e, a)
+
+    private fun floatingActionEligible(context: Context, e: Entry, a: Notification.Action): Boolean {
+        if (Build.VERSION.SDK_INT < 31 || e.isSample ||
+            !LockPolicy.allowsFloatingCards(context) ||
+            LockPolicy.visibility(context, e) != LockPolicy.Vis.SHOW)
+            return false
+        val pi = a.actionIntent
+        val km = context.getSystemService(android.app.KeyguardManager::class.java)
+        val reason = app.chronotif.core.FloatingActionPolicy.block(
+            sameProfile = e.sbn.user == android.os.Process.myUserHandle(),
+            requiresAuthentication = a.isAuthenticationRequired,
+            hasRemoteInput = !a.remoteInputs.isNullOrEmpty() || !a.dataOnlyRemoteInputs.isNullOrEmpty(),
+            hasIntent = pi != null,
+            sameCreator = pi != null && pi.creatorUserHandle == e.sbn.user && pi.creatorPackage == e.pkg,
+            backgroundOnly = pi != null && !pi.isActivity &&
+                (pi.isBroadcast || pi.isService || pi.isForegroundService),
+            media = e.kind == app.chronotif.core.Kind.MEDIA,
+            secure = km.isDeviceSecure,
+            knownBenignAction = app.chronotif.core.FloatingActionPolicy.knownBenignAction(
+                packageName = e.pkg,
+                markAsRead = a.semanticAction == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ,
+                title = a.title?.toString().orEmpty(),
+                ongoing = e.n.flags and Notification.FLAG_ONGOING_EVENT != 0,
+                service = pi != null && pi.isService,
+            ),
+        )
+        return reason == null
+    }
+
+    /** Send the existing background action without lending activity-launch privileges. */
+    fun floatingAction(context: Context, e: Entry, a: Notification.Action): Sent {
+        if (!canRunFloatingAction(context, e, a)) return Sent.FAILED
+        return try {
+            a.actionIntent.send()
+            Sent.SENT
+        } catch (_: PendingIntent.CanceledException) {
+            Sent.FAILED
+        } catch (_: SecurityException) {
+            Sent.FAILED
+        }
+    }
+
     fun replyInput(a: Notification.Action): RemoteInput? =
         a.remoteInputs?.firstOrNull { it.allowFreeFormInput }
 
@@ -101,6 +152,8 @@ object Act {
             pi.send(context, 0, fill, null, null, null, options.toBundle())
             true
         } catch (_: PendingIntent.CanceledException) {
+            false
+        } catch (_: SecurityException) {
             false
         }
     }
