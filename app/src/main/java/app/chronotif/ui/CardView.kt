@@ -9,6 +9,9 @@ import android.graphics.drawable.Drawable
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ViewGroup
+import android.widget.ScrollView
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -62,6 +65,10 @@ class CardView(context: Context, private val cb: CardCallbacks, private val inli
     private val lines = LinearLayout(context)
     private val picture = ImageView(context)
     private val inlinePhotos = LinearLayout(context).apply { orientation = VERTICAL }
+    private val detailBody = Ui.text(context, 15f, pal.text)
+    private val details = CardDetailScroll(context)
+    private var detailKey: String? = null
+    private var detailText: String? = null
     private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
     private val actions = LinearLayout(context)
     private val reply = LinearLayout(context)
@@ -168,9 +175,20 @@ class CardView(context: Context, private val cb: CardCallbacks, private val inli
         reply.addView(replySend, Ui.lp(dp(36), dp(36)).apply { marginStart = dp(8) })
 
         more.orientation = VERTICAL
-        more.addView(lines)
-        more.addView(picture, Ui.lp().apply { topMargin = dp(8) })
-        more.addView(inlinePhotos, Ui.lp())
+        if (inlineLockDetails) {
+            details.addView(LinearLayout(context).apply {
+                orientation = VERTICAL
+                addView(detailBody, Ui.lp())
+                addView(lines, Ui.lp())
+                addView(picture, Ui.lp().apply { topMargin = dp(8) })
+                addView(inlinePhotos, Ui.lp())
+            }, FrameLayout.LayoutParams(-1, -2))
+            more.addView(details, Ui.lp())
+        } else {
+            more.addView(lines)
+            more.addView(picture, Ui.lp().apply { topMargin = dp(8) })
+            more.addView(inlinePhotos, Ui.lp())
+        }
         more.addView(progress, Ui.lp().apply { topMargin = dp(8) })
         more.addView(actions, Ui.lp().apply { topMargin = dp(10) })
         more.addView(reply, Ui.lp().apply { topMargin = dp(10) })
@@ -258,8 +276,23 @@ class CardView(context: Context, private val cb: CardCallbacks, private val inli
             expanded -> c.bigText ?: c.text
             else -> c.text
         }
-        body.text = bodyText
-        body.visibility = if (bodyText.isNullOrEmpty()) GONE else VISIBLE
+        val inlineExpanded = inlineLockDetails && expanded && !c.redacted
+        body.text = if (inlineExpanded) null else bodyText
+        body.visibility = if (bodyText.isNullOrEmpty() || inlineExpanded) GONE else VISIBLE
+        if (inlineLockDetails) {
+            // Preserve the reading position when a mere ranking/time update rebinds this card.
+            val textKey = if (inlineExpanded) bodyText?.toString().orEmpty() + "\n" +
+                c.lines.joinToString("\n") else null
+            if (!inlineExpanded || detailKey != id || detailText != textKey) details.scrollTo(0, 0)
+            detailKey = if (inlineExpanded) id else null
+            detailText = textKey
+            details.reading = inlineExpanded
+            detailBody.text = if (inlineExpanded) bodyText else null
+            detailBody.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (style == Style.FULL) 15f else 14f)
+            detailBody.maxLines = Int.MAX_VALUE
+            detailBody.ellipsize = null
+            detailBody.visibility = if (inlineExpanded && !bodyText.isNullOrEmpty()) VISIBLE else GONE
+        }
         body.maxLines = when {
             expanded && inlineLockDetails -> Int.MAX_VALUE
             expanded -> 24
@@ -366,8 +399,11 @@ class CardView(context: Context, private val cb: CardCallbacks, private val inli
                 }
             }
         }
+        val hasDetails = detailBody.visibility == VISIBLE && inlineLockDetails ||
+            lines.visibility == VISIBLE || picture.visibility == VISIBLE || inlinePhotos.visibility == VISIBLE
+        if (inlineLockDetails) details.visibility = if (hasDetails) VISIBLE else GONE
         more.visibility =
-            if (lines.visibility == VISIBLE || picture.visibility == VISIBLE || progress.visibility == VISIBLE ||
+            if (hasDetails || progress.visibility == VISIBLE ||
                 actions.visibility == VISIBLE || reply.visibility == VISIBLE
             ) VISIBLE else GONE
     }
@@ -414,6 +450,52 @@ class CardView(context: Context, private val cb: CardCallbacks, private val inli
     private fun bindImage(v: ImageView, d: Drawable?) {
         v.setImageDrawable(d)
         v.visibility = if (d != null) VISIBLE else GONE
+    }
+}
+
+/**
+ * A bounded, independently scrollable notification body. The header and action buttons
+ * remain outside this view. The parent lock window retains its original sensor clearance.
+ */
+internal class CardDetailScroll(context: Context) : ScrollView(context) {
+    var reading = false
+        set(value) {
+            field = value
+            isVerticalScrollBarEnabled = value
+            isNestedScrollingEnabled = false
+            if (!value) scrollTo(0, 0)
+            requestLayout()
+        }
+
+    init {
+        isFillViewport = false
+        isVerticalScrollBarEnabled = false
+        isNestedScrollingEnabled = false
+        overScrollMode = OVER_SCROLL_NEVER
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (!reading) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            return
+        }
+        val cap = context.dp(200)
+        val limit = if (View.MeasureSpec.getMode(heightMeasureSpec) == View.MeasureSpec.UNSPECIFIED)
+            cap else minOf(cap, View.MeasureSpec.getSize(heightMeasureSpec))
+        super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.AT_MOST))
+    }
+
+    fun ownsReadingGesture(): Boolean = reading && isShown &&
+        (canScrollVertically(-1) || canScrollVertically(1))
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (!reading) return false
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && ownsReadingGesture())
+            parent?.requestDisallowInterceptTouchEvent(true)
+        val handled = super.dispatchTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL)
+            parent?.requestDisallowInterceptTouchEvent(false)
+        return handled
     }
 }
 

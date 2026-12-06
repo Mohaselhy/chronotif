@@ -228,6 +228,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var moved = false
         private var mediaTouch = false
         private var mediaCancelled = false
+        private var readingGesture = false
         private var downTime = 0L
         private val slop = ViewConfiguration.get(ctx).scaledTouchSlop.toFloat()
         override fun onMeasure(w: Int, h: Int) {
@@ -254,6 +255,20 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 child.getLocationOnScreen(at)
                 if (e.rawX >= at[0] && e.rawX < at[0] + child.width &&
                     e.rawY >= at[1] && e.rawY < at[1] + child.height) return true
+            }
+            return false
+        }
+
+        private fun hitsReadingBody(view: View, e: MotionEvent): Boolean {
+            if (!view.isShown) return false
+            val at = IntArray(2)
+            view.getLocationOnScreen(at)
+            if (e.rawX < at[0] || e.rawX >= at[0] + view.width ||
+                e.rawY < at[1] || e.rawY >= at[1] + view.height) return false
+            if (view is CardDetailScroll) return view.ownsReadingGesture()
+            if (view is android.view.ViewGroup) {
+                for (i in 0 until view.childCount)
+                    if (hitsReadingBody(view.getChildAt(i), e)) return true
             }
             return false
         }
@@ -325,6 +340,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     x = e.rawX; y = e.rawY
+                    readingGesture = hitsReadingBody(this, e)
                     atTop = !canScrollVertically(-1)
                     gesture = 0
                     single = true
@@ -336,7 +352,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 MotionEvent.ACTION_MOVE -> if (single && gesture == 0) {
                     val dy = e.rawY - y
                     val direction = when {
-                        expanded() && atTop && dy > dp(48) && dy > abs(e.rawX - x) -> -1
+                        expanded() && !readingGesture && atTop && dy > dp(48) && dy > abs(e.rawX - x) -> -1
                         else -> 0
                     }
                     if (direction != 0) {
