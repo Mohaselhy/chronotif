@@ -102,6 +102,8 @@ object Act {
             true
         } catch (_: PendingIntent.CanceledException) {
             false
+        } catch (_: SecurityException) {
+            false
         }
     }
 }
