@@ -57,7 +57,10 @@ class FloatingActionPolicyTest {
         assertFalse(known("com.termux", service = false))
         assertTrue(known("com.whatsapp", read = true))
         assertFalse(known("com.whatsapp", title = "Mark as read"))
-        assertFalse(known("example.other", read = true))
+        assertTrue(known("example.other", read = true))
+        assertTrue(FloatingActionPolicy.knownBenignAction("example.other", false, "Stop", true, true, stop = true))
+        assertFalse(FloatingActionPolicy.knownBenignAction("example.other", false, "Stop", false, true, stop = true))
+        assertFalse(FloatingActionPolicy.knownBenignAction("example.other", false, "Stop", true, false, stop = true))
         assertFalse(known("example.other"))
     }
 

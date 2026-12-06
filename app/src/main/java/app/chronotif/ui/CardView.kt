@@ -486,12 +486,16 @@ internal class CardDetailScroll(context: Context) : ScrollView(context) {
     }
 
     fun ownsReadingGesture(): Boolean = reading && isShown &&
-        (canScrollVertically(-1) || canScrollVertically(1))
+        (canScrollVertically(-1) || canScrollVertically(1) ||
+            (getChildAt(0)?.measuredHeight ?: 0) > height - paddingTop - paddingBottom)
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (!reading) return false
-        if (event.actionMasked == MotionEvent.ACTION_DOWN && ownsReadingGesture())
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && ownsReadingGesture()) {
             parent?.requestDisallowInterceptTouchEvent(true)
+        } else if (event.actionMasked == MotionEvent.ACTION_MOVE && ownsReadingGesture()) {
+            parent?.requestDisallowInterceptTouchEvent(true)
+        }
         val handled = super.dispatchTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL)
             parent?.requestDisallowInterceptTouchEvent(false)

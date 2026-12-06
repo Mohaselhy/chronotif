@@ -203,9 +203,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         if (!allowed() || LockPolicy.visibility(service, e) != LockPolicy.Vis.SHOW) return
         // The native shade makes its own authentication/profile decision. Never
         // request unlock, replay an action, or open the Chronotif panel here.
-        val reason = app.chronotif.Act.floatingActionBlockReason(service, e, action)
-            ?: R.string.action_diag_unavailable
-        Toast.makeText(service, reason, Toast.LENGTH_LONG).show()
+        // Unsupported actions stay in the native shade; no toast or deferred action.
     }
     override fun guarded(action: () -> Unit) {
         // Leave the lock screen and its cards unchanged; no authentication prompt.
@@ -265,6 +263,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     if (hitsReadingBody(view.getChildAt(i), e)) return true
             }
             return false
+        }
+
+        override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+            // Even an active outer fling must not take over the inner reading gesture.
+            if (expanded() && readingGesture) return false
+            return super.onInterceptTouchEvent(e)
         }
 
         override fun performClick(): Boolean {

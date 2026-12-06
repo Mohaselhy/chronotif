@@ -161,7 +161,7 @@ interface CardSource {
             if (sent != Act.Sent.FAILED) {
                 Prefs.markOpened(e.key)
                 count(Usage.Count.ACTION_TAPPED)
-            } else if (BuildConfig.CUSTOM) {
+            } else if (BuildConfig.CUSTOM && !locked) {
                 val reason = when {
                     blocked -> R.string.floating_action_system_only
                     current == null -> R.string.notification_action_gone

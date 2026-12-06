@@ -90,22 +90,19 @@ object Act {
      * Do not add privileges, cross profiles, or send authentication-required actions.
      */
     fun canRunFloatingAction(context: Context, e: Entry, a: Notification.Action): Boolean =
-        floatingActionBlockReason(context, e, a) == null
+        floatingActionEligible(context, e, a)
 
-    /** Read-only explanation of the existing policy. No action is sent during diagnosis.
-     * Return only a localized category, never notification content, identifiers or intent data.
-     */
-    fun floatingActionBlockReason(context: Context, e: Entry, a: Notification.Action): Int? {
+    private fun floatingActionEligible(context: Context, e: Entry, a: Notification.Action): Boolean {
         if (Build.VERSION.SDK_INT < 31 || e.isSample ||
             !LockPolicy.allowsFloatingCards(context) ||
             LockPolicy.visibility(context, e) != LockPolicy.Vis.SHOW)
-            return R.string.action_diag_unavailable
+            return false
         val pi = a.actionIntent
         val km = context.getSystemService(android.app.KeyguardManager::class.java)
         val reason = app.chronotif.core.FloatingActionPolicy.block(
             sameProfile = e.sbn.user == android.os.Process.myUserHandle(),
             requiresAuthentication = a.isAuthenticationRequired,
-            hasRemoteInput = !a.remoteInputs.isNullOrEmpty(),
+            hasRemoteInput = !a.remoteInputs.isNullOrEmpty() || !a.dataOnlyRemoteInputs.isNullOrEmpty(),
             hasIntent = pi != null,
             sameCreator = pi != null && pi.creatorUserHandle == e.sbn.user && pi.creatorPackage == e.pkg,
             backgroundOnly = pi != null && !pi.isActivity &&
@@ -118,15 +115,10 @@ object Act {
                 title = a.title?.toString().orEmpty(),
                 ongoing = e.n.flags and Notification.FLAG_ONGOING_EVENT != 0,
                 service = pi != null && pi.isService,
+                stop = a.semanticAction == Notification.Action.SEMANTIC_ACTION_STOP,
             ),
         )
-        return when (reason) {
-            app.chronotif.core.FloatingActionPolicy.Block.PROFILE -> R.string.action_diag_profile
-            app.chronotif.core.FloatingActionPolicy.Block.SYSTEM -> R.string.action_diag_system
-            app.chronotif.core.FloatingActionPolicy.Block.UNAVAILABLE -> R.string.action_diag_unavailable
-            app.chronotif.core.FloatingActionPolicy.Block.LOCAL_POLICY -> R.string.action_diag_local_policy
-            null -> null
-        }
+        return reason == null
     }
 
     /** Send the existing background action without lending activity-launch privileges. */
@@ -134,13 +126,10 @@ object Act {
         if (!canRunFloatingAction(context, e, a)) return Sent.FAILED
         return try {
             a.actionIntent.send()
-            ActionDiagnostic.record(R.string.action_diag_sent_unverified)
             Sent.SENT
         } catch (_: PendingIntent.CanceledException) {
-            ActionDiagnostic.record(R.string.action_diag_send_failed)
             Sent.FAILED
         } catch (_: SecurityException) {
-            ActionDiagnostic.record(R.string.action_diag_send_failed)
             Sent.FAILED
         }
     }

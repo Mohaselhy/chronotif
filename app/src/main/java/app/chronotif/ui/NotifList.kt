@@ -707,8 +707,7 @@ class NotifList(
     }
 
     override fun onAction(e: Entry, id: String, index: Int) {
-        if (floatingLock) app.chronotif.ActionDiagnostic.tapped()
-        val a = e.n.actions?.getOrNull(index) ?: return
+         val a = e.n.actions?.getOrNull(index) ?: return
         if (floatingLock) {
             val current = source.get(e.key) ?: return
             val live = current.n.actions?.getOrNull(index)
@@ -716,18 +715,8 @@ class NotifList(
                 LockPolicy.visibility(ctx, current) != LockPolicy.Vis.SHOW) return
             if (live == null || live.actionIntent != a.actionIntent ||
                 live.title?.toString() != a.title?.toString() ||
-                live.semanticAction != a.semanticAction) {
-                android.widget.Toast.makeText(ctx, R.string.action_diag_unavailable,
-                    android.widget.Toast.LENGTH_LONG).show()
-                return
-            }
-            // Only the app's own explicitly created, harmless diagnostic action.
-            // This does not change the eligibility policy for other notification actions.
-            if (app.chronotif.OwnActionTest.tryOwnTest(ctx, current, live)) return
-            val reason = Act.floatingActionBlockReason(ctx, current, live)
-            app.chronotif.ActionDiagnostic.record(reason ?: R.string.action_diag_allowed_path)
+                live.semanticAction != a.semanticAction) return
             if (Act.canRunFloatingAction(ctx, current, live)) source.action(host.context, current, live)
-            else host.requestActionUnlock(current, live)
             return
         }
         if (Act.replyInput(a) != null) {
