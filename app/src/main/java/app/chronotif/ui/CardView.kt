@@ -380,7 +380,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         // Expanded extras, and the messages a New card lists.
         lines.removeAllViews()
         for (i in shownLines) {
-            lines.addView(Ui.text(context, 14f, pal.text).apply {
+            lines.addView(Ui.text(context, cardFont(14f), pal.text).apply {
                 text = c.lines[i]
                 if (!expanded) {
                     maxLines = 3
