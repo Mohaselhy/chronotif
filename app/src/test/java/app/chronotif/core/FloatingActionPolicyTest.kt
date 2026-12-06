@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.chronotif.core
+
+import org.junit.Assert.*
+import org.junit.Test
+import app.chronotif.core.FloatingActionPolicy.Block
+
+class FloatingActionPolicyTest {
+    private fun block(sameProfile: Boolean = true, auth: Boolean = false,
+        reply: Boolean = false, intent: Boolean = true, creator: Boolean = true,
+        background: Boolean = true, media: Boolean = false, secure: Boolean = true,
+        knownBenignAction: Boolean = false) =
+        FloatingActionPolicy.block(sameProfile, auth, reply, intent, creator, background, media, secure, knownBenignAction)
+
+    @Test fun ordinaryExternalActionOnSecureLockRemainsSystemOnly() =
+        assertEquals(Block.LOCAL_POLICY, block())
+
+    @Test fun differentProfileNeverEligible() =
+        assertEquals(Block.PROFILE, block(sameProfile = false, media = true, secure = false))
+
+    @Test fun authenticationAlwaysRequiredWhenRequested() =
+        assertEquals(Block.SYSTEM, block(auth = true, media = true, secure = false))
+
+    @Test fun remoteInputIsNotAPlainAction() =
+        assertEquals(Block.SYSTEM, block(reply = true, media = true, secure = false))
+
+    @Test fun missingIntentFailsClosed() =
+        assertEquals(Block.UNAVAILABLE, block(intent = false))
+
+    @Test fun wrongCreatorNeverEligible() =
+        assertEquals(Block.SYSTEM, block(creator = false, media = true, secure = false))
+
+    @Test fun activityOrUnknownTypeIsNotBackgroundAction() =
+        assertEquals(Block.SYSTEM, block(background = false, media = true, secure = false))
+
+    @Test fun existingMediaPathStillEligible() = assertNull(block(media = true))
+
+    @Test fun existingNonSecurePathStillEligible() = assertNull(block(secure = false))
+
+    @Test fun knownActionStillRequiresAllIndependentGuards() {
+        assertNull(block(knownBenignAction = true))
+        assertEquals(Block.PROFILE, block(sameProfile = false, knownBenignAction = true))
+        assertEquals(Block.SYSTEM, block(auth = true, knownBenignAction = true))
+        assertEquals(Block.SYSTEM, block(reply = true, knownBenignAction = true))
+        assertEquals(Block.SYSTEM, block(creator = false, knownBenignAction = true))
+        assertEquals(Block.SYSTEM, block(background = false, knownBenignAction = true))
+        assertEquals(Block.UNAVAILABLE, block(intent = false, knownBenignAction = true))
+    }
+
+    @Test fun classificationIsLimitedToKnownAppAuthoredActions() {
+        fun known(pkg: String, read: Boolean = false, title: String = "Exit",
+            ongoing: Boolean = true, service: Boolean = true) =
+            FloatingActionPolicy.knownBenignAction(pkg, read, title, ongoing, service)
+        assertTrue(known("com.termux"))
+        assertFalse(known("com.termux", title = "Run"))
+        assertFalse(known("com.termux", ongoing = false))
+        assertFalse(known("com.termux", service = false))
+        assertTrue(known("com.whatsapp", read = true))
+        assertFalse(known("com.whatsapp", title = "Mark as read"))
+        assertFalse(known("example.other", read = true))
+        assertFalse(known("example.other"))
+    }
+
+    @Test fun exhaustivePolicyMatrixPreservesAllIndependentGuards() {
+        for (mask in 0 until 512) {
+            fun bit(n: Int) = mask and (1 shl n) != 0
+            val decision = block(bit(0), bit(1), bit(2), bit(3), bit(4), bit(5), bit(6), bit(7), bit(8))
+            val allowed = bit(0) && !bit(1) && !bit(2) && bit(3) &&
+                bit(4) && bit(5) && (bit(6) || !bit(7) || bit(8))
+            assertEquals("Combination $mask", allowed, decision == null)
+        }
+    }
+}
