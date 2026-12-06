@@ -203,9 +203,14 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     override fun launched() { hideAll() }
     override fun requestActionUnlock(e: app.chronotif.Entry, action: android.app.Notification.Action) {
         if (!allowed() || LockPolicy.visibility(service, e) != LockPolicy.Vis.SHOW) return
-        // The native shade makes its own authentication/profile decision. Never
-        // request unlock, replay an action, or open the Chronotif panel here.
-        // Unsupported actions stay in the native shade; no toast or deferred action.
+        // Open only the native notification shade, on the user's explicit tap.
+        // Never send, replay, or automatically click the blocked action.
+        // SystemUI retains its own authentication and profile checks.
+        if (service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)) {
+            hideAll()
+        } else {
+            Toast.makeText(service, R.string.floating_action_system_only, Toast.LENGTH_SHORT).show()
+        }
     }
     override fun guarded(action: () -> Unit) {
         // Leave the lock screen and its cards unchanged; no authentication prompt.
