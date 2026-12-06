@@ -845,14 +845,23 @@ class NotifList(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(6), dp(14), dp(2), dp(6))
-            addView(Ui.text(ctx, 13f, pal.onScrimSecondary, bold = true, lines = 1).apply { Ui.shadow(this) },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (floatingLock) {
+                // Compact readable label against any wallpaper, not a full-width panel.
+                addView(Ui.text(ctx, 13f, 0xFF242424.toInt(), bold = true, lines = 1).apply {
+                    background = Ui.rounded(0xFFE8E8E8.toInt(), dp(10).toFloat())
+                    setPadding(dp(9), dp(4), dp(9), dp(4))
+                }, LinearLayout.LayoutParams(-2, -2))
+                addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+            } else {
+                addView(Ui.text(ctx, 13f, pal.onScrimSecondary, bold = true, lines = 1).apply { Ui.shadow(this) },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
             addView(chip(ctx.getString(R.string.clear)))
         }
     }) { v ->
         v as LinearLayout
         (v.getChildAt(0) as TextView).text = label.uppercase()
-        v.getChildAt(1).apply {
+        v.getChildAt(v.childCount - 1).apply {
             visibility = if (clear != null) View.VISIBLE else View.GONE
             setOnClickListener { clear?.invoke() }
         }
@@ -919,10 +928,11 @@ class NotifList(
         }
     }) { v -> v.layoutParams = gap(0) }
 
-    private fun chip(label: String) = Ui.text(ctx, 13f, pal.onScrim, bold = true, lines = 1).apply {
+    private fun chip(label: String) = Ui.text(ctx, 13f, if (floatingLock) 0xFF242424.toInt() else pal.onScrim, bold = true, lines = 1).apply {
         text = label
         gravity = Gravity.CENTER
-        background = Ui.pressable(pal.pill, dp(15).toFloat(), 0x33FFFFFF)
+        background = Ui.pressable(if (floatingLock) 0xFFE8E8E8.toInt() else pal.pill, dp(15).toFloat(),
+            if (floatingLock) 0x22000000 else 0x33FFFFFF)
         setPadding(dp(12), dp(7), dp(12), dp(7))
     }
 
