@@ -9,6 +9,9 @@ import android.graphics.drawable.Drawable
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ViewGroup
+import android.widget.ScrollView
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -42,7 +45,7 @@ interface CardCallbacks {
 
 /** One notification, iOS-style: app icon or avatar, title + time, body, optional large icon; expands in place. */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(context) {
+class CardView(context: Context, private val cb: CardCallbacks, private val inlineLockDetails: Boolean = false) : LinearLayout(context) {
 
     enum class Style { FULL, RECEDED, COMPACT }
 
@@ -61,6 +64,11 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
     private val more = LinearLayout(context)
     private val lines = LinearLayout(context)
     private val picture = ImageView(context)
+    private val inlinePhotos = LinearLayout(context).apply { orientation = VERTICAL }
+    private val detailBody = Ui.text(context, 15f, pal.text)
+    private val details = CardDetailScroll(context)
+    private var detailKey: String? = null
+    private var detailText: String? = null
     private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
     private val actions = LinearLayout(context)
     private val reply = LinearLayout(context)
@@ -167,8 +175,20 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
         reply.addView(replySend, Ui.lp(dp(36), dp(36)).apply { marginStart = dp(8) })
 
         more.orientation = VERTICAL
-        more.addView(lines)
-        more.addView(picture, Ui.lp().apply { topMargin = dp(8) })
+        if (inlineLockDetails) {
+            details.addView(LinearLayout(context).apply {
+                orientation = VERTICAL
+                addView(detailBody, Ui.lp())
+                addView(lines, Ui.lp())
+                addView(picture, Ui.lp().apply { topMargin = dp(8) })
+                addView(inlinePhotos, Ui.lp())
+            }, FrameLayout.LayoutParams(-1, -2))
+            more.addView(details, Ui.lp())
+        } else {
+            more.addView(lines)
+            more.addView(picture, Ui.lp().apply { topMargin = dp(8) })
+            more.addView(inlinePhotos, Ui.lp())
+        }
         more.addView(progress, Ui.lp().apply { topMargin = dp(8) })
         more.addView(actions, Ui.lp().apply { topMargin = dp(10) })
         more.addView(reply, Ui.lp().apply { topMargin = dp(10) })
@@ -179,6 +199,9 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
             val e = entry
             when {
                 tap != null -> tap()
+                e != null && current != null && inlineLockDetails -> {
+                    if (current?.redacted == false) cb.onToggleExpand(e, id)
+                }
                 e != null && current != null -> cb.onTap(e, current!!)
             }
         }
@@ -229,10 +252,14 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
         if (showApp) app.text = listOfNotNull(c.appName, c.subText).joinToString(" · ")
 
         title.text = c.title
+        if (inlineLockDetails) {
+            title.maxLines = if (expanded && !c.redacted) Int.MAX_VALUE else 1
+            title.ellipsize = if (expanded && !c.redacted) null else android.text.TextUtils.TruncateAt.END
+        }
         time.text = if (e.kind != Kind.NOTIFICATION) "" else Ui.relTime(context, at, today)
 
         val acts = if (c.redacted) emptyList() else e.n.actions.orEmpty().take(3)
-        val canExpand = c.expandable || acts.isNotEmpty()
+        val canExpand = !c.redacted && (c.expandable || acts.isNotEmpty() || inlineLockDetails)
         chevron.visibility = if (canExpand) VISIBLE else GONE
         chevron.rotation = if (expanded) 180f else 0f
 
@@ -240,6 +267,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
         val newMessages = if (expanded) emptyList() else c.messagesSince(newSince)
         val shownLines = when {
             expanded && c.lines.size > 1 -> c.lines.indices.toList()
+            expanded && inlineLockDetails && c.lines.size == 1 && c.lines.first().toString() != (c.bigText ?: c.text)?.toString() -> c.lines.indices.toList()
             newMessages.size > 1 -> (c.lines.size - newMessages.size until c.lines.size).toList()
             else -> emptyList()
         }
@@ -248,15 +276,31 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
             expanded -> c.bigText ?: c.text
             else -> c.text
         }
-        body.text = bodyText
-        body.visibility = if (bodyText.isNullOrEmpty()) GONE else VISIBLE
+        val inlineExpanded = inlineLockDetails && expanded && !c.redacted
+        body.text = if (inlineExpanded) null else bodyText
+        body.visibility = if (bodyText.isNullOrEmpty() || inlineExpanded) GONE else VISIBLE
+        if (inlineLockDetails) {
+            // Preserve the reading position when a mere ranking/time update rebinds this card.
+            val textKey = if (inlineExpanded) bodyText?.toString().orEmpty() + "\n" +
+                c.lines.joinToString("\n") else null
+            if (!inlineExpanded || detailKey != id || detailText != textKey) details.scrollTo(0, 0)
+            detailKey = if (inlineExpanded) id else null
+            detailText = textKey
+            details.reading = inlineExpanded
+            detailBody.text = if (inlineExpanded) bodyText else null
+            detailBody.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (style == Style.FULL) 15f else 14f)
+            detailBody.maxLines = Int.MAX_VALUE
+            detailBody.ellipsize = null
+            detailBody.visibility = if (inlineExpanded && !bodyText.isNullOrEmpty()) VISIBLE else GONE
+        }
         body.maxLines = when {
+            expanded && inlineLockDetails -> Int.MAX_VALUE
             expanded -> 24
             style == Style.FULL -> 4
             style == Style.RECEDED -> 2
             else -> 1
         }
-        body.ellipsize = android.text.TextUtils.TruncateAt.END
+        body.ellipsize = if (expanded && inlineLockDetails) null else android.text.TextUtils.TruncateAt.END
 
         // A conversation's large icon is its avatar, already shown on the left; its thumbnail is
         // the latest Attachment the card shows. Tapping it opens the app, like the rest of the card.
@@ -289,9 +333,39 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
         }
         lines.visibility = if (lines.childCount > 0) VISIBLE else GONE
 
+        // Inline lock details are limited to the attachments of this exact card, not
+        // the whole conversation gallery (which can include hidden or earlier messages).
+        for (i in 0 until inlinePhotos.childCount) {
+            (inlinePhotos.getChildAt(i) as? ImageView)?.apply {
+                tag = null
+                setImageDrawable(null)
+            }
+        }
+        inlinePhotos.removeAllViews()
+        if (inlineLockDetails && expanded && !c.redacted) {
+            c.attachments.filterNotNull().filterNot { it.isVideo }.distinctBy { it.uri }.forEach { attachment ->
+                val image = ImageView(context).apply {
+                    adjustViewBounds = true
+                    maxHeight = dp(320)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    contentDescription = context.getString(R.string.view_image)
+                    Ui.clipRounded(this, dp(12).toFloat())
+                }
+                inlinePhotos.addView(image, Ui.lp().apply { topMargin = dp(8) })
+                Images.into(image, attachment, Images.CARD_PX) { ok ->
+                    image.visibility = if (ok) VISIBLE else GONE
+                }
+            }
+        }
+        inlinePhotos.visibility = if (inlinePhotos.childCount == 0) GONE else VISIBLE
+
         val pic = if (expanded && !c.redacted) Apps.picture(context, e) else null
         bindImage(picture, pic)
-        picture.setOnClickListener(if (pic == null) null else OnClickListener {
+        if (inlineLockDetails) {
+            picture.scaleType = ImageView.ScaleType.FIT_CENTER
+            picture.maxHeight = dp(320)
+        }
+        picture.setOnClickListener(if (pic == null || inlineLockDetails) null else OnClickListener {
             cb.onViewImages(this, e, listOf(Viewable(null, pic)), 0)
         })
 
@@ -325,8 +399,11 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
                 }
             }
         }
+        val hasDetails = detailBody.visibility == VISIBLE && inlineLockDetails ||
+            lines.visibility == VISIBLE || picture.visibility == VISIBLE || inlinePhotos.visibility == VISIBLE
+        if (inlineLockDetails) details.visibility = if (hasDetails) VISIBLE else GONE
         more.visibility =
-            if (lines.visibility == VISIBLE || picture.visibility == VISIBLE || progress.visibility == VISIBLE ||
+            if (hasDetails || progress.visibility == VISIBLE ||
                 actions.visibility == VISIBLE || reply.visibility == VISIBLE
             ) VISIBLE else GONE
     }
@@ -376,10 +453,56 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
     }
 }
 
+/**
+ * A bounded, independently scrollable notification body. The header and action buttons
+ * remain outside this view. The parent lock window retains its original sensor clearance.
+ */
+internal class CardDetailScroll(context: Context) : ScrollView(context) {
+    var reading = false
+        set(value) {
+            field = value
+            isVerticalScrollBarEnabled = value
+            isNestedScrollingEnabled = false
+            if (!value) scrollTo(0, 0)
+            requestLayout()
+        }
+
+    init {
+        isFillViewport = false
+        isVerticalScrollBarEnabled = false
+        isNestedScrollingEnabled = false
+        overScrollMode = OVER_SCROLL_NEVER
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (!reading) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            return
+        }
+        val cap = context.dp(200)
+        val limit = if (View.MeasureSpec.getMode(heightMeasureSpec) == View.MeasureSpec.UNSPECIFIED)
+            cap else minOf(cap, View.MeasureSpec.getSize(heightMeasureSpec))
+        super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.AT_MOST))
+    }
+
+    fun ownsReadingGesture(): Boolean = reading && isShown &&
+        (canScrollVertically(-1) || canScrollVertically(1))
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (!reading) return false
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && ownsReadingGesture())
+            parent?.requestDisallowInterceptTouchEvent(true)
+        val handled = super.dispatchTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL)
+            parent?.requestDisallowInterceptTouchEvent(false)
+        return handled
+    }
+}
+
 /** A collapsed EARLIER stack: the newest card with the rest peeking out underneath. */
 @SuppressLint("ViewConstructor")
-class StackView(context: Context, cb: CardCallbacks) : FrameLayout(context) {
-    val card = CardView(context, cb)
+class StackView(context: Context, cb: CardCallbacks, inlineLockDetails: Boolean = false) : FrameLayout(context) {
+    val card = CardView(context, cb, inlineLockDetails)
     private val pal = Palette(context)
     private val sliver1 = View(context)
     private val sliver2 = View(context)

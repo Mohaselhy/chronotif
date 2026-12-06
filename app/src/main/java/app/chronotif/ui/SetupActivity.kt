@@ -1048,8 +1048,63 @@ class SetupActivity : Activity() {
 
     private fun lock() {
         group {
-            tiles(R.string.lock_mode, lockModes.map { getString(it) to null },
-                columns = 3, selected = Prefs.lockMode) { Prefs.lockMode = it }
+            if (app.chronotif.BuildConfig.CUSTOM) {
+                item(R.string.lock_mode, getString(R.string.lock_off))
+                item(R.string.action_diag_title, getString(R.string.action_diag_desc), onClick = {
+                    val km = getSystemService(android.app.KeyguardManager::class.java)
+                    if (!km.isKeyguardLocked && !km.isDeviceLocked) {
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle(R.string.action_diag_title)
+                            .setMessage(app.chronotif.ActionDiagnostic.summary(this))
+                            .setNeutralButton(R.string.action_diag_reset) { _, _ -> app.chronotif.ActionDiagnostic.reset() }
+                            .setPositiveButton(android.R.string.ok, null)
+                            .show()
+                    }
+                })
+                item(R.string.own_action_test_title, getString(R.string.own_action_test_desc), onClick = {
+                    val km = getSystemService(android.app.KeyguardManager::class.java)
+                    if (!km.isKeyguardLocked && !km.isDeviceLocked) {
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle(R.string.own_action_test_title)
+                            .setMessage(app.chronotif.OwnActionTest.summary(this))
+                            .setNeutralButton(R.string.own_action_test_clear) { _, _ ->
+                                app.chronotif.OwnActionTest.clear(this)
+                            }
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(R.string.own_action_test_create) { _, _ ->
+                                if (!app.chronotif.OwnActionTest.create(this))
+                                    android.widget.Toast.makeText(this, R.string.own_action_test_unavailable,
+                                        android.widget.Toast.LENGTH_LONG).show()
+                            }
+                            .show()
+                    }
+                })
+                toggle(R.string.floating_lock_cards, R.string.floating_lock_cards_desc, { Prefs.floatingLockCards }) {
+                    Prefs.floatingLockCards = it
+                    StatusBarSwipe.instance?.refresh()
+                }
+                toggle(R.string.floating_lock_media, R.string.floating_lock_media_desc, { Prefs.floatingLockMedia }) {
+                    Prefs.floatingLockMedia = it
+                    StatusBarSwipe.instance?.refresh()
+                }
+                toggle(R.string.floating_lock_sync_dismiss, R.string.floating_lock_sync_dismiss_desc, { Prefs.floatingLockSyncDismiss }) {
+                    Prefs.floatingLockSyncDismiss = it
+                    StatusBarSwipe.instance?.refresh()
+                }
+                slider(R.string.floating_card_lift, 12, Prefs.floatingCardLift,
+                    label = { "${getString(R.string.floating_card_lift)}: $it%" }) {
+                    Prefs.floatingCardLift = it
+                    StatusBarSwipe.instance?.refresh()
+                }
+                permission(R.string.floating_lock_access, R.string.floating_lock_access_desc,
+                    granted = { StatusBarSwipe.isEnabled(this) },
+                    broken = { settled && StatusBarSwipe.isEnabled(this) && StatusBarSwipe.instance == null }) {
+                    open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+            } else {
+                tiles(R.string.lock_mode, lockModes.map { getString(it) to null },
+                    columns = 3, selected = Prefs.lockMode) { Prefs.lockMode = it }
+            }
             toggle(R.string.lock_privacy, R.string.lock_privacy_desc, { Prefs.lockHideContent }) {
                 Prefs.lockHideContent = it
             }
