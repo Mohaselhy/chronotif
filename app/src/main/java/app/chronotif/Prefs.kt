@@ -527,6 +527,10 @@ object Prefs {
         get() = sp.getInt("lock_mode", LOCK_ALWAYS)
         set(v) = sp.edit().putInt("lock_mode", v).apply()
 
+    var floatingLockCards: Boolean
+        get() = sp.getBoolean("floating_lock_cards", true)
+        set(v) = sp.edit().putBoolean("floating_lock_cards", v).apply()
+
     var lockHideContent: Boolean
         get() = sp.getBoolean("lock_hide_content", false)
         set(v) = sp.edit().putBoolean("lock_hide_content", v).apply()

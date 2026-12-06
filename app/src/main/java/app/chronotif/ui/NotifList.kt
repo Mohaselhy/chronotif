@@ -39,6 +39,7 @@ class NotifList(
     /** Whose notifications these are, and where what the user does with them goes. */
     val source: CardSource = CardSource.Real,
     private val mediaDismiss: (Context, Entry) -> Boolean = source::dismissMedia,
+    private val floatingLock: Boolean = false,
 ) : CardCallbacks {
 
     interface Host {
@@ -283,19 +284,19 @@ class NotifList(
                 host.launched()
             }
         } else if (s.isEmpty && running.isEmpty()) {
-            if (!onLock) rows += message("m:empty", R.string.empty_title, R.string.empty_body)
+            if (!onLock || floatingLock) rows += message("m:empty", R.string.empty_title, R.string.empty_body)
         }
 
         // Live state first, like the system shade: calls, then media players.
         s.calls.forEach { card(it, CardView.Style.FULL) }
         featuredId = null
-        if (onLock && s.calls.isEmpty() && s.media.isNotEmpty() && !redacted(s.media[0])) {
+        if (onLock && !floatingLock && s.calls.isEmpty() && s.media.isNotEmpty() && !redacted(s.media[0])) {
             featuredId = "mp:${s.media[0].key}"
             rows += Row("art", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, artRoom) }
         }
         s.media.forEach { player(it) }
         // On the lock screen, the clock's room: the rest of the list unfolds from the Pile below it.
-        if (onLock) rows += Row("sp", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, gap) }
+        if (onLock && !floatingLock) rows += Row("sp", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, gap) }
 
         // A conversation that lists its messages is split by message: those since its split (the
         // check; for a Priority app its last open or the time limit; for a pinned chat, none) stack
@@ -643,7 +644,7 @@ class NotifList(
             return
         }
         // A call screen shows over the lock screen, as from the system shade, so going back to the call needs no unlock.
-        if (onLock && e.kind == Kind.CALL) {
+        if (onLock && !floatingLock && e.kind == Kind.CALL) {
             if (source.open(host.context, e)) host.launched()
             return
         }
@@ -661,6 +662,10 @@ class NotifList(
 
     override fun onAction(e: Entry, id: String, index: Int) {
         val a = e.n.actions?.getOrNull(index) ?: return
+        if (floatingLock && (Act.replyInput(a) != null || e.kind != Kind.MEDIA)) {
+            host.guarded { }
+            return
+        }
         if (Act.replyInput(a) != null) {
             if (onLock && Act.needsUnlock(a)) {
                 host.guarded { host.replyElsewhere(e, index) }
@@ -716,6 +721,7 @@ class NotifList(
     private fun live(e: Entry) = source.get(e.key) ?: e
 
     override fun onViewImages(anchor: View, e: Entry, items: List<Viewable>, start: Int) {
+        if (floatingLock) { host.guarded { }; return }
         val viewer = ImageViewer.show(anchor, items, start, object : ImageViewer.Actions {
             override fun share(start: (finished: (launched: Boolean) -> Unit) -> Unit) = host.guardedUntil(start)
 
@@ -725,6 +731,7 @@ class NotifList(
     }
 
     override fun onPreview(anchor: View, e: Entry, c: Content, at: Long) {
+        if (floatingLock) { host.guarded { }; return }
         // A message's Preview lasts while that message does (new ones may arrive meanwhile);
         // any other notification's, while what it shows is unchanged.
         val message = c.messages.singleOrNull()?.id
