@@ -717,7 +717,14 @@ class NotifList(
             if (live == null || live.actionIntent != a.actionIntent ||
                 live.title?.toString() != a.title?.toString() ||
                 live.semanticAction != a.semanticAction) return
-            if (Act.canRunFloatingAction(ctx, current, live)) source.action(host.context, current, live)
+            if (Act.canRunFloatingAction(ctx, current, live)) {
+                source.action(host.context, current, live)
+            } else if (live.semanticAction == android.app.Notification.Action.SEMANTIC_ACTION_DELETE ||
+                live.title?.toString()?.trim()?.let { it.equals("Delete", ignoreCase = true) || it == "حذف" } == true) {
+                // A label can select a native-panel handoff, never authorize execution.
+                // Keep the original notification; SystemUI owns the authentication decision.
+                host.requestActionUnlock(current, live)
+            }
             return
         }
         if (Act.replyInput(a) != null) {
