@@ -529,6 +529,14 @@ class NotifList(
      * The Earlier part of a conversation also in New hides just its messages, so clearing Earlier
      * never takes New messages with it (ADR 0019).
      */
+    private fun syncLockDismiss() = floatingLock && Prefs.floatingLockSyncDismiss
+
+    /** Individual card/stack swipe, as opposed to clearing an entire section. */
+    private fun clearSwiped(pieces: List<Piece>) {
+        if (syncLockDismiss()) dismissAll(pieces.map { it.e }.distinctBy { it.key })
+        else clear(pieces)
+    }
+
     private fun clear(pieces: List<Piece>) {
         for (p in pieces) if (!p.whole) p.msgs?.forEach { source.hideMessage(p.e.key, it.id) }
         val whole = pieces.filter { it.whole }.map { it.e }
@@ -568,8 +576,8 @@ class NotifList(
                 render()
                 source.noticed(CardSource.Noticed.STACK_OPENED)
             }
-            v.card.swipeAllowed = { stack.any { it.canClear } }
-            v.card.onSwiped = { clear(stack) }
+            v.card.swipeAllowed = { stack.any { if (syncLockDismiss()) it.e.clearable else it.canClear } }
+            v.card.onSwiped = { clearSwiped(stack) }
             val msg = top.msgs?.single()
             if (msg != null) {
                 v.card.bind(top.e, top.c.forMessage(msg), style, false, -1, today, id = "$stackId#top", at = msg.time)
@@ -621,8 +629,8 @@ class NotifList(
                     render()
                     source.noticed(CardSource.Noticed.STACK_OPENED)
                 }
-                v.card.swipeAllowed = { canClear }
-                v.card.onSwiped = clear
+                v.card.swipeAllowed = { if (syncLockDismiss()) e.clearable else canClear }
+                v.card.onSwiped = { if (syncLockDismiss()) dismissAll(listOf(e)) else clear() }
                 v.card.bind(e, c.forMessage(latest), style, false, -1, today, id = "$stackId#top", at = latest.time)
                 // The thumbnail is the latest message's photo; "+n" counts the others inside.
                 if (latest.attachment != null) v.card.showMorePhotos(msgs.count { it.attachment != null } - 1)
@@ -650,9 +658,13 @@ class NotifList(
         // The row's id holds the notification's key and the message's, so the view keeps its message.
         val make = {
             CardView(ctx, this).apply {
-                // Android can't drop one message from a notification, so only Chronotif hides it.
-                swipeAllowed = { true }
-                onSwiped = { source.hideMessage(e.key, m.id) }
+                // Android cannot cancel one message inside a grouped notification.
+                // With explicit opt-in, dismiss the whole clearable notification instead.
+                swipeAllowed = { !syncLockDismiss() || e.clearable }
+                onSwiped = {
+                    if (syncLockDismiss()) dismissAll(listOf(e))
+                    else source.hideMessage(e.key, m.id)
+                }
             }
         }
         return Row.drawn("m:$stackId#${m.id}", make, look, ::drawMessage)

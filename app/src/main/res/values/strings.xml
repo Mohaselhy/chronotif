@@ -773,4 +773,6 @@
     <string name="floating_card_lift">Raise notification stack</string>
     <string name="floating_lock_media">Show media card</string>
     <string name="floating_lock_media_desc">Show media controls in the floating lock notifications. Turning this off hides them from both folded and expanded lists without changing playback or the regular notification panel.</string>
+    <string name="floating_lock_sync_dismiss">Sync swipe dismissal with system</string>
+    <string name="floating_lock_sync_dismiss_desc">When swiping away a lock-screen message or stack, dismiss its entire clearable Android notification from the system shade as well. Other messages in that same notification may also disappear from the shade. Does not delete messages in their apps. Section Clear keeps its original behavior.</string>
 </resources>

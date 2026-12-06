@@ -536,6 +536,11 @@ object Prefs {
         get() = sp.getBoolean("floating_lock_media", true)
         set(v) = sp.edit().putBoolean("floating_lock_media", v).apply()
 
+    /** Opt in to dismissing an entire Android notification when a lock card is removed. */
+    var floatingLockSyncDismiss: Boolean
+        get() = sp.getBoolean("floating_lock_sync_dismiss", false)
+        set(v) = sp.edit().putBoolean("floating_lock_sync_dismiss", v).apply()
+
     var floatingCardLift: Int
         get() = sp.getInt("floating_card_lift", 0).coerceIn(0, 12)
         set(v) = sp.edit().putInt("floating_card_lift", v.coerceIn(0, 12)).apply()
