@@ -1048,8 +1048,12 @@ class SetupActivity : Activity() {
 
     private fun lock() {
         group {
-            tiles(R.string.lock_mode, lockModes.map { getString(it) to null },
-                columns = 3, selected = Prefs.lockMode) { Prefs.lockMode = it }
+            if (app.chronotif.BuildConfig.CUSTOM) {
+                item(R.string.lock_mode, getString(R.string.lock_off))
+            } else {
+                tiles(R.string.lock_mode, lockModes.map { getString(it) to null },
+                    columns = 3, selected = Prefs.lockMode) { Prefs.lockMode = it }
+            }
             toggle(R.string.lock_privacy, R.string.lock_privacy_desc, { Prefs.lockHideContent }) {
                 Prefs.lockHideContent = it
             }

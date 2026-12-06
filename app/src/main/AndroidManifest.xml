@@ -108,7 +108,7 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"
-            android:showWhenLocked="true"
+            android:showWhenLocked="${allowReplacementLock}"
             android:taskAffinity="${applicationId}.lock"
             android:theme="@style/Theme.Chronotif.Lock"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
