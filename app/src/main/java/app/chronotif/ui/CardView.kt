@@ -29,6 +29,7 @@ import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.Viewable
 import app.chronotif.core.Kind
+import app.chronotif.core.ActionButtonOrder
 
 /** [id] names the card: a notification's key, or one of a conversation's message cards. */
 interface CardCallbacks {
@@ -263,9 +264,9 @@ class CardView(context: Context, private val cb: CardCallbacks, private val inli
         val markReadIndex = if (inlineLockDetails) {
             acts.indexOfFirst { it.semanticAction == android.app.Notification.Action.SEMANTIC_ACTION_MARK_AS_READ }
                 .takeIf { it >= 0 }
-                ?: acts.indexOfFirst { app.chronotif.core.ActionButtonOrder.readLabel(it.title?.toString()) }
+                ?: acts.indexOfFirst { ActionButtonOrder.readLabel(it.title?.toString()) }
         } else -1
-        val displayIndices = app.chronotif.core.ActionButtonOrder.indices(acts.size, markReadIndex)
+        val displayIndices = ActionButtonOrder.indices(acts.size, markReadIndex)
         val canExpand = !c.redacted && (c.expandable || acts.isNotEmpty() || inlineLockDetails)
         chevron.visibility = if (canExpand) VISIBLE else GONE
         chevron.rotation = if (expanded) 180f else 0f
@@ -279,6 +280,9 @@ class CardView(context: Context, private val cb: CardCallbacks, private val inli
             else -> emptyList()
         }
         val bodyText = when {
+            // A non-conversation may provide both inbox lines and its full expanded text.
+            // Do not discard the full text merely because the compact text equals the last line.
+            expanded && inlineLockDetails && c.messages.isEmpty() && c.bigText != null -> c.bigText
             conversationExpanded || newMessages.size > 1 -> null
             expanded -> c.bigText ?: c.text
             else -> c.text
@@ -296,6 +300,8 @@ class CardView(context: Context, private val cb: CardCallbacks, private val inli
             details.reading = inlineExpanded
             detailBody.text = if (inlineExpanded) bodyText else null
             detailBody.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (style == Style.FULL) 15f else 14f)
+            detailBody.setSingleLine(false)
+            detailBody.setHorizontallyScrolling(false)
             detailBody.maxLines = Int.MAX_VALUE
             detailBody.ellipsize = null
             detailBody.visibility = if (inlineExpanded && !bodyText.isNullOrEmpty()) VISIBLE else GONE
@@ -477,7 +483,7 @@ class CardView(context: Context, private val cb: CardCallbacks, private val inli
  * A bounded, independently scrollable notification body. The header and action buttons
  * remain outside this view. The parent lock window retains its original sensor clearance.
  */
-internal class CardDetailScroll(context: Context) : ScrollView(context) {
+internal class CardDetailScroll(context: Context) : UnboundedHeightScrollView(context) {
     var reading = false
         set(value) {
             field = value

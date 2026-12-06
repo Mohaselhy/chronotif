@@ -20,7 +20,6 @@ import android.view.ViewConfiguration
 import app.chronotif.Prefs
 import android.view.WindowManager
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.Toast
 import app.chronotif.CardSource
 import app.chronotif.FingerprintSensor
@@ -210,7 +209,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         Toast.makeText(service, R.string.floating_action_system_only, Toast.LENGTH_SHORT).show()
     }
     private class CardScroll(ctx: Context, private val maxHeight: Int, private val collapsedHeight: Int,
-        private val expanded: () -> Boolean, private val open: (Boolean) -> Unit, private val close: () -> Unit) : ScrollView(ctx) {
+        private val expanded: () -> Boolean, private val open: (Boolean) -> Unit, private val close: () -> Unit) : UnboundedHeightScrollView(ctx) {
         private var x = 0f
         private var y = 0f
         private var atTop = false
