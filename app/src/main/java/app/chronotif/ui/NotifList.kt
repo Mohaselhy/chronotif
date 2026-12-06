@@ -20,6 +20,7 @@ import app.chronotif.Apps
 import app.chronotif.Content
 import app.chronotif.Entry
 import app.chronotif.LockPolicy
+import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.SeenChannels
 import app.chronotif.Viewable
@@ -297,7 +298,9 @@ class NotifList(
             featuredId = "mp:${s.media[0].key}"
             rows += Row("art", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, artRoom) }
         }
-        s.media.forEach { player(it) }
+        // This preference affects only the floating lock list, folded and expanded.
+        // Do not dismiss a notification, stop playback or change the regular panel.
+        if (!floatingLock || Prefs.floatingLockMedia) s.media.forEach { player(it) }
         // On the lock screen, the clock's room: the rest of the list unfolds from the Pile below it.
         if (onLock && !floatingLock) rows += Row("sp", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, gap) }
 

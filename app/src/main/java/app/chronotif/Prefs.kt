@@ -531,6 +531,11 @@ object Prefs {
         get() = sp.getBoolean("floating_lock_cards", true)
         set(v) = sp.edit().putBoolean("floating_lock_cards", v).apply()
 
+    /** Display media cards only in the floating lock notification list. */
+    var floatingLockMedia: Boolean
+        get() = sp.getBoolean("floating_lock_media", true)
+        set(v) = sp.edit().putBoolean("floating_lock_media", v).apply()
+
     var floatingCardLift: Int
         get() = sp.getInt("floating_card_lift", 0).coerceIn(0, 12)
         set(v) = sp.edit().putInt("floating_card_lift", v.coerceIn(0, 12)).apply()

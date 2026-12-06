@@ -1054,6 +1054,10 @@ class SetupActivity : Activity() {
                     Prefs.floatingLockCards = it
                     StatusBarSwipe.instance?.refresh()
                 }
+                toggle(R.string.floating_lock_media, R.string.floating_lock_media_desc, { Prefs.floatingLockMedia }) {
+                    Prefs.floatingLockMedia = it
+                    StatusBarSwipe.instance?.refresh()
+                }
                 slider(R.string.floating_card_lift, 12, Prefs.floatingCardLift,
                     label = { "${getString(R.string.floating_card_lift)}: $it%" }) {
                     Prefs.floatingCardLift = it
