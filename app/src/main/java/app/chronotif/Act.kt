@@ -115,7 +115,6 @@ object Act {
                 title = a.title?.toString().orEmpty(),
                 ongoing = e.n.flags and Notification.FLAG_ONGOING_EVENT != 0,
                 service = pi != null && pi.isService,
-                stop = a.semanticAction == Notification.Action.SEMANTIC_ACTION_STOP,
             ),
         )
         return reason == null

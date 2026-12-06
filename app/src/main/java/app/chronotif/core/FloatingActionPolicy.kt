@@ -11,8 +11,8 @@ internal object FloatingActionPolicy {
      * Titles alone never qualify. All independent profile/authentication/creator guards still apply.
      */
     fun knownBenignAction(packageName: String, markAsRead: Boolean, title: String,
-        ongoing: Boolean, service: Boolean, stop: Boolean = false): Boolean =
-        markAsRead || (stop && ongoing && service) ||
+        ongoing: Boolean, service: Boolean): Boolean =
+        markAsRead ||
             (packageName == "com.termux" && ongoing && service && title == "Exit")
 
     fun block(sameProfile: Boolean, requiresAuthentication: Boolean, hasRemoteInput: Boolean,
