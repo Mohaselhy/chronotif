@@ -186,16 +186,15 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         observing = false
     }
     override fun launched() { hideAll() }
-    override fun requestActionUnlock(e: app.chronotif.Entry) {
+    override fun requestActionUnlock(e: app.chronotif.Entry, action: android.app.Notification.Action) {
         if (!allowed() || LockPolicy.visibility(service, e) != LockPolicy.Vis.SHOW) return
-        // The existing system-authentication entry opens the ordinary panel only after
-        // authentication. No action intent, index, reply, or pending command is passed.
+        if (!action.remoteInputs.isNullOrEmpty()) {
+            Toast.makeText(service, R.string.floating_reply_system, Toast.LENGTH_LONG).show()
+            return
+        }
         hideAll()
-        try {
-            service.startActivity(OpenPanelActivity.intent(service)
-                .putExtra(PanelActivity.EXTRA_FOCUS_KEY, e.key))
-        } catch (_: RuntimeException) {
-            Toast.makeText(service, R.string.floating_lock_unlock_first, Toast.LENGTH_SHORT).show()
+        if (!UnlockActionActivity.request(service, e, action)) {
+            Toast.makeText(service, R.string.notification_action_failed, Toast.LENGTH_SHORT).show()
             refresh(ownUiClear)
         }
     }

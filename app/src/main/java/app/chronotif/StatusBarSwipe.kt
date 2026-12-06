@@ -191,7 +191,7 @@ class StatusBarSwipe : AccessibilityService() {
 
     /** Everything but Chronotif's own screens being open. */
     private fun allowed(): Boolean {
-        if (!Prefs.enabled || !Prefs.statusSwipeEnabled) return false
+        if (BuildConfig.CUSTOM || !Prefs.enabled || !Prefs.statusSwipeEnabled) return false
         // The probe needs it; see probeParams.
         if (!Settings.canDrawOverlays(this)) return false
         if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return false

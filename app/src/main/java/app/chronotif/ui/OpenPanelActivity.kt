@@ -30,6 +30,7 @@ class OpenPanelActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (app.chronotif.BuildConfig.CUSTOM) { finishQuietly(); return }
         AppShortcuts.reportUsed(this, AppShortcuts.PANEL)
         val app = applicationContext
         val km = getSystemService(KeyguardManager::class.java)

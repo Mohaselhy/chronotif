@@ -776,4 +776,5 @@
     <string name="floating_lock_sync_dismiss">Sync swipe dismissal with system</string>
     <string name="floating_lock_sync_dismiss_desc">When swiping away a lock-screen message or stack, dismiss its entire clearable Android notification from the system shade as well. Other messages in that same notification may also disappear from the shade. Does not delete messages in their apps. Section Clear keeps its original behavior.</string>
     <string name="notification_action_failed">Action could not be sent. Open the notification from the system panel and try again.</string>
+    <string name="floating_reply_system">Unlock your phone and reply from the system notification panel.</string>
 </resources>

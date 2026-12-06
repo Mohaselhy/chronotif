@@ -140,6 +140,14 @@
             </intent-filter>
         </activity>
 
+        <!-- One explicitly tapped notification action, after native authentication only. -->
+        <activity
+            android:name=".ui.UnlockActionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="${applicationId}.unlockaction"
+            android:theme="@style/Theme.Chronotif.Panel" />
+
         <!-- Open panel (ADR 0028). Exported so gesture apps and launchers can bind it; it only
              opens or closes the panel, and asks to unlock first while locked. Not noHistory: the
              unlock prompt stops it, and finishing then would cancel the unlock. It finishes itself. -->
