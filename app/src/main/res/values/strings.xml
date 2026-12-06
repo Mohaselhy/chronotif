@@ -809,4 +809,6 @@
     <string name="own_action_test_received_locked">Test receiver ran while the device was locked.</string>
     <string name="own_action_test_received_unlocked">Test receiver ran while the device was unlocked.</string>
     <string name="own_action_test_summary">Last result: %1$s\n\nCreate a fresh test for each comparison. Test results are local and reset on process restart.</string>
+    <string name="action_diag_sent_unverified">Diagnostic: original action was sent; app completion is not verified.</string>
+    <string name="action_diag_send_failed">Diagnostic: original action could not be sent. Use the system notification panel.</string>
 </resources>

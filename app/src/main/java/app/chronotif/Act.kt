@@ -85,8 +85,9 @@ object Act {
     /**
      * Conservative policy for a floating notification action. A false authentication
      * flag is not a grant to bypass SystemUI's authentication decision on secure locks.
-     * Keep existing media controls; allow ordinary background actions only on a
-     * non-secure lock, from the current profile and original notification creator.
+     * Keep existing media controls and a narrow set of user-tapped, app-authored
+     * notification actions; unknown actions remain system-only on a secure lock.
+     * Do not add privileges, cross profiles, or send authentication-required actions.
      */
     fun canRunFloatingAction(context: Context, e: Entry, a: Notification.Action): Boolean =
         floatingActionBlockReason(context, e, a) == null
@@ -111,6 +112,13 @@ object Act {
                 (pi.isBroadcast || pi.isService || pi.isForegroundService),
             media = e.kind == app.chronotif.core.Kind.MEDIA,
             secure = km.isDeviceSecure,
+            knownBenignAction = app.chronotif.core.FloatingActionPolicy.knownBenignAction(
+                packageName = e.pkg,
+                markAsRead = a.semanticAction == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ,
+                title = a.title?.toString().orEmpty(),
+                ongoing = e.n.flags and Notification.FLAG_ONGOING_EVENT != 0,
+                service = pi != null && pi.isService,
+            ),
         )
         return when (reason) {
             app.chronotif.core.FloatingActionPolicy.Block.PROFILE -> R.string.action_diag_profile
@@ -126,10 +134,13 @@ object Act {
         if (!canRunFloatingAction(context, e, a)) return Sent.FAILED
         return try {
             a.actionIntent.send()
+            ActionDiagnostic.record(R.string.action_diag_sent_unverified)
             Sent.SENT
         } catch (_: PendingIntent.CanceledException) {
+            ActionDiagnostic.record(R.string.action_diag_send_failed)
             Sent.FAILED
         } catch (_: SecurityException) {
+            ActionDiagnostic.record(R.string.action_diag_send_failed)
             Sent.FAILED
         }
     }

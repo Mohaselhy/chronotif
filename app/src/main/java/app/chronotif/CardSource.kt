@@ -142,7 +142,7 @@ interface CardSource {
         // Act can't tell a sample by its button alone, so the backstop for buttons and replies is here.
         override fun action(context: Context, e: Entry, a: Notification.Action): Boolean {
             if (e.isSample) return false
-            // On the custom build, ordinary app actions run only after the native unlock.
+            // On the custom build, locked actions must satisfy the narrow floating policy.
             // Recheck the live notification so an updated/removed action is not sent.
             val current = get(e.key)
             val live = current?.n?.actions?.firstOrNull {
