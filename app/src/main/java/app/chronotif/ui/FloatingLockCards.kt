@@ -118,7 +118,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         expanded = false
         val rows = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(service.dp(6), service.dp(4), service.dp(6), service.dp(4))
+            setPadding(service.dp(6), service.dp(4), service.dp(6), 0)
             setBackgroundColor(Color.TRANSPARENT)
         }
         val scroll = CardScroll(context, g.bottom - g.top, g.collapsedHeight, { expanded },
