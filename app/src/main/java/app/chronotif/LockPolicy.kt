@@ -60,6 +60,13 @@ object LockPolicy {
         return secure && !systemAllowsPrivate(context)
     }
 
+    /** User-requested floating cards respect the same system lock-screen privacy settings. */
+    fun allowsFloatingCards(context: Context): Boolean =
+        BuildConfig.CUSTOM && Prefs.enabled && Prefs.floatingLockCards && NotifStore.connected &&
+            context.getSystemService(KeyguardManager::class.java).isKeyguardLocked &&
+            secureInt(context, "lock_screen_show_notifications", default = 0, unreadable = 0) != 0 &&
+            !busy(context)
+
     fun shouldShow(context: Context): Boolean {
         val mode = Prefs.lockMode
         val locked = context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
