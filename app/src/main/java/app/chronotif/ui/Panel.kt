@@ -56,6 +56,7 @@ object Panel {
     private const val TOGGLE_WINDOW_MS = 600L
 
     fun open(context: Context, focusKey: String? = null, replyIndex: Int = -1) {
+        if (app.chronotif.BuildConfig.CUSTOM) return
         val panel = current?.takeIf { !it.closing } ?: overlay(context, pulling = false)
         if (panel == null) {
             openActivity(context, focusKey, replyIndex)
@@ -86,6 +87,7 @@ object Panel {
     }
 
     fun pull(context: Context): Pull? {
+        if (app.chronotif.BuildConfig.CUSTOM) return null
         if (current?.closing == false) return null
         return overlay(context, pulling = true)
     }
@@ -120,6 +122,7 @@ object Panel {
     }
 
     fun openActivity(context: Context, focusKey: String? = null, replyIndex: Int = -1) {
+        if (app.chronotif.BuildConfig.CUSTOM) return
         context.startActivity(
             Intent(context, PanelActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
