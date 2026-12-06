@@ -56,6 +56,11 @@ object Prefs {
         // Asked before either writes its marker, which would make a new install look old.
         val old = existingInstall(context)
         keepOldDefaults(old)
+        // Custom build returns to the original app. Select the existing native-lock option
+        // once, including upgrades from experimental lock-screen builds.
+        if (BuildConfig.CUSTOM && !sp.getBoolean("custom_native_lock_v1", false)) {
+            sp.edit().putInt("lock_mode", LOCK_OFF).putBoolean("custom_native_lock_v1", true).apply()
+        }
         keepOldGestures(old)
         keepOldOpacity(old)
         // Starts the Support sheet's quiet first week from the first run of a version that has it.
@@ -521,6 +526,37 @@ object Prefs {
     var lockMode: Int
         get() = sp.getInt("lock_mode", LOCK_ALWAYS)
         set(v) = sp.edit().putInt("lock_mode", v).apply()
+
+    var floatingLockCards: Boolean
+        get() = sp.getBoolean("floating_lock_cards", true)
+        set(v) = sp.edit().putBoolean("floating_lock_cards", v).apply()
+
+    /** Display media cards only in the floating lock notification list. */
+    var floatingLockMedia: Boolean
+        get() = sp.getBoolean("floating_lock_media", true)
+        set(v) = sp.edit().putBoolean("floating_lock_media", v).apply()
+
+    /** Opt in to dismissing an entire Android notification when a lock card is removed. */
+    var floatingLockSyncDismiss: Boolean
+        get() = sp.getBoolean("floating_lock_sync_dismiss", false)
+        set(v) = sp.edit().putBoolean("floating_lock_sync_dismiss", v).apply()
+
+    /** Appearance of floating notification cards only. */
+    var floatingCardShape: Int
+        get() = sp.getInt("floating_card_shape", 0).coerceIn(0, 2)
+        set(v) = sp.edit().putInt("floating_card_shape", v.coerceIn(0, 2)).apply()
+
+    var floatingCardFont: Int
+        get() = sp.getInt("floating_card_font", 15).coerceIn(12, 22)
+        set(v) = sp.edit().putInt("floating_card_font", v.coerceIn(12, 22)).apply()
+
+    var floatingActionGap: Int
+        get() = sp.getInt("floating_action_gap", 16).coerceIn(8, 24)
+        set(v) = sp.edit().putInt("floating_action_gap", v.coerceIn(8, 24)).apply()
+
+    var floatingCardLift: Int
+        get() = sp.getInt("floating_card_lift", 0).coerceIn(0, 12)
+        set(v) = sp.edit().putInt("floating_card_lift", v.coerceIn(0, 12)).apply()
 
     var lockHideContent: Boolean
         get() = sp.getBoolean("lock_hide_content", false)

@@ -25,10 +25,10 @@ class App : Application() {
         config = Configuration(resources.configuration)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(a: Activity) {
-                if (a is PanelActivity || a is LockActivity) StatusBarSwipe.ownUiVisible(true)
+                if (a is PanelActivity || a is LockActivity || a is app.chronotif.ui.UnlockActionActivity) StatusBarSwipe.ownUiVisible(true)
             }
             override fun onActivityStopped(a: Activity) {
-                if (a is PanelActivity || a is LockActivity) StatusBarSwipe.ownUiVisible(false)
+                if (a is PanelActivity || a is LockActivity || a is app.chronotif.ui.UnlockActionActivity) StatusBarSwipe.ownUiVisible(false)
             }
             override fun onActivityCreated(a: Activity, state: Bundle?) {}
             override fun onActivityResumed(a: Activity) {}
