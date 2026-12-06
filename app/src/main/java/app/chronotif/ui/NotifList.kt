@@ -39,6 +39,7 @@ class NotifList(
     /** Whose notifications these are, and where what the user does with them goes. */
     val source: CardSource = CardSource.Real,
     private val mediaDismiss: (Context, Entry) -> Boolean = source::dismissMedia,
+    private val floatingLock: Boolean = false,
 ) : CardCallbacks {
 
     interface Host {
@@ -95,6 +96,9 @@ class NotifList(
     private val pendingDismiss = HashSet<String>()
     private var replying: Pair<String, Int>? = null
     private var runningRevealed = false
+
+    /** Floating lock cards start with one real card and open into the original list. */
+    var floatingCollapsed: Boolean = floatingLock
 
     /**
      * Lock screen only: room between the clock and New. The lock-screen view sizes it so that,
@@ -289,13 +293,13 @@ class NotifList(
         // Live state first, like the system shade: calls, then media players.
         s.calls.forEach { card(it, CardView.Style.FULL) }
         featuredId = null
-        if (onLock && s.calls.isEmpty() && s.media.isNotEmpty() && !redacted(s.media[0])) {
+        if (onLock && !floatingLock && s.calls.isEmpty() && s.media.isNotEmpty() && !redacted(s.media[0])) {
             featuredId = "mp:${s.media[0].key}"
             rows += Row("art", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, artRoom) }
         }
         s.media.forEach { player(it) }
         // On the lock screen, the clock's room: the rest of the list unfolds from the Pile below it.
-        if (onLock) rows += Row("sp", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, gap) }
+        if (onLock && !floatingLock) rows += Row("sp", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, gap) }
 
         // A conversation that lists its messages is split by message: those since its split (the
         // check; for a Priority app its last open or the time limit; for a pinned chat, none) stack
@@ -428,7 +432,43 @@ class NotifList(
         }
 
         parsed.keys.retainAll(all.mapTo(HashSet()) { it.key })
-        reconcile(rows)
+        if (floatingLock && floatingCollapsed) {
+            // Keep the original priority/new Pile card and media above it. The window
+            // wraps only these rows; the native keyguard remains responsible for the sensor.
+            val notifications = rows.filter { r ->
+                listOf("c:", "m:", "as:", "cs:").any { r.id.startsWith(it) }
+            }
+            val media = rows.filter { it.id.startsWith("mp:") }
+            val runningRow = rows.firstOrNull { it.id == "p:running" }
+            val front = notifications.firstOrNull { it.id in pileIds } ?: notifications.firstOrNull()
+            val compact = ArrayList<Row>()
+            media.firstOrNull()?.let { compact += it }
+            if (front != null) compact += front
+            else if (media.isEmpty() && runningRow != null) compact += runningRow
+
+            // Count hidden notification rows/stacks, not messages inside an already visible stack.
+            val remaining = (notifications.size - if (front != null) 1 else 0) +
+                (media.size - if (media.isNotEmpty()) 1 else 0) +
+                if (runningRow != null && (front != null || media.isNotEmpty())) 1 else 0
+            if (compact.isNotEmpty() && remaining > 0) {
+                // Reuse the original LockPile sliver palette, rounded lower corners and count chip.
+                for (i in 1..minOf(2, remaining)) {
+                    compact += Row("floating-sliver:$i", { View(ctx) }) { v ->
+                        v.background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(if (i == 1) pal.sliver1 else pal.sliver2)
+                            val rr = dp(if (i == 1) 14 else 12).toFloat()
+                            cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, rr, rr, rr, rr)
+                        }
+                        v.layoutParams = LinearLayout.LayoutParams(-1, dp(7)).apply {
+                            leftMargin = dp(i * 14)
+                            rightMargin = dp(i * 14)
+                        }
+                    }
+                }
+                compact += pill("floating-more", ctx.getString(R.string.more_in_stack, remaining)) { }
+            }
+            reconcile(compact)
+        } else reconcile(rows)
     }
 
     /** A card's [Content] as last worked out: see [contentOf]. */
@@ -643,7 +683,7 @@ class NotifList(
             return
         }
         // A call screen shows over the lock screen, as from the system shade, so going back to the call needs no unlock.
-        if (onLock && e.kind == Kind.CALL) {
+        if (onLock && !floatingLock && e.kind == Kind.CALL) {
             if (source.open(host.context, e)) host.launched()
             return
         }
@@ -661,6 +701,10 @@ class NotifList(
 
     override fun onAction(e: Entry, id: String, index: Int) {
         val a = e.n.actions?.getOrNull(index) ?: return
+        if (floatingLock && (Act.replyInput(a) != null || e.kind != Kind.MEDIA)) {
+            host.guarded { }
+            return
+        }
         if (Act.replyInput(a) != null) {
             if (onLock && Act.needsUnlock(a)) {
                 host.guarded { host.replyElsewhere(e, index) }
@@ -716,6 +760,7 @@ class NotifList(
     private fun live(e: Entry) = source.get(e.key) ?: e
 
     override fun onViewImages(anchor: View, e: Entry, items: List<Viewable>, start: Int) {
+        if (floatingLock) { host.guarded { }; return }
         val viewer = ImageViewer.show(anchor, items, start, object : ImageViewer.Actions {
             override fun share(start: (finished: (launched: Boolean) -> Unit) -> Unit) = host.guardedUntil(start)
 
@@ -725,6 +770,7 @@ class NotifList(
     }
 
     override fun onPreview(anchor: View, e: Entry, c: Content, at: Long) {
+        if (floatingLock) { host.guarded { }; return }
         // A message's Preview lasts while that message does (new ones may arrive meanwhile);
         // any other notification's, while what it shows is unchanged.
         val message = c.messages.singleOrNull()?.id
