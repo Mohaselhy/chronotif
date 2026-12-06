@@ -273,7 +273,7 @@ class NotifList(
                     it.content = contentOf(e, r)
                 }
             }
-            rows += Row.drawn("c:${e.key}", { CardView(ctx, this) }, look, ::drawCard)
+            rows += Row.drawn("c:${e.key}", { CardView(ctx, this, inlineLockDetails = floatingLock) }, look, ::drawCard)
         }
 
         fun player(e: Entry) {
@@ -576,6 +576,9 @@ class NotifList(
             v.card.showCount(0)
             v.card.tapOverride = {
                 openStacks += stackId
+                if (floatingLock && !top.c.redacted) {
+                    expanded += top.msgs?.singleOrNull()?.let { "${top.e.key}#${it.id}" } ?: top.e.key
+                }
                 render()
                 source.noticed(CardSource.Noticed.STACK_OPENED)
             }
@@ -629,6 +632,7 @@ class NotifList(
                 v.card.showCount(msgs.size)
                 v.card.tapOverride = {
                     openStacks += stackId
+                    if (floatingLock && !c.redacted) expanded += "${e.key}#${latest.id}"
                     render()
                     source.noticed(CardSource.Noticed.STACK_OPENED)
                 }
@@ -649,7 +653,7 @@ class NotifList(
     ): Row {
         val id = "${e.key}#${m.id}"
         val look = {
-            MessageLook(e, c.redacted, m.id, m.time, style, open = id in expanded || (latest && e.key in expanded),
+            MessageLook(e, c.redacted, m.id, m.time, style, open = !c.redacted && (id in expanded || (latest && e.key in expanded)),
                 reply = replying?.takeIf { it.first == id || (latest && it.first == e.key) }?.second ?: -1,
                 ago = Ui.relTime(ctx, m.time, today), name = conversationName(e), icons = Apps.generation)
                 .also {
@@ -660,7 +664,7 @@ class NotifList(
         }
         // The row's id holds the notification's key and the message's, so the view keeps its message.
         val make = {
-            CardView(ctx, this).apply {
+            CardView(ctx, this, inlineLockDetails = floatingLock).apply {
                 // Android cannot cancel one message inside a grouped notification.
                 // With explicit opt-in, dismiss the whole clearable notification instead.
                 swipeAllowed = { !syncLockDismiss() || e.clearable }
@@ -689,6 +693,11 @@ class NotifList(
     }
 
     override fun onToggleExpand(e: Entry, id: String) {
+        if (floatingLock) {
+            val current = source.get(e.key) ?: return
+            if (!LockPolicy.allowsFloatingCards(ctx) ||
+                LockPolicy.visibility(ctx, current) != LockPolicy.Vis.SHOW) return
+        }
 
         // A latest message card can be open under the notification's key (focus); closing closes both.
         val wasOpen = expanded.remove(id) or (id.startsWith("${e.key}#") && expanded.remove(e.key))
