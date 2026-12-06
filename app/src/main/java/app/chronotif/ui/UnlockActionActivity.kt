@@ -28,10 +28,21 @@ class UnlockActionActivity : Activity() {
         private var pending: Request? = null
         private const val MAX_AGE = 30_000L
 
+        // Only the originating profile and application may supply this destructive action.
+        private fun eligibleDelete(entry: Entry, action: Notification.Action): Boolean {
+            val pi = action.actionIntent ?: return false
+            return android.os.Build.VERSION.SDK_INT >= 31 &&
+                !entry.isSample && entry.sbn.user == android.os.Process.myUserHandle() &&
+                pi.creatorUserHandle == entry.sbn.user && pi.creatorPackage == entry.pkg &&
+                action.remoteInputs.isNullOrEmpty() && action.dataOnlyRemoteInputs.isNullOrEmpty() &&
+                (action.semanticAction == Notification.Action.SEMANTIC_ACTION_DELETE ||
+                    action.title?.toString()?.trim()?.let { it.equals("Delete", ignoreCase = true) || it == "حذف" } == true)
+        }
+
         internal fun request(context: Context, entry: Entry, action: Notification.Action): Boolean {
             if (!BuildConfig.CUSTOM || entry.isSample || !LockPolicy.allowsFloatingCards(context) ||
                 LockPolicy.visibility(context, entry) != LockPolicy.Vis.SHOW ||
-                !action.remoteInputs.isNullOrEmpty() || action.actionIntent == null) return false
+                !eligibleDelete(entry, action)) return false
             pending = Request(entry.key, action, SystemClock.elapsedRealtime())
             return try {
                 context.startActivity(Intent(context, UnlockActionActivity::class.java)
@@ -88,15 +99,15 @@ class UnlockActionActivity : Activity() {
             return
         }
         val e = CardSource.Real.get(r.key)
-        val live = e?.n?.actions?.firstOrNull {
+        val live = e?.let { entry -> entry.n.actions?.firstOrNull {
             it.actionIntent == r.action.actionIntent && it.title?.toString() == r.action.title?.toString() &&
-                it.semanticAction == r.action.semanticAction && it.remoteInputs.isNullOrEmpty()
-        }
+                it.semanticAction == r.action.semanticAction && eligibleDelete(entry, it)
+        } }
         val reason = when {
             !CardSource.Real.connected -> R.string.notification_action_listener_missing
             e == null -> R.string.notification_action_gone
             e.isSample || e.sbn.user != android.os.Process.myUserHandle() -> R.string.notification_action_user_mismatch
-            live == null -> R.string.notification_action_changed
+            live == null || !eligibleDelete(e, live) -> R.string.notification_action_changed
             else -> null
         }
         if (reason == null && e != null && live != null) {
