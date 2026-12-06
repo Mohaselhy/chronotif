@@ -99,18 +99,26 @@ object Act {
             !LockPolicy.allowsFloatingCards(context) ||
             LockPolicy.visibility(context, e) != LockPolicy.Vis.SHOW)
             return R.string.action_diag_unavailable
-        if (e.sbn.user != android.os.Process.myUserHandle())
-            return R.string.action_diag_profile
-        if (a.isAuthenticationRequired || !a.remoteInputs.isNullOrEmpty())
-            return R.string.action_diag_system
-        val pi = a.actionIntent ?: return R.string.action_diag_unavailable
-        if (pi.creatorUserHandle != e.sbn.user || pi.creatorPackage != e.pkg || pi.isActivity ||
-            (!pi.isBroadcast && !pi.isService && !pi.isForegroundService))
-            return R.string.action_diag_system
+        val pi = a.actionIntent
         val km = context.getSystemService(android.app.KeyguardManager::class.java)
-        if (e.kind != app.chronotif.core.Kind.MEDIA && km.isDeviceSecure)
-            return R.string.action_diag_local_policy
-        return null
+        val reason = app.chronotif.core.FloatingActionPolicy.block(
+            sameProfile = e.sbn.user == android.os.Process.myUserHandle(),
+            requiresAuthentication = a.isAuthenticationRequired,
+            hasRemoteInput = !a.remoteInputs.isNullOrEmpty(),
+            hasIntent = pi != null,
+            sameCreator = pi != null && pi.creatorUserHandle == e.sbn.user && pi.creatorPackage == e.pkg,
+            backgroundOnly = pi != null && !pi.isActivity &&
+                (pi.isBroadcast || pi.isService || pi.isForegroundService),
+            media = e.kind == app.chronotif.core.Kind.MEDIA,
+            secure = km.isDeviceSecure,
+        )
+        return when (reason) {
+            app.chronotif.core.FloatingActionPolicy.Block.PROFILE -> R.string.action_diag_profile
+            app.chronotif.core.FloatingActionPolicy.Block.SYSTEM -> R.string.action_diag_system
+            app.chronotif.core.FloatingActionPolicy.Block.UNAVAILABLE -> R.string.action_diag_unavailable
+            app.chronotif.core.FloatingActionPolicy.Block.LOCAL_POLICY -> R.string.action_diag_local_policy
+            null -> null
+        }
     }
 
     /** Send the existing background action without lending activity-launch privileges. */
