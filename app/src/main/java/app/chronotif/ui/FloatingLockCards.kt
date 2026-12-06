@@ -122,7 +122,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             setBackgroundColor(Color.TRANSPARENT)
         }
         val scroll = CardScroll(context, g.bottom - g.top, g.collapsedHeight, { expanded },
-            { setExpanded(true) }, { setExpanded(false) }).apply {
+            { detail -> setExpanded(true, detail) }, { setExpanded(false) }).apply {
             setBackgroundColor(Color.TRANSPARENT)
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -145,17 +145,30 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             main.post(watchdog)
         } catch (_: RuntimeException) { hideAll() }
     }
-    private fun setExpanded(value: Boolean) {
+    private fun setExpanded(value: Boolean, openFront: Boolean = false) {
         if (!allowed()) { hideAll(); return }
         val v = panel ?: return
         val cards = list ?: return
         val rows = rowsView ?: return
         if (expanded == value) return
+        val frontId = if (value && openFront) {
+            (0 until rows.childCount).map { rows.getChildAt(it) }
+                .firstOrNull { it is CardView || it is StackView || it.tag == "p:running" }?.tag
+        } else null
         expanded = value
         cards.resetUi()
         cards.floatingCollapsed = !value
         cards.render()
         if (rows.childCount == 0) { closePanel(); return }
+        // Invoke only the original visible card's inline expansion, never an action chip.
+        if (frontId != null && allowed()) {
+            val front = (0 until rows.childCount).map { rows.getChildAt(it) }
+                .firstOrNull { it.tag == frontId }
+            when (front) {
+                is CardView -> front.performClick()
+                is StackView -> front.card.performClick()
+            }
+        }
         v.scrollTo(0, 0)
         v.requestLayout()
         if (ValueAnimator.areAnimatorsEnabled()) {
@@ -205,7 +218,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         refresh(ownUiClear)
     }
     private class CardScroll(ctx: Context, private val maxHeight: Int, private val collapsedHeight: Int,
-        private val expanded: () -> Boolean, private val open: () -> Unit, private val close: () -> Unit) : ScrollView(ctx) {
+        private val expanded: () -> Boolean, private val open: (Boolean) -> Unit, private val close: () -> Unit) : ScrollView(ctx) {
         private var x = 0f
         private var y = 0f
         private var atTop = false
@@ -248,7 +261,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         override fun performClick(): Boolean {
             if (!expanded()) {
                 super.performClick()
-                open()
+                open(true)
                 return true
             }
             return super.performClick()
@@ -301,7 +314,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                                 cancel.recycle()
                                 mediaCancelled = true
                             }
-                            performClick()
+                            if (swipe) open(false) else performClick()
                         }
                         single = false
                     }

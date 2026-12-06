@@ -234,6 +234,10 @@ class CardView(context: Context, private val cb: CardCallbacks, private val inli
         if (showApp) app.text = listOfNotNull(c.appName, c.subText).joinToString(" · ")
 
         title.text = c.title
+        if (inlineLockDetails) {
+            title.maxLines = if (expanded && !c.redacted) Int.MAX_VALUE else 1
+            title.ellipsize = if (expanded && !c.redacted) null else android.text.TextUtils.TruncateAt.END
+        }
         time.text = if (e.kind != Kind.NOTIFICATION) "" else Ui.relTime(context, at, today)
 
         val acts = if (c.redacted) emptyList() else e.n.actions.orEmpty().take(3)
@@ -245,6 +249,7 @@ class CardView(context: Context, private val cb: CardCallbacks, private val inli
         val newMessages = if (expanded) emptyList() else c.messagesSince(newSince)
         val shownLines = when {
             expanded && c.lines.size > 1 -> c.lines.indices.toList()
+            expanded && inlineLockDetails && c.lines.size == 1 && c.lines.first().toString() != (c.bigText ?: c.text)?.toString() -> c.lines.indices.toList()
             newMessages.size > 1 -> (c.lines.size - newMessages.size until c.lines.size).toList()
             else -> emptyList()
         }
@@ -414,8 +419,8 @@ class CardView(context: Context, private val cb: CardCallbacks, private val inli
 
 /** A collapsed EARLIER stack: the newest card with the rest peeking out underneath. */
 @SuppressLint("ViewConstructor")
-class StackView(context: Context, cb: CardCallbacks) : FrameLayout(context) {
-    val card = CardView(context, cb)
+class StackView(context: Context, cb: CardCallbacks, inlineLockDetails: Boolean = false) : FrameLayout(context) {
+    val card = CardView(context, cb, inlineLockDetails)
     private val pal = Palette(context)
     private val sliver1 = View(context)
     private val sliver2 = View(context)

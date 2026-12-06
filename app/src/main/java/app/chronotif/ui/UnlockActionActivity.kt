@@ -89,14 +89,20 @@ class UnlockActionActivity : Activity() {
         }
         val e = CardSource.Real.get(r.key)
         val live = e?.n?.actions?.firstOrNull {
-            it.actionIntent == r.action.actionIntent && it.title == r.action.title &&
+            it.actionIntent == r.action.actionIntent && it.title?.toString() == r.action.title?.toString() &&
                 it.semanticAction == r.action.semanticAction && it.remoteInputs.isNullOrEmpty()
         }
-        if (e != null && live != null && !e.isSample && CardSource.Real.connected &&
-            e.sbn.user == android.os.Process.myUserHandle()) {
+        val reason = when {
+            !CardSource.Real.connected -> R.string.notification_action_listener_missing
+            e == null -> R.string.notification_action_gone
+            e.isSample || e.sbn.user != android.os.Process.myUserHandle() -> R.string.notification_action_user_mismatch
+            live == null -> R.string.notification_action_changed
+            else -> null
+        }
+        if (reason == null && e != null && live != null) {
             CardSource.Real.action(this, e, live)
-        } else {
-            Toast.makeText(this, R.string.notification_action_failed, Toast.LENGTH_SHORT).show()
+        } else if (reason != null) {
+            Toast.makeText(this, reason, Toast.LENGTH_LONG).show()
         }
         finish()
     }

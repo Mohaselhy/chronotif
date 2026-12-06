@@ -146,7 +146,7 @@ interface CardSource {
             // Recheck the live notification so an updated/removed action is not sent.
             val current = get(e.key)
             val live = current?.n?.actions?.firstOrNull {
-                it.actionIntent == a.actionIntent && it.title == a.title &&
+                it.actionIntent == a.actionIntent && it.title?.toString() == a.title?.toString() &&
                     it.semanticAction == a.semanticAction
             }
             val km = context.getSystemService(android.app.KeyguardManager::class.java)
@@ -157,8 +157,14 @@ interface CardSource {
                 Prefs.markOpened(e.key)
                 count(Usage.Count.ACTION_TAPPED)
             } else if (BuildConfig.CUSTOM) {
-                android.widget.Toast.makeText(context, R.string.notification_action_failed,
-                    android.widget.Toast.LENGTH_SHORT).show()
+                val reason = when {
+                    blocked -> R.string.notification_action_still_locked
+                    current == null -> R.string.notification_action_gone
+                    live == null -> R.string.notification_action_changed
+                    else -> R.string.notification_action_failed
+                }
+                android.widget.Toast.makeText(context, reason,
+                    android.widget.Toast.LENGTH_LONG).show()
             }
             // Delivery is not proof of reading a conversation or stopping a service.
             // Let Android's notification listener report the real update/removal.

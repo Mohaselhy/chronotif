@@ -570,7 +570,7 @@ class NotifList(
             return
         }
         entries.forEach { shownUpTo = maxOf(shownUpTo, it.alertTime) }
-        rows += Row("as:$stackId", { StackView(ctx, this) }) { v ->
+        rows += Row("as:$stackId", { StackView(ctx, this, inlineLockDetails = floatingLock) }) { v ->
             v as StackView
             v.bind(stack.size)
             v.card.showCount(0)
@@ -626,7 +626,7 @@ class NotifList(
                 }
                 msgs.asReversed().forEach { rows += messageCard(stackId, e, c, it, it.id == newest, CardView.Style.FULL, today) }
             }
-            else -> rows += Row("cs:$stackId", { StackView(ctx, this) }) { v ->
+            else -> rows += Row("cs:$stackId", { StackView(ctx, this, inlineLockDetails = floatingLock) }) { v ->
                 v as StackView
                 v.bind(msgs.size)
                 v.card.showCount(msgs.size)
@@ -712,7 +712,7 @@ class NotifList(
             val current = source.get(e.key) ?: return
             val live = current.n.actions?.getOrNull(index) ?: return
             if (source === CardSource.Real && LockPolicy.visibility(ctx, current) == LockPolicy.Vis.SHOW &&
-                live.actionIntent == a.actionIntent && live.title == a.title &&
+                live.actionIntent == a.actionIntent && live.title?.toString() == a.title?.toString() &&
                 live.semanticAction == a.semanticAction)
                 host.requestActionUnlock(current, live)
             return
