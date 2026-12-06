@@ -887,6 +887,27 @@ class SetupActivity : Activity() {
             }
             accentRow(preview)
         }
+        if (app.chronotif.BuildConfig.CUSTOM) {
+            val floatingPreview = FloatingCardPreview(this)
+            group(R.string.floating_appearance_group) {
+                item(null, content = floatingPreview)
+                segmented(R.string.floating_card_shape, floatingShapeLabels().map { getString(it) },
+                    Prefs.floatingCardShape, note = getString(R.string.floating_card_shape_desc)) {
+                    Prefs.floatingCardShape = it
+                    floatingPreview.refresh()
+                }
+                slider(R.string.floating_card_font, 10, Prefs.floatingCardFont - 12,
+                    label = { getString(R.string.floating_card_font_value, it + 12) }) {
+                    Prefs.floatingCardFont = it + 12
+                    floatingPreview.refresh()
+                }
+                slider(R.string.floating_action_gap, 16, Prefs.floatingActionGap - 8,
+                    label = { getString(R.string.floating_action_gap_value, it + 8) }) {
+                    Prefs.floatingActionGap = it + 8
+                    floatingPreview.refresh()
+                }
+            }
+        }
         footnote(getString(R.string.appearance_lock_note))
     }
 
@@ -894,6 +915,9 @@ class SetupActivity : Activity() {
      * The Accent colour in one line: the wallpaper's, the fixed ones, then the colour picker,
      * shrunk to fit a narrow screen rather than wrapping.
      */
+    private fun floatingShapeLabels() = listOf(
+        R.string.floating_shape_classic, R.string.floating_shape_rounded, R.string.floating_shape_pill)
+
     private fun accentRow(preview: AppearancePreview) {
         val fixed = accents.filter { it.first != Appearance.Accent.CUSTOM }
         val count = fixed.size + 1
@@ -1694,6 +1718,7 @@ class SetupActivity : Activity() {
             "auto_update_notice" -> Prefs.autoUpdate && !Prefs.autoUpdateNoticed
             "haptics_off" -> !app.chronotif.Haptics.on(this)
             "lens_missing" -> !app.chronotif.GoogleLens.installed(this)
+            "custom" -> app.chronotif.BuildConfig.CUSTOM
             else -> error("Unknown when in settings_search.xml")
         }
         try {
@@ -1722,6 +1747,8 @@ class SetupActivity : Activity() {
                                 R.string.appearance_blur -> blurLabel(Prefs.blur)
                                 R.string.appearance_dim -> getString(R.string.appearance_dim, dimNow())
                                 R.string.appearance_opacity -> getString(R.string.appearance_opacity, Prefs.cardOpacity)
+                                R.string.floating_card_font -> getString(R.string.floating_card_font_value, Prefs.floatingCardFont)
+                                R.string.floating_action_gap -> getString(R.string.floating_action_gap_value, Prefs.floatingActionGap)
                                 else -> getString(title)
                             }
                             val desc = when (title) {
@@ -1778,6 +1805,7 @@ class SetupActivity : Activity() {
             R.string.swipe_to_clear -> onOff(Prefs.swipeToClear)
             R.string.appearance_style -> styleName()
             R.string.appearance_card_colour -> picked(cardColours, Prefs.cardColour)
+            R.string.floating_card_shape -> getString(floatingShapeLabels()[Prefs.floatingCardShape])
             R.string.appearance_accent -> picked(accents, Prefs.accent)
             R.string.animation_speed -> getString(when (Prefs.animationSpeed) {
                 Prefs.ANIMATION_NORMAL -> R.string.animation_normal

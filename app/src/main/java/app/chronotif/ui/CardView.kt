@@ -81,6 +81,9 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var id = ""
     private var at = 0L
     private var style: Style? = null
+    private var cardExpanded = false
+    private var appliedRadius = -1f
+    private var appliedColour = 0
     private var replyIndex = -1
 
     /** Owners (e.g. a collapsed stack) can redirect gestures. */
@@ -192,9 +195,11 @@ class CardView(context: Context, private val cb: CardCallbacks,
             more.addView(inlinePhotos, Ui.lp())
         }
         more.addView(progress, Ui.lp().apply { topMargin = dp(8) })
-        more.addView(actions, Ui.lp().apply { topMargin = dp(10) })
+        if (!inlineLockDetails) more.addView(actions, Ui.lp().apply { topMargin = dp(10) })
         more.addView(reply, Ui.lp().apply { topMargin = dp(10) })
         addView(more, Ui.lp().apply { marginStart = dp(48) })
+        // Use the full inner width for actions, not just the text column.
+        if (inlineLockDetails) addView(actions, Ui.lp().apply { topMargin = dp(10) })
 
         setOnClickListener {
             val tap = tapOverride
@@ -215,6 +220,27 @@ class CardView(context: Context, private val cb: CardCallbacks,
             true
         }
         setOnTouchListener(swipe)
+    }
+
+    private fun cardFont(base: Float): Float =
+        if (inlineLockDetails) FloatingCardAppearance.font(base, Prefs.floatingCardFont) else base
+
+    private fun paintCard(w: Int, h: Int) {
+        val s = style ?: return
+        val classic = dp(if (s == Style.COMPACT) 18 else 22).toFloat()
+        val radius = if (inlineLockDetails) FloatingCardAppearance.radius(
+            Prefs.floatingCardShape, classic, dp(30).toFloat(), dp(36).toFloat(), w, h, cardExpanded
+        ) else classic
+        val colour = if (s == Style.RECEDED) pal.cardReceded else pal.card
+        if (radius == appliedRadius && colour == appliedColour) return
+        appliedRadius = radius
+        appliedColour = colour
+        background = Ui.pressable(colour, radius, pal.ripple)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        paintCard(w, h)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -248,18 +274,21 @@ class CardView(context: Context, private val cb: CardCallbacks,
         current = c
         if (keyChanged) swipe.reset(this)
 
+        cardExpanded = expanded
         if (this.style != style) {
             this.style = style
-            val radius = dp(if (style == Style.COMPACT) 18 else 22).toFloat()
-            background = Ui.pressable(if (style == Style.RECEDED) pal.cardReceded else pal.card, radius, pal.ripple)
             val iconSize = dp(when (style) { Style.FULL -> 36; Style.RECEDED -> 32; Style.COMPACT -> 28 })
             iconBox.layoutParams = (iconBox.layoutParams as LayoutParams).apply { width = iconSize; height = iconSize }
-            val textSp = if (style == Style.FULL) 15f else 14f
-            title.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
-            body.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
-            val vpad = dp(if (style == Style.FULL) 12 else 10)
-            setPadding(dp(14), vpad, dp(14), vpad)
         }
+        val textSp = cardFont(if (style == Style.FULL) 15f else 14f)
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
+        body.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
+        app.setTextSize(TypedValue.COMPLEX_UNIT_SP, cardFont(12f))
+        time.setTextSize(TypedValue.COMPLEX_UNIT_SP, cardFont(13f))
+        val hpad = dp(if (inlineLockDetails) FloatingCardAppearance.padding(Prefs.floatingCardShape) else 14)
+        val vpad = dp(if (style == Style.FULL) 12 else 10)
+        if (paddingLeft != hpad || paddingTop != vpad) setPadding(hpad, vpad, hpad, vpad)
+        paintCard(width, height)
 
         iconBox.bind(e, c)
 
@@ -314,7 +343,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
             detailText = textKey
             details.reading = inlineExpanded
             detailBody.text = if (inlineExpanded) bodyText else null
-            detailBody.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (style == Style.FULL) 15f else 14f)
+            detailBody.setTextSize(TypedValue.COMPLEX_UNIT_SP, cardFont(if (style == Style.FULL) 15f else 14f))
             detailBody.setSingleLine(false)
             detailBody.setHorizontallyScrolling(false)
             detailBody.maxLines = Int.MAX_VALUE
@@ -411,9 +440,15 @@ class CardView(context: Context, private val cb: CardCallbacks,
         // Physical right, even in an RTL locale. Only the row with a read button changes.
         actions.layoutDirection = if (readOnRight) View.LAYOUT_DIRECTION_LTR else View.LAYOUT_DIRECTION_INHERIT
         actions.gravity = if (readOnRight) Gravity.RIGHT else Gravity.START
-        if (expanded) displayIndices.forEach { originalIndex ->
+        if (expanded) displayIndices.forEachIndexed { position, originalIndex ->
             val chip = actionChip(acts[originalIndex], e, originalIndex)
-            val lp = if (readOnRight && originalIndex != markReadIndex) {
+            val lp = if (inlineLockDetails) {
+                val gap = if (position == displayIndices.lastIndex) 0 else dp(Prefs.floatingActionGap)
+                LayoutParams(0, LayoutParams.WRAP_CONTENT,
+                    if (originalIndex == markReadIndex && displayIndices.size > 1) 1.35f else 1f).apply {
+                    marginEnd = gap
+                }
+            } else if (readOnRight && originalIndex != markReadIndex) {
                 // Reserve the read button's natural width; fit the remaining buttons beside it.
                 LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(8) }
             } else {
@@ -445,7 +480,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         if (inlineLockDetails) details.visibility = if (hasDetails) VISIBLE else GONE
         more.visibility =
             if (hasDetails || progress.visibility == VISIBLE ||
-                actions.visibility == VISIBLE || reply.visibility == VISIBLE
+                (!inlineLockDetails && actions.visibility == VISIBLE) || reply.visibility == VISIBLE
             ) VISIBLE else GONE
     }
 
@@ -453,20 +488,30 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val label = a.title?.takeIf { it.isNotBlank() }
         val click = OnClickListener { cb.onAction(e, id, index) }
         val chip: View = if (label != null) {
-            Ui.text(context, 14f, pal.text, bold = true, lines = 1).apply {
+            Ui.text(context, if (inlineLockDetails) cardFont(14f).coerceAtMost(18f) else 14f,
+                pal.text, bold = true, lines = if (inlineLockDetails) 2 else 1).apply {
                 text = label
                 gravity = Gravity.CENTER
-                setPadding(dp(14), 0, dp(14), 0)
+                contentDescription = label
+                if (inlineLockDetails) {
+                    minHeight = dp(40)
+                    setPadding(dp(6), dp(6), dp(6), dp(6))
+                } else setPadding(dp(14), 0, dp(14), 0)
             }
         } else {
             ImageView(context).apply {
                 setImageDrawable(Apps.actionIcon(context, a))
                 imageTintList = ColorStateList.valueOf(pal.text)
-                setPadding(dp(14), dp(7), dp(14), dp(7))
+                if (inlineLockDetails) {
+                    minimumHeight = dp(40)
+                    maxHeight = dp(48)
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    setPadding(dp(6), dp(7), dp(6), dp(7))
+                } else setPadding(dp(14), dp(7), dp(14), dp(7))
                 contentDescription = a.title
             }
         }
-        chip.background = Ui.pressable(pal.chip, dp(17).toFloat(), pal.ripple)
+        chip.background = Ui.pressable(pal.chip, dp(if (inlineLockDetails) 20 else 17).toFloat(), pal.ripple)
         chip.setOnClickListener(click)
         return chip
     }

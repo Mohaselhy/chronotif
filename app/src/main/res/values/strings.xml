@@ -783,4 +783,16 @@
     <string name="notification_action_changed">Notification action changed during unlock. Try from the system panel.</string>
     <string name="notification_action_still_locked">Device is still locked. Try after unlocking.</string>
     <string name="floating_action_system_only">Use the Samsung system notification panel for this action.</string>
+    <string name="floating_appearance_group">Floating card appearance</string>
+    <string name="floating_card_shape">Card shape</string>
+    <string name="floating_card_shape_desc">Pill uses capsule ends when collapsed and softer rounded corners when expanded.</string>
+    <string name="floating_shape_classic">Classic</string>
+    <string name="floating_shape_rounded">Rounded</string>
+    <string name="floating_shape_pill">Pill</string>
+    <string name="floating_card_font">Notification font size</string>
+    <string name="floating_card_font_value">Notification font size: %1$d sp</string>
+    <string name="floating_action_gap">Action button spacing</string>
+    <string name="floating_action_gap_value">Action button spacing: %1$d dp</string>
+    <string name="floating_preview_reply">Reply</string>
+    <string name="floating_preview_read">Mark as read</string>
 </resources>

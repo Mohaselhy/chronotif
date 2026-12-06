@@ -66,6 +66,11 @@
             <setting title="@string/appearance_card_colour" summary="@string/appearance_card_colour_desc" />
             <setting title="@string/appearance_accent" />
         </group>
+        <group heading="@string/floating_appearance_group" when="custom">
+            <setting title="@string/floating_card_shape" summary="@string/floating_card_shape_desc" />
+            <setting title="@string/floating_card_font" />
+            <setting title="@string/floating_action_gap" />
+        </group>
     </section>
 
     <section name="HANDLE">
