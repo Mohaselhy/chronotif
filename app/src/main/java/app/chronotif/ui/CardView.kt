@@ -258,7 +258,14 @@ class CardView(context: Context, private val cb: CardCallbacks, private val inli
         }
         time.text = if (e.kind != Kind.NOTIFICATION) "" else Ui.relTime(context, at, today)
 
-        val acts = if (c.redacted) emptyList() else e.n.actions.orEmpty().take(3)
+        val acts = if (c.redacted) emptyList() else e.n.actions.orEmpty().toList()
+        // Reorder presentation only. Callbacks must keep the original Android action index.
+        val markReadIndex = if (inlineLockDetails) {
+            acts.indexOfFirst { it.semanticAction == android.app.Notification.Action.SEMANTIC_ACTION_MARK_AS_READ }
+                .takeIf { it >= 0 }
+                ?: acts.indexOfFirst { app.chronotif.core.ActionButtonOrder.readLabel(it.title?.toString()) }
+        } else -1
+        val displayIndices = app.chronotif.core.ActionButtonOrder.indices(acts.size, markReadIndex)
         val canExpand = !c.redacted && (c.expandable || acts.isNotEmpty() || inlineLockDetails)
         chevron.visibility = if (canExpand) VISIBLE else GONE
         chevron.rotation = if (expanded) 180f else 0f
@@ -379,14 +386,27 @@ class CardView(context: Context, private val cb: CardCallbacks, private val inli
         }
 
         actions.removeAllViews()
-        if (expanded && acts.isNotEmpty()) acts.forEachIndexed { i, a ->
-            actions.addView(actionChip(a, e, i), Ui.lp(LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = dp(8) })
+        val readOnRight = markReadIndex in displayIndices
+        // Physical right, even in an RTL locale. Only the row with a read button changes.
+        actions.layoutDirection = if (readOnRight) View.LAYOUT_DIRECTION_LTR else View.LAYOUT_DIRECTION_INHERIT
+        actions.gravity = if (readOnRight) Gravity.RIGHT else Gravity.START
+        if (expanded) displayIndices.forEach { originalIndex ->
+            val chip = actionChip(acts[originalIndex], e, originalIndex)
+            val lp = if (readOnRight && originalIndex != markReadIndex) {
+                // Reserve the read button's natural width; fit the remaining buttons beside it.
+                LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(8) }
+            } else {
+                Ui.lp(LayoutParams.WRAP_CONTENT, dp(34)).apply {
+                    marginEnd = if (readOnRight) 0 else dp(8)
+                }
+            }
+            actions.addView(chip, lp)
         }
         actions.visibility = if (actions.childCount > 0) VISIBLE else GONE
 
         val wasReplying = this.replyIndex >= 0 && reply.visibility == VISIBLE
         this.replyIndex = if (expanded) replyIndex else -1
-        val replying = this.replyIndex >= 0 && this.replyIndex < acts.size
+        val replying = this.replyIndex in displayIndices
         reply.visibility = if (replying) VISIBLE else GONE
         if (replying) {
             replyInput.hint = Act.replyInput(acts[this.replyIndex])?.label ?: context.getString(R.string.reply_hint)
