@@ -86,6 +86,12 @@ object LockPolicy {
         }
     }
 
+    /** A deliberate request is independent of notification count, never system privacy. */
+    fun allowsOnDemand(context: Context): Boolean =
+        Prefs.enabled && Prefs.lockOnDemand && NotifStore.connected &&
+            context.getSystemService(KeyguardManager::class.java).isKeyguardLocked &&
+            systemShowsNotifications(context) && !busy(context)
+
     /**
      * Whether a Media player is playing. Its session says so when it shares one; otherwise the
      * ongoing flag does, which players drop when paused.

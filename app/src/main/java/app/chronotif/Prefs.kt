@@ -522,6 +522,30 @@ object Prefs {
         get() = sp.getInt("lock_mode", LOCK_ALWAYS)
         set(v) = sp.edit().putInt("lock_mode", v).apply()
 
+    var lockOnDemand: Boolean
+        get() = sp.getBoolean("lock_on_demand", true)
+        set(v) = sp.edit().putBoolean("lock_on_demand", v).apply()
+
+    var lockTriggerX: Int
+        get() = sp.getInt("lock_trigger_x", 50).coerceIn(10, 90)
+        set(v) = sp.edit().putInt("lock_trigger_x", v.coerceIn(10, 90)).apply()
+
+    var lockTriggerY: Int
+        get() = sp.getInt("lock_trigger_zone_y", 60).coerceIn(45, 72)
+        set(v) = sp.edit().putInt("lock_trigger_zone_y", v.coerceIn(45, 72)).apply()
+
+    var lockTriggerWidth: Int
+        get() = sp.getInt("lock_trigger_zone_width", 46).coerceIn(20, 60)
+        set(v) = sp.edit().putInt("lock_trigger_zone_width", v.coerceIn(20, 60)).apply()
+
+    var lockTriggerHeight: Int
+        get() = sp.getInt("lock_trigger_zone_height", 36).coerceIn(12, 36)
+        set(v) = sp.edit().putInt("lock_trigger_zone_height", v.coerceIn(12, 36)).apply()
+
+    var lockTriggerTap: Boolean
+        get() = sp.getBoolean("lock_trigger_tap", true)
+        set(v) = sp.edit().putBoolean("lock_trigger_tap", v).apply()
+
     var lockHideContent: Boolean
         get() = sp.getBoolean("lock_hide_content", false)
         set(v) = sp.edit().putBoolean("lock_hide_content", v).apply()

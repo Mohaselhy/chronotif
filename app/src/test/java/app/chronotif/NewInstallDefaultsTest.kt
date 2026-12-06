@@ -25,6 +25,19 @@ class NewInstallDefaultsTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
     private val saved get() = context.getSharedPreferences("chronotif", Context.MODE_PRIVATE)
 
+    @Test
+    fun onDemandPreferencesAreBoundedAndPersisted() {
+        Prefs.init(context)
+        assertTrue(Prefs.lockOnDemand)
+        Prefs.lockTriggerX = -1
+        Prefs.lockTriggerY = 100
+        Prefs.lockTriggerTap = false
+        Prefs.init(context)
+        assertEquals(10, Prefs.lockTriggerX)
+        assertEquals(72, Prefs.lockTriggerY)
+        assertFalse(Prefs.lockTriggerTap)
+    }
+
     @Before
     fun clear() {
         saved.edit().clear().commit()

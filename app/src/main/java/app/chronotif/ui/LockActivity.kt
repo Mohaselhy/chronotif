@@ -70,6 +70,8 @@ class LockActivity : Activity(), NotifList.Host {
         list.render()
         dwell()
     }
+    private val onDemand by lazy { intent.getBooleanExtra(EXTRA_ON_DEMAND, false) }
+    private var demandUiVisible = false
     private var unlocking = false
     /** Unlocked, and staying up until an action that finishes later hands off (see [guardedUntil]). */
     private var handingOff = false
@@ -92,6 +94,10 @@ class LockActivity : Activity(), NotifList.Host {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (onDemand && !app.chronotif.LockPolicy.allowsOnDemand(this)) {
+            finish()
+            return
+        }
         setShowWhenLocked(true)
         Ui.edgeToEdge(window)
         if (!practice) useKeyguardTimeout()
@@ -132,6 +138,7 @@ class LockActivity : Activity(), NotifList.Host {
                 listOf(calendarIntent(System.currentTimeMillis()))
             }
         }
+        if (onDemand) clockBox.visibility = View.GONE
         this.clockBox = clockBox
         clockFace = listOf(date, clock)
         val clockRoom = View(this)
@@ -163,14 +170,14 @@ class LockActivity : Activity(), NotifList.Host {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(ImageView(context).apply {
-                setImageResource(R.drawable.ic_fingerprint)
+                if (onDemand) visibility = View.GONE else setImageResource(R.drawable.ic_fingerprint)
                 imageTintList = ColorStateList.valueOf(pal.onScrimSecondary)
             }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { bottomMargin = dp(4) })
             addView(Ui.text(context, 13f, pal.onScrimSecondary).apply {
-                setText(R.string.tap_to_unlock)
+                setText(if (onDemand) R.string.lock_trigger_close else R.string.tap_to_unlock)
                 Ui.shadow(this)
             }, Ui.lp(-2))
-            setOnClickListener { unlock(null) }
+            setOnClickListener { if (onDemand) finish() else unlock(null) }
         }
         // The Tutorial's card, between the list and Tap to unlock.
         if (practice) column.addView(TutorialGuide(this, inPanel = false) { finish() },
@@ -201,16 +208,31 @@ class LockActivity : Activity(), NotifList.Host {
         }
         setContentView(root)
         this.root = root
+        // Keep the native lock screen unchanged until opening; animate only the requested view.
+        // Respect Android's global animation accessibility setting.
+        if (onDemand && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            column.alpha = 0f
+            column.translationY = dp(36).toFloat()
+            column.post {
+                if (!isFinishing && !isDestroyed) {
+                    column.animate().alpha(1f).translationY(0f).setDuration(220L)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator())
+                        .start()
+                }
+            }
+        }
         // Put Tap to unlock's fingerprint icon on an under-display sensor, the Pile above it.
-        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> clearFingerprint(bar, hint) }
+        if (!onDemand) root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> clearFingerprint(bar, hint) }
         // A Preview, the image viewer or Search over the view hides the shortcuts.
         val decor = window.decorView as android.view.ViewGroup
         decor.viewTreeObserver.addOnGlobalLayoutListener {
             shortcuts.cover((0 until decor.childCount).any { decor.getChildAt(it) is Overlay })
         }
 
-        list = NotifList(this, listBox, onLock = true, source = Tutorial.source.takeIf { practice } ?: CardSource.Real)
-        pile = LockPile(stage, scroll, clockRoom, clockBox, listBox, list, backdrop) { openPile() }
+        list = NotifList(this, listBox, onLock = true, source = Tutorial.source.takeIf { practice } ?: CardSource.Real,
+            flatLock = onDemand)
+        if (!onDemand) pile = LockPile(stage, scroll, clockRoom, clockBox, listBox, list, backdrop) { openPile() }
+        else listBox.setPadding(dp(12), dp(12), dp(12), dp(16))
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -235,6 +257,7 @@ class LockActivity : Activity(), NotifList.Host {
      */
     internal fun back() {
         if (dark != null) return
+        if (onDemand) { finish(); return }
         if (!pile.resting) {
             scroll.smoothScrollTo(0, pile.restAt)
             if (practice) Tutorial.notice(TutorialSource.Event.PILE_FOLDED)
@@ -258,12 +281,18 @@ class LockActivity : Activity(), NotifList.Host {
 
     override fun onStart() {
         super.onStart()
+        if (!::list.isInitialized) return
+        if (onDemand && !demandUiVisible) {
+            demandUiVisible = true
+            app.chronotif.StatusBarSwipe.ownUiVisible(true)
+        }
         if (practice) Tutorial.shown(Tutorial.Surface.LOCK, true)
         shortcuts.start()
     }
 
     override fun onResume() {
         super.onResume()
+        if (!::list.isInitialized) return
         if (!practice && !unlocking && !handingOff && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
             finish()
             return
@@ -287,6 +316,7 @@ class LockActivity : Activity(), NotifList.Host {
 
     override fun onPause() {
         super.onPause()
+        if (!::list.isInitialized) return
         list.source.removeListener(render)
         main.removeCallbacksAndMessages(SEEN_TOKEN)
         // Unlocked (any method) while we were up: what was shown has now been seen.
@@ -295,6 +325,11 @@ class LockActivity : Activity(), NotifList.Host {
 
     override fun onStop() {
         super.onStop()
+        if (demandUiVisible) {
+            demandUiVisible = false
+            app.chronotif.StatusBarSwipe.ownUiVisible(false)
+        }
+        if (!::list.isInitialized) return
         if (practice) Tutorial.shown(Tutorial.Surface.LOCK, false)
         shortcuts.stop()
         app.chronotif.UsageData.flush()
@@ -303,7 +338,7 @@ class LockActivity : Activity(), NotifList.Host {
 
     override fun onDestroy() {
         main.removeCallbacks(tapUnlocks)
-        unregisterReceiver(receiver)
+        if (::list.isInitialized) unregisterReceiver(receiver)
         super.onDestroy()
     }
 
@@ -466,6 +501,7 @@ class LockActivity : Activity(), NotifList.Host {
      * for a second tap before asking to unlock; anywhere else it asks at once.
      */
     private fun tapped() {
+        if (onDemand) { finish(); return }
         if (!Prefs.lockDoubleTapSleep || !downEmpty) {
             unlock(null)
             return
@@ -551,8 +587,8 @@ class LockActivity : Activity(), NotifList.Host {
                 downY = ev.rawY
                 downAt = ev.eventTime
                 moved = false
-                onPile = pile.hitsCard(ev)
-                onCount = !onPile && pile.hitsCount(ev)
+                onPile = !onDemand && pile.hitsCard(ev)
+                onCount = !onDemand && !onPile && pile.hitsCount(ev)
                 val r = android.graphics.Rect()
                 onHint = hint.getGlobalVisibleRect(r) && r.contains(ev.rawX.toInt(), ev.rawY.toInt())
                 downX = ev.rawX
@@ -588,7 +624,7 @@ class LockActivity : Activity(), NotifList.Host {
                 }
                 // Swiping up from Tap to unlock unlocks; swiping up on the list scrolls it.
                 if (onHint && downY - ev.rawY > dp(60) && vy < -dp(300)) {
-                    unlock(null)
+                    if (onDemand) finish() else unlock(null)
                     return true
                 }
             }
@@ -618,6 +654,11 @@ class LockActivity : Activity(), NotifList.Host {
         /** AOSP's config_lockScreenDisplayTimeout, if the ROM doesn't expose its own. */
         private const val KEYGUARD_TIMEOUT_MS = 10_000L
         private const val EXTRA_PRACTICE = "practice"
+        private const val EXTRA_ON_DEMAND = "on_demand"
+
+        fun onDemand(context: Context) = Intent(context, LockActivity::class.java)
+            .putExtra(EXTRA_ON_DEMAND, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         /** How long a practice double tap keeps the screen black. */
         private const val PRACTICE_DARK_MS = 1200L
         /** How long a card stays on screen before unlocking checks it. */
