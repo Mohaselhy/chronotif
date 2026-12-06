@@ -98,6 +98,20 @@ class SwipeDismiss(
         }
     }
 
+    /** Cancel a routed gesture without dismissing or leaving a displaced card. */
+    internal fun abort(v: View) {
+        tracker?.recycle()
+        tracker = null
+        if (dragging && !dismissing) {
+            v.animate().cancel()
+            v.translationX = 0f
+            v.alpha = 1f
+        }
+        dragging = false
+        resisting = false
+        v.parent?.requestDisallowInterceptTouchEvent(false)
+    }
+
     private fun track(e: MotionEvent) {
         val copy = MotionEvent.obtain(e)
         copy.setLocation(e.rawX, e.rawY)

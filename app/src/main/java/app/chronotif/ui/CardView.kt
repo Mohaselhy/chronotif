@@ -219,8 +219,12 @@ class CardView(context: Context, private val cb: CardCallbacks,
             if (e != null && c != null) cb.onPreview(this, e, c, at)
             true
         }
-        setOnTouchListener(swipe)
+        // Floating cards route horizontal gestures at the bounded list, including
+        // gestures that start on a scrolling body or a child action button.
+        if (!inlineLockDetails) setOnTouchListener(swipe)
     }
+
+    internal fun swipeIdentity(): Pair<String, Entry?> = id to entry
 
     private fun cardFont(base: Float): Float =
         if (inlineLockDetails) FloatingCardAppearance.font(base, Prefs.floatingCardFont) else base

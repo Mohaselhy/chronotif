@@ -224,6 +224,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var mediaCancelled = false
         private var readingGesture = false
         private var downTime = 0L
+        private var swipeTarget: CardView? = null
+        private var swipeIdentity: Pair<String, app.chronotif.Entry?>? = null
+        private var swipeX = 0f
+        private var swipeY = 0f
+        private var swipeDirection = FloatingSwipeDirection.UNDECIDED
+        private var swipeClaimed = false
         private val slop = ViewConfiguration.get(ctx).scaledTouchSlop.toFloat()
         override fun onMeasure(w: Int, h: Int) {
             val cap = if (expanded()) maxHeight else collapsedHeight
@@ -251,6 +257,106 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     e.rawY >= at[1] && e.rawY < at[1] + child.height) return true
             }
             return false
+        }
+
+        private fun hitCard(view: View, e: MotionEvent): CardView? {
+            if (!view.isShown) return null
+            val at = IntArray(2)
+            view.getLocationOnScreen(at)
+            if (e.rawX < at[0] || e.rawX >= at[0] + view.width ||
+                e.rawY < at[1] || e.rawY >= at[1] + view.height) return null
+            if (view is CardView) return view
+            if (view is android.view.ViewGroup) {
+                for (i in view.childCount - 1 downTo 0) {
+                    hitCard(view.getChildAt(i), e)?.let { return it }
+                }
+            }
+            return null
+        }
+
+        private fun cancelSwipe() {
+            swipeTarget?.let { it.swipe.abort(it) }
+            swipeTarget = null
+            swipeIdentity = null
+            swipeDirection = FloatingSwipeDirection.UNDECIDED
+            swipeClaimed = false
+        }
+
+        private fun stillSwipeable(card: CardView): Boolean =
+            card.isAttachedToWindow && card.isShown && card.swipeIdentity() == swipeIdentity &&
+                !card.swipe.dismissing && card.swipeAllowed() &&
+                LockPolicy.allowsFloatingCards(context)
+
+        /**
+         * A horizontal gesture belongs to the exact card where the finger landed.
+         * A vertical gesture stays with the existing body/list scroll. Once selected,
+         * direction cannot change; a diagonal drag or a second finger cannot dismiss.
+         */
+        private fun routeCardSwipe(e: MotionEvent): Boolean {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                cancelSwipe()
+                val target = hitCard(this, e) ?: return false
+                if (!target.swipeAllowed() || target.swipe.dismissing) return false
+                swipeTarget = target
+                swipeIdentity = target.swipeIdentity()
+                swipeX = e.rawX
+                swipeY = e.rawY
+                target.swipe.onTouch(target, e)
+                return false
+            }
+            val target = swipeTarget ?: return swipeClaimed
+            when (e.actionMasked) {
+                MotionEvent.ACTION_MOVE -> {
+                    if (!swipeClaimed) {
+                        swipeDirection = FloatingSwipeDirection.choose(swipeDirection,
+                            e.rawX - swipeX, e.rawY - swipeY, slop)
+                        if (swipeDirection == FloatingSwipeDirection.VERTICAL) {
+                            cancelSwipe()
+                            return false
+                        }
+                        if (swipeDirection != FloatingSwipeDirection.HORIZONTAL) return false
+                        if (!stillSwipeable(target)) { cancelSwipe(); return false }
+                        // Cancel any child tap, long press or inner scroll before moving
+                        // the card. A folded non-media card never got the initial down.
+                        if (!collapsedTouch) {
+                            val cancel = MotionEvent.obtain(e)
+                            cancel.action = MotionEvent.ACTION_CANCEL
+                            super.dispatchTouchEvent(cancel)
+                            cancel.recycle()
+                        }
+                        swipeClaimed = true
+                    }
+                    if (stillSwipeable(target)) target.swipe.onTouch(target, e)
+                    else {
+                        target.swipe.abort(target)
+                        swipeTarget = null
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    val consumed = swipeClaimed
+                    target.swipe.abort(target)
+                    swipeTarget = null
+                    swipeIdentity = null
+                    swipeDirection = FloatingSwipeDirection.VERTICAL
+                    // Once a child stream was cancelled, consume it through final UP.
+                    swipeClaimed = consumed
+                    return consumed
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val consumed = swipeClaimed
+                    if (consumed && e.actionMasked == MotionEvent.ACTION_UP && stillSwipeable(target)) {
+                        target.swipe.onTouch(target, e)
+                        target.parent?.requestDisallowInterceptTouchEvent(false)
+                    } else target.swipe.abort(target)
+                    swipeTarget = null
+                    swipeIdentity = null
+                    swipeDirection = FloatingSwipeDirection.UNDECIDED
+                    swipeClaimed = false
+                    return consumed
+                }
+            }
+            return swipeClaimed
         }
 
         private fun hitsReadingBody(view: View, e: MotionEvent): Boolean {
@@ -285,6 +391,16 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         override fun dispatchTouchEvent(e: MotionEvent): Boolean {
             // A folded card is the opener: intercept only its bounded window, not the keyguard.
             if (e.actionMasked == MotionEvent.ACTION_DOWN) collapsedTouch = !expanded()
+            if (routeCardSwipe(e)) {
+                if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
+                    collapsedTouch = false
+                    single = false
+                    gesture = 0
+                    readingGesture = false
+                    cancelSwipe()
+                }
+                return true
+            }
             if (collapsedTouch) {
                 when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
