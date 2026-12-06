@@ -59,7 +59,7 @@ class StatusBarSwipe : AccessibilityService() {
         fun isEnabled(ctx: Context): Boolean {
             val me = ComponentName(ctx, StatusBarSwipe::class.java).flattenToString()
             val on = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-            return on?.split(':')?.any { it.equals(me, ignoreCase = true) } == true
+            return on?.split(':')?.any { ComponentName.unflattenFromString(it)?.flattenToString() == me } == true
         }
     }
 
@@ -68,6 +68,18 @@ class StatusBarSwipe : AccessibilityService() {
     private var probe: View? = null
     private var barVisible = true
     private var receiverRegistered = false
+    private val lockTrigger by lazy { app.chronotif.ui.LockTrigger(this) }
+    private val wakeHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val wakeCheck = Runnable { refresh() }
+    private var screenOff = false
+    private val lockChanged: () -> Unit = {
+        if (!screenOff) lockTrigger.refresh(ownUiShown == 0)
+    }
+
+    private fun checkWake() {
+        wakeHandler.removeCallbacks(wakeCheck)
+        for (delay in longArrayOf(150L, 500L, 1200L)) wakeHandler.postDelayed(wakeCheck, delay)
+    }
 
     @SuppressLint("RtlHardcoded")
     private val params = WindowManager.LayoutParams(
@@ -114,7 +126,25 @@ class StatusBarSwipe : AccessibilityService() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) hide() else refresh()
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenOff = true
+                    wakeHandler.removeCallbacks(wakeCheck)
+                    lockTrigger.hide()
+                    hide()
+                }
+                Intent.ACTION_USER_PRESENT -> {
+                    screenOff = false
+                    wakeHandler.removeCallbacks(wakeCheck)
+                    lockTrigger.hide()
+                    refresh()
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    screenOff = false
+                    refresh()
+                    checkWake()
+                }
+            }
         }
     }
 
@@ -128,10 +158,14 @@ class StatusBarSwipe : AccessibilityService() {
                     addAction(Intent.ACTION_SCREEN_OFF)
                     addAction(Intent.ACTION_USER_PRESENT)
                 },
+                if (Build.VERSION.SDK_INT >= 33) RECEIVER_EXPORTED else 0,
             )
             receiverRegistered = true
+            NotifStore.addListener(lockChanged)
         }
+        screenOff = !getSystemService(PowerManager::class.java).isInteractive
         refresh()
+        if (!screenOff) checkWake()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -166,6 +200,7 @@ class StatusBarSwipe : AccessibilityService() {
 
     /** Re-evaluates whether the strip should be shown. Called again from setup when settings change. */
     fun refresh() {
+        if (screenOff) lockTrigger.hide() else lockChanged()
         // A pull keeps its strip until the finger lifts, though the panel it brings in is showing.
         if (view?.pulling == true) return
         when {
@@ -266,6 +301,9 @@ class StatusBarSwipe : AccessibilityService() {
     }
 
     private fun teardown() {
+        wakeHandler.removeCallbacks(wakeCheck)
+        lockTrigger.hide()
+        NotifStore.removeListener(lockChanged)
         if (instance === this) instance = null
         hide()
         if (receiverRegistered) {

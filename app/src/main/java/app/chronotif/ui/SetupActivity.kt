@@ -1048,6 +1048,21 @@ class SetupActivity : Activity() {
 
     private fun lock() {
         group {
+            toggle(R.string.lock_on_demand, R.string.lock_on_demand_desc, { Prefs.lockOnDemand }) {
+                Prefs.lockOnDemand = it
+                StatusBarSwipe.instance?.refresh()
+            }
+            item(null, getString(R.string.lock_trigger_permission_desc), trailing = button(
+                getString(R.string.lock_trigger_permission), filled = false) { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
+            slider(R.string.lock_trigger_x, 80, Prefs.lockTriggerX - 10,
+                label = { "${getString(R.string.lock_trigger_x)}: ${it + 10}%" }) { Prefs.lockTriggerX = it + 10 }
+            slider(R.string.lock_trigger_y, 27, Prefs.lockTriggerY - 45,
+                label = { "${getString(R.string.lock_trigger_y)}: ${it + 45}%" }) { Prefs.lockTriggerY = it + 45 }
+            slider(R.string.lock_trigger_width, 40, Prefs.lockTriggerWidth - 20,
+                label = { "${getString(R.string.lock_trigger_width)}: ${it + 20}%" }) { Prefs.lockTriggerWidth = it + 20 }
+            slider(R.string.lock_trigger_height, 24, Prefs.lockTriggerHeight - 12,
+                label = { "${getString(R.string.lock_trigger_height)}: ${it + 12}%" }) { Prefs.lockTriggerHeight = it + 12 }
+            toggle(R.string.lock_trigger_tap, null, { Prefs.lockTriggerTap }) { Prefs.lockTriggerTap = it }
             tiles(R.string.lock_mode, lockModes.map { getString(it) to null },
                 columns = 3, selected = Prefs.lockMode) { Prefs.lockMode = it }
             toggle(R.string.lock_privacy, R.string.lock_privacy_desc, { Prefs.lockHideContent }) {
@@ -1766,6 +1781,8 @@ class SetupActivity : Activity() {
             R.string.handle_new_colour -> picked(newColours, Prefs.handleNewColour)
             R.string.handle_landscape -> onOff(Prefs.handleHideLandscape)
             R.string.status_swipe_enabled -> onOff(Prefs.statusSwipeEnabled)
+            R.string.lock_on_demand -> onOff(Prefs.lockOnDemand)
+            R.string.lock_trigger_tap -> onOff(Prefs.lockTriggerTap)
             R.string.lock_mode -> lockModes.getOrNull(Prefs.lockMode)?.let(::getString)
             R.string.lock_privacy -> onOff(Prefs.lockHideContent)
             R.string.lock_double_tap -> onOff(Prefs.lockDoubleTapSleep)
