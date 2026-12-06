@@ -50,6 +50,8 @@ class NotifList(
         fun launched()
         /** Run [action] now, or after the user unlocks (lock screen). */
         fun guarded(action: () -> Unit)
+        /** Request the ordinary unlocked panel, not replay of a notification action. */
+        fun requestActionUnlock(e: Entry) = guarded { }
         /**
          * As [guarded], for an [action] that finishes later, such as a copy before a share sheet:
          * the host stays up until the action says it's finished, and closes if it launched something.
@@ -696,8 +698,10 @@ class NotifList(
 
     override fun onAction(e: Entry, id: String, index: Int) {
         val a = e.n.actions?.getOrNull(index) ?: return
-        if (floatingLock && (Act.replyInput(a) != null || e.kind != Kind.MEDIA)) {
-            host.guarded { }
+        if (floatingLock && (Act.replyInput(a) != null || e.kind != Kind.MEDIA || Act.needsUnlock(a))) {
+            val current = source.get(e.key) ?: return
+            if (source === CardSource.Real && LockPolicy.visibility(ctx, current) == LockPolicy.Vis.SHOW)
+                host.requestActionUnlock(current)
             return
         }
         if (Act.replyInput(a) != null) {
