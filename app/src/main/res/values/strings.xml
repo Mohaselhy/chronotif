@@ -764,4 +764,13 @@
     <string name="appearance_sample_title2">Team meeting</string>
     <string name="appearance_sample_body2">Tomorrow, 10:00</string>
     <string name="settings_keywords_appearance">look theme colour color blur transparency transparent opacity frosted glass background customise customize</string>
+    <string name="lock_on_demand">Notifications on demand</string>
+    <string name="lock_on_demand_desc">Keep the system lock screen. Swipe up on the visible notification handle to open the original notification view. Back or Close returns to the system lock screen.</string>
+    <string name="lock_trigger_permission">Accessibility settings</string>
+    <string name="lock_trigger_permission_desc">Requires the Chronotif accessibility service and permission to display over other apps. System lock-screen notification privacy still applies.</string>
+    <string name="lock_trigger_x">Handle horizontal position</string>
+    <string name="lock_trigger_y">Handle vertical position</string>
+    <string name="lock_trigger_tap">Tap also opens notifications</string>
+    <string name="lock_trigger_label">Swipe up to show notifications</string>
+    <string name="lock_trigger_close">Close notifications</string>
 </resources>
