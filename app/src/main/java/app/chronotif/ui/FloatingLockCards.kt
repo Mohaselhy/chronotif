@@ -203,7 +203,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         if (!allowed() || LockPolicy.visibility(service, e) != LockPolicy.Vis.SHOW) return
         // The native shade makes its own authentication/profile decision. Never
         // request unlock, replay an action, or open the Chronotif panel here.
-        Toast.makeText(service, R.string.floating_action_system_only, Toast.LENGTH_SHORT).show()
+        val reason = app.chronotif.Act.floatingActionBlockReason(service, e, action)
+            ?: R.string.action_diag_unavailable
+        Toast.makeText(service, reason, Toast.LENGTH_LONG).show()
     }
     override fun guarded(action: () -> Unit) {
         // Leave the lock screen and its cards unchanged; no authentication prompt.

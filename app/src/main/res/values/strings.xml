@@ -783,4 +783,8 @@
     <string name="notification_action_changed">Notification action changed during unlock. Try from the system panel.</string>
     <string name="notification_action_still_locked">Device is still locked. Try after unlocking.</string>
     <string name="floating_action_system_only">Use the Samsung system notification panel for this action.</string>
+    <string name="action_diag_unavailable">Diagnostic: action unavailable or changed. No action sent.</string>
+    <string name="action_diag_profile">Diagnostic: different user profile. Use the system notification panel.</string>
+    <string name="action_diag_system">Diagnostic: action needs system handling. No action sent.</string>
+    <string name="action_diag_local_policy">Diagnostic: Chronotif secure-lock policy blocked this action. Android was not tested.</string>
 </resources>

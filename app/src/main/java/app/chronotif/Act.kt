@@ -88,17 +88,29 @@ object Act {
      * Keep existing media controls; allow ordinary background actions only on a
      * non-secure lock, from the current profile and original notification creator.
      */
-    fun canRunFloatingAction(context: Context, e: Entry, a: Notification.Action): Boolean {
+    fun canRunFloatingAction(context: Context, e: Entry, a: Notification.Action): Boolean =
+        floatingActionBlockReason(context, e, a) == null
+
+    /** Read-only explanation of the existing policy. No action is sent during diagnosis.
+     * Return only a localized category, never notification content, identifiers or intent data.
+     */
+    fun floatingActionBlockReason(context: Context, e: Entry, a: Notification.Action): Int? {
         if (Build.VERSION.SDK_INT < 31 || e.isSample ||
             !LockPolicy.allowsFloatingCards(context) ||
-            LockPolicy.visibility(context, e) != LockPolicy.Vis.SHOW ||
-            e.sbn.user != android.os.Process.myUserHandle() ||
-            a.isAuthenticationRequired || !a.remoteInputs.isNullOrEmpty()) return false
-        val pi = a.actionIntent ?: return false
+            LockPolicy.visibility(context, e) != LockPolicy.Vis.SHOW)
+            return R.string.action_diag_unavailable
+        if (e.sbn.user != android.os.Process.myUserHandle())
+            return R.string.action_diag_profile
+        if (a.isAuthenticationRequired || !a.remoteInputs.isNullOrEmpty())
+            return R.string.action_diag_system
+        val pi = a.actionIntent ?: return R.string.action_diag_unavailable
         if (pi.creatorUserHandle != e.sbn.user || pi.creatorPackage != e.pkg || pi.isActivity ||
-            (!pi.isBroadcast && !pi.isService && !pi.isForegroundService)) return false
+            (!pi.isBroadcast && !pi.isService && !pi.isForegroundService))
+            return R.string.action_diag_system
         val km = context.getSystemService(android.app.KeyguardManager::class.java)
-        return e.kind == app.chronotif.core.Kind.MEDIA || !km.isDeviceSecure
+        if (e.kind != app.chronotif.core.Kind.MEDIA && km.isDeviceSecure)
+            return R.string.action_diag_local_policy
+        return null
     }
 
     /** Send the existing background action without lending activity-launch privileges. */

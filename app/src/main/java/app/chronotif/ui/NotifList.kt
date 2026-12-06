@@ -710,11 +710,16 @@ class NotifList(
         val a = e.n.actions?.getOrNull(index) ?: return
         if (floatingLock) {
             val current = source.get(e.key) ?: return
-            val live = current.n.actions?.getOrNull(index) ?: return
+            val live = current.n.actions?.getOrNull(index)
             if (source !== CardSource.Real || !LockPolicy.allowsFloatingCards(ctx) ||
-                LockPolicy.visibility(ctx, current) != LockPolicy.Vis.SHOW ||
-                live.actionIntent != a.actionIntent || live.title?.toString() != a.title?.toString() ||
-                live.semanticAction != a.semanticAction) return
+                LockPolicy.visibility(ctx, current) != LockPolicy.Vis.SHOW) return
+            if (live == null || live.actionIntent != a.actionIntent ||
+                live.title?.toString() != a.title?.toString() ||
+                live.semanticAction != a.semanticAction) {
+                android.widget.Toast.makeText(ctx, R.string.action_diag_unavailable,
+                    android.widget.Toast.LENGTH_LONG).show()
+                return
+            }
             if (Act.canRunFloatingAction(ctx, current, live)) source.action(host.context, current, live)
             else host.requestActionUnlock(current, live)
             return
