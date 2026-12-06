@@ -294,7 +294,7 @@ class NotifList(
             featuredId = "mp:${s.media[0].key}"
             rows += Row("art", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, artRoom) }
         }
-        if (!flatLock) s.media.forEach { player(it) }
+        s.media.forEach { player(it) }
         // On the lock screen, the clock's room: the rest of the list unfolds from the Pile below it.
         if (onLock && !flatLock) rows += Row("sp", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, gap) }
 
@@ -413,9 +413,6 @@ class NotifList(
                 else appStack(stack, rows, today)
             }
         }
-
-        // On-demand lock list opens directly to notifications, with media below them.
-        if (flatLock) s.media.forEach { player(it) }
 
         // Always-running services and other background work: out of the way unless asked for.
         if (running.isNotEmpty()) {

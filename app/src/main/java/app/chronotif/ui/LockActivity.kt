@@ -208,6 +208,19 @@ class LockActivity : Activity(), NotifList.Host {
         }
         setContentView(root)
         this.root = root
+        // Keep the native lock screen unchanged until opening; animate only the requested view.
+        // Respect Android's global animation accessibility setting.
+        if (onDemand && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            column.alpha = 0f
+            column.translationY = dp(36).toFloat()
+            column.post {
+                if (!isFinishing && !isDestroyed) {
+                    column.animate().alpha(1f).translationY(0f).setDuration(220L)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator())
+                        .start()
+                }
+            }
+        }
         // Put Tap to unlock's fingerprint icon on an under-display sensor, the Pile above it.
         if (!onDemand) root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> clearFingerprint(bar, hint) }
         // A Preview, the image viewer or Search over the view hides the shortcuts.
