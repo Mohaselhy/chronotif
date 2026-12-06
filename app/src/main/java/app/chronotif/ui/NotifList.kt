@@ -41,6 +41,7 @@ class NotifList(
     val source: CardSource = CardSource.Real,
     private val mediaDismiss: (Context, Entry) -> Boolean = source::dismissMedia,
     private val floatingLock: Boolean = false,
+    private val expandedCardMaxHeight: Int = 0,
 ) : CardCallbacks {
 
     interface Host {
@@ -273,7 +274,7 @@ class NotifList(
                     it.content = contentOf(e, r)
                 }
             }
-            rows += Row.drawn("c:${e.key}", { CardView(ctx, this, inlineLockDetails = floatingLock) }, look, ::drawCard)
+            rows += Row.drawn("c:${e.key}", { CardView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight) }, look, ::drawCard)
         }
 
         fun player(e: Entry) {
@@ -570,7 +571,7 @@ class NotifList(
             return
         }
         entries.forEach { shownUpTo = maxOf(shownUpTo, it.alertTime) }
-        rows += Row("as:$stackId", { StackView(ctx, this, inlineLockDetails = floatingLock) }) { v ->
+        rows += Row("as:$stackId", { StackView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight) }) { v ->
             v as StackView
             v.bind(stack.size)
             v.card.showCount(0)
@@ -626,7 +627,7 @@ class NotifList(
                 }
                 msgs.asReversed().forEach { rows += messageCard(stackId, e, c, it, it.id == newest, CardView.Style.FULL, today) }
             }
-            else -> rows += Row("cs:$stackId", { StackView(ctx, this, inlineLockDetails = floatingLock) }) { v ->
+            else -> rows += Row("cs:$stackId", { StackView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight) }) { v ->
                 v as StackView
                 v.bind(msgs.size)
                 v.card.showCount(msgs.size)
@@ -664,7 +665,7 @@ class NotifList(
         }
         // The row's id holds the notification's key and the message's, so the view keeps its message.
         val make = {
-            CardView(ctx, this, inlineLockDetails = floatingLock).apply {
+            CardView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight).apply {
                 // Android cannot cancel one message inside a grouped notification.
                 // With explicit opt-in, dismiss the whole clearable notification instead.
                 swipeAllowed = { !syncLockDismiss() || e.clearable }

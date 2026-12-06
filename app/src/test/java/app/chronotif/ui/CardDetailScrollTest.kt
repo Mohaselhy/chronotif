@@ -41,6 +41,46 @@ class CardDetailScrollTest {
         assertFalse(scroll.canScrollVertically(1))
     }
 
+    @Test fun adaptiveBodyGrowsPastOldCapAndStillScrolls() {
+        val scroll = CardDetailScroll(ctx).apply { reading = true }
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(View(ctx).apply { minimumHeight = ctx.dp(800) }, LinearLayout.LayoutParams(-1, -2))
+        }
+        scroll.addView(body, FrameLayout.LayoutParams(-1, -2))
+        val budget = ctx.dp(420)
+        val chrome = ctx.dp(70)
+        val bodyLimit = expandedBodyLimit(budget, chrome, ctx.dp(48))
+        assertTrue(scroll.updateReadingLimit(bodyLimit))
+        val natural = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        scroll.measure(exact(ctx.dp(220)), natural)
+        scroll.layout(0, 0, scroll.measuredWidth, scroll.measuredHeight)
+        assertEquals(bodyLimit, scroll.measuredHeight)
+        assertTrue(scroll.measuredHeight > ctx.dp(200))
+        assertTrue(scroll.canScrollVertically(1))
+        assertTrue(scroll.updateReadingLimit(ctx.dp(260)))
+        scroll.measure(exact(ctx.dp(220)), natural)
+        assertEquals(ctx.dp(260), scroll.measuredHeight)
+    }
+
+    @Test fun adaptiveLimitAccountsForCardChrome() {
+        assertEquals(350, expandedBodyLimit(450, 100, 48))
+        assertEquals(48, expandedBodyLimit(100, 90, 48))
+    }
+
+    @Test fun mediumBodyFitsWithoutScrollingWhenSpacePermits() {
+        val scroll = CardDetailScroll(ctx).apply {
+            reading = true
+            updateReadingLimit(ctx.dp(400))
+        }
+        val body = View(ctx).apply { minimumHeight = ctx.dp(280) }
+        scroll.addView(body, FrameLayout.LayoutParams(-1, -2))
+        scroll.measure(exact(ctx.dp(220)), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        scroll.layout(0, 0, scroll.measuredWidth, scroll.measuredHeight)
+        assertEquals(ctx.dp(280), scroll.measuredHeight)
+        assertFalse(scroll.canScrollVertically(1))
+    }
+
     @Test fun shortBodyDoesNotNeedFullCapHeight() {
         val scroll = CardDetailScroll(ctx).apply { reading = true }
         val body = LinearLayout(ctx).apply {

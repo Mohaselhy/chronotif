@@ -46,7 +46,8 @@ interface CardCallbacks {
 
 /** One notification, iOS-style: app icon or avatar, title + time, body, optional large icon; expands in place. */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-class CardView(context: Context, private val cb: CardCallbacks, private val inlineLockDetails: Boolean = false) : LinearLayout(context) {
+class CardView(context: Context, private val cb: CardCallbacks,
+    private val inlineLockDetails: Boolean = false, private val expandedCardMaxHeight: Int = 0) : LinearLayout(context) {
 
     enum class Style { FULL, RECEDED, COMPACT }
 
@@ -214,6 +215,20 @@ class CardView(context: Context, private val cb: CardCallbacks, private val inli
             true
         }
         setOnTouchListener(swipe)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (!inlineLockDetails || !details.reading || details.visibility != VISIBLE ||
+            expandedCardMaxHeight <= 0) return
+        // The outer window retains its original safe geometry. Use the available
+        // height minus measured non-scrolling content rather than a fixed body cap.
+        val chrome = (measuredHeight - details.measuredHeight).coerceAtLeast(0)
+        val limit = expandedBodyLimit(expandedCardMaxHeight, chrome, dp(48))
+        if (details.updateReadingLimit(limit)) {
+            more.forceLayout()
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
     }
 
     private var current: Content? = null
@@ -483,7 +498,20 @@ class CardView(context: Context, private val cb: CardCallbacks, private val inli
  * A bounded, independently scrollable notification body. The header and action buttons
  * remain outside this view. The parent lock window retains its original sensor clearance.
  */
+internal fun expandedBodyLimit(cardBudget: Int, chrome: Int, minimumReadable: Int): Int =
+    (cardBudget - chrome).coerceAtLeast(minimumReadable.coerceAtLeast(1))
+
 internal class CardDetailScroll(context: Context) : UnboundedHeightScrollView(context) {
+    private var readingLimit = Int.MAX_VALUE
+
+    internal fun updateReadingLimit(limit: Int): Boolean {
+        val next = limit.coerceAtLeast(1)
+        if (next == readingLimit) return false
+        readingLimit = next
+        forceLayout()
+        return true
+    }
+
     var reading = false
         set(value) {
             field = value
@@ -505,9 +533,13 @@ internal class CardDetailScroll(context: Context) : UnboundedHeightScrollView(co
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             return
         }
-        val cap = context.dp(200)
-        val limit = if (View.MeasureSpec.getMode(heightMeasureSpec) == View.MeasureSpec.UNSPECIFIED)
-            cap else minOf(cap, View.MeasureSpec.getSize(heightMeasureSpec))
+        val mode = View.MeasureSpec.getMode(heightMeasureSpec)
+        if (readingLimit == Int.MAX_VALUE && mode == View.MeasureSpec.UNSPECIFIED) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            return
+        }
+        val limit = if (mode == View.MeasureSpec.UNSPECIFIED) readingLimit
+            else minOf(readingLimit, View.MeasureSpec.getSize(heightMeasureSpec))
         super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.AT_MOST))
     }
 
@@ -531,8 +563,9 @@ internal class CardDetailScroll(context: Context) : UnboundedHeightScrollView(co
 
 /** A collapsed EARLIER stack: the newest card with the rest peeking out underneath. */
 @SuppressLint("ViewConstructor")
-class StackView(context: Context, cb: CardCallbacks, inlineLockDetails: Boolean = false) : FrameLayout(context) {
-    val card = CardView(context, cb, inlineLockDetails)
+class StackView(context: Context, cb: CardCallbacks, inlineLockDetails: Boolean = false,
+    expandedCardMaxHeight: Int = 0) : FrameLayout(context) {
+    val card = CardView(context, cb, inlineLockDetails, expandedCardMaxHeight)
     private val pal = Palette(context)
     private val sliver1 = View(context)
     private val sliver2 = View(context)

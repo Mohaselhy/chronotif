@@ -127,7 +127,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(rows, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
-        val cards = NotifList(this, rows, onLock = true, floatingLock = true)
+        // Give each expanded card the safe window height less its row gap and padding.
+        val cardBudget = (g.bottom - g.top - rows.paddingTop - rows.paddingBottom - service.dp(8)).coerceAtLeast(1)
+        val cards = NotifList(this, rows, onLock = true, floatingLock = true,
+            expandedCardMaxHeight = cardBudget)
         try {
             cards.render()
             if (rows.childCount == 0) return
