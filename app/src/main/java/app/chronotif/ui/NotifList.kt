@@ -708,13 +708,15 @@ class NotifList(
 
     override fun onAction(e: Entry, id: String, index: Int) {
         val a = e.n.actions?.getOrNull(index) ?: return
-        if (floatingLock && (Act.replyInput(a) != null || e.kind != Kind.MEDIA || Act.needsUnlock(a))) {
+        if (floatingLock) {
             val current = source.get(e.key) ?: return
             val live = current.n.actions?.getOrNull(index) ?: return
-            if (source === CardSource.Real && LockPolicy.visibility(ctx, current) == LockPolicy.Vis.SHOW &&
-                live.actionIntent == a.actionIntent && live.title?.toString() == a.title?.toString() &&
-                live.semanticAction == a.semanticAction)
-                host.requestActionUnlock(current, live)
+            if (source !== CardSource.Real || !LockPolicy.allowsFloatingCards(ctx) ||
+                LockPolicy.visibility(ctx, current) != LockPolicy.Vis.SHOW ||
+                live.actionIntent != a.actionIntent || live.title?.toString() != a.title?.toString() ||
+                live.semanticAction != a.semanticAction) return
+            if (Act.canRunFloatingAction(ctx, current, live)) source.action(host.context, current, live)
+            else host.requestActionUnlock(current, live)
             return
         }
         if (Act.replyInput(a) != null) {

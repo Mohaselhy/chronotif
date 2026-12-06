@@ -201,21 +201,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     override fun launched() { hideAll() }
     override fun requestActionUnlock(e: app.chronotif.Entry, action: android.app.Notification.Action) {
         if (!allowed() || LockPolicy.visibility(service, e) != LockPolicy.Vis.SHOW) return
-        if (!action.remoteInputs.isNullOrEmpty()) {
-            Toast.makeText(service, R.string.floating_reply_system, Toast.LENGTH_LONG).show()
-            return
-        }
-        hideAll()
-        if (!UnlockActionActivity.request(service, e, action)) {
-            Toast.makeText(service, R.string.notification_action_failed, Toast.LENGTH_SHORT).show()
-            refresh(ownUiClear)
-        }
+        // The native shade makes its own authentication/profile decision. Never
+        // request unlock, replay an action, or open the Chronotif panel here.
+        Toast.makeText(service, R.string.floating_action_system_only, Toast.LENGTH_SHORT).show()
     }
     override fun guarded(action: () -> Unit) {
-        // No unlock requests or deferred actions from an accessibility window.
-        hideAll()
-        Toast.makeText(service, R.string.floating_lock_unlock_first, Toast.LENGTH_SHORT).show()
-        refresh(ownUiClear)
+        // Leave the lock screen and its cards unchanged; no authentication prompt.
+        Toast.makeText(service, R.string.floating_action_system_only, Toast.LENGTH_SHORT).show()
     }
     private class CardScroll(ctx: Context, private val maxHeight: Int, private val collapsedHeight: Int,
         private val expanded: () -> Boolean, private val open: (Boolean) -> Unit, private val close: () -> Unit) : ScrollView(ctx) {

@@ -82,6 +82,38 @@ object Act {
         return replyInput(a) == null && pi.isActivity
     }
 
+    /**
+     * Conservative policy for a floating notification action. A false authentication
+     * flag is not a grant to bypass SystemUI's authentication decision on secure locks.
+     * Keep existing media controls; allow ordinary background actions only on a
+     * non-secure lock, from the current profile and original notification creator.
+     */
+    fun canRunFloatingAction(context: Context, e: Entry, a: Notification.Action): Boolean {
+        if (Build.VERSION.SDK_INT < 31 || e.isSample ||
+            !LockPolicy.allowsFloatingCards(context) ||
+            LockPolicy.visibility(context, e) != LockPolicy.Vis.SHOW ||
+            e.sbn.user != android.os.Process.myUserHandle() ||
+            a.isAuthenticationRequired || !a.remoteInputs.isNullOrEmpty()) return false
+        val pi = a.actionIntent ?: return false
+        if (pi.creatorUserHandle != e.sbn.user || pi.creatorPackage != e.pkg || pi.isActivity ||
+            (!pi.isBroadcast && !pi.isService && !pi.isForegroundService)) return false
+        val km = context.getSystemService(android.app.KeyguardManager::class.java)
+        return e.kind == app.chronotif.core.Kind.MEDIA || !km.isDeviceSecure
+    }
+
+    /** Send the existing background action without lending activity-launch privileges. */
+    fun floatingAction(context: Context, e: Entry, a: Notification.Action): Sent {
+        if (!canRunFloatingAction(context, e, a)) return Sent.FAILED
+        return try {
+            a.actionIntent.send()
+            Sent.SENT
+        } catch (_: PendingIntent.CanceledException) {
+            Sent.FAILED
+        } catch (_: SecurityException) {
+            Sent.FAILED
+        }
+    }
+
     fun replyInput(a: Notification.Action): RemoteInput? =
         a.remoteInputs?.firstOrNull { it.allowFreeFormInput }
 

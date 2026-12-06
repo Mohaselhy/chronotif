@@ -150,15 +150,20 @@ interface CardSource {
                     it.semanticAction == a.semanticAction
             }
             val km = context.getSystemService(android.app.KeyguardManager::class.java)
-            val blocked = BuildConfig.CUSTOM && (km.isKeyguardLocked || km.isDeviceLocked) &&
-                (current?.kind != app.chronotif.core.Kind.MEDIA || Act.needsUnlock(a))
-            val sent = if (live == null || blocked) Act.Sent.FAILED else Act.action(context, live)
+            val locked = BuildConfig.CUSTOM && (km.isKeyguardLocked || km.isDeviceLocked)
+            val blocked = locked && (current == null || live == null ||
+                !Act.canRunFloatingAction(context, current, live))
+            val sent = when {
+                live == null || blocked -> Act.Sent.FAILED
+                locked && current != null -> Act.floatingAction(context, current, live)
+                else -> Act.action(context, live)
+            }
             if (sent != Act.Sent.FAILED) {
                 Prefs.markOpened(e.key)
                 count(Usage.Count.ACTION_TAPPED)
             } else if (BuildConfig.CUSTOM) {
                 val reason = when {
-                    blocked -> R.string.notification_action_still_locked
+                    blocked -> R.string.floating_action_system_only
                     current == null -> R.string.notification_action_gone
                     live == null -> R.string.notification_action_changed
                     else -> R.string.notification_action_failed
