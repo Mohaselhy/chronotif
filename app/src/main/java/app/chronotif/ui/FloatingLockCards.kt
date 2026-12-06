@@ -47,7 +47,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private val watchdog = object : Runnable {
         override fun run() {
             if (!allowed()) hideAll()
-            else if (panel != null) main.postDelayed(this, 250L)
+            else if (panel != null || trigger != null) main.postDelayed(this, 250L)
         }
     }
     private fun allowed() = ownUiClear &&
@@ -105,6 +105,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             }
             wm.addView(v, params(g.triggerWidth, g.triggerHeight, g.triggerY, "Chronotif swipe handle"))
             trigger = v
+            main.removeCallbacks(watchdog)
+            main.postDelayed(watchdog, 250L)
         } catch (_: RuntimeException) { hideAll() }
     }
     private fun params(w: Int, h: Int, y: Int, name: String) =
@@ -131,7 +133,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             setBackgroundColor(Color.TRANSPARENT)
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            addView(rows, ScrollView.LayoutParams(-1, -2))
+            addView(rows, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
         val cards = NotifList(this, rows, onLock = true, floatingLock = true)
         try {
@@ -152,6 +154,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             panel = scroll
             list = cards
             source.addListener(changed)
+            main.removeCallbacks(watchdog)
             main.post(watchdog)
             if (ValueAnimator.areAnimatorsEnabled()) rows.animate().translationY(0f).alpha(1f).setDuration(220L).start()
         } catch (_: RuntimeException) { hideAll(); refresh(ownUiClear) }
@@ -200,24 +203,30 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(
                 minOf(maxHeight, View.MeasureSpec.getSize(h).takeIf { it > 0 } ?: maxHeight), View.MeasureSpec.AT_MOST))
         }
-        override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
-            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-                x = e.rawX; y = e.rawY; atTop = !canScrollVertically(-1); closing = false
+        override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    x = e.rawX; y = e.rawY; atTop = !canScrollVertically(-1); closing = false
+                }
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
+                    atTop = false
+                    if (closing) { closing = false; return true }
+                }
+                MotionEvent.ACTION_MOVE -> if (!closing && atTop &&
+                    e.rawY - y > dp(48) && e.rawY - y > abs(e.rawX - x)) {
+                    val cancel = MotionEvent.obtain(e)
+                    cancel.action = MotionEvent.ACTION_CANCEL
+                    super.dispatchTouchEvent(cancel)
+                    cancel.recycle()
+                    closing = true
+                }
+                MotionEvent.ACTION_UP -> if (closing) {
+                    closing = false
+                    close()
+                    return true
+                }
             }
-            if (e.actionMasked == MotionEvent.ACTION_MOVE && atTop &&
-                e.rawY - y > dp(48) && e.rawY - y > abs(e.rawX - x)) {
-                closing = true
-                return true
-            }
-            return super.onInterceptTouchEvent(e)
-        }
-        override fun onTouchEvent(e: MotionEvent): Boolean {
-            if (closing) {
-                if (e.actionMasked == MotionEvent.ACTION_UP) { closing = false; close() }
-                if (e.actionMasked == MotionEvent.ACTION_CANCEL) closing = false
-                return true
-            }
-            return super.onTouchEvent(e)
+            return if (closing) true else super.dispatchTouchEvent(e)
         }
     }
     private companion object { val WAKE_TOKEN = Any() }
