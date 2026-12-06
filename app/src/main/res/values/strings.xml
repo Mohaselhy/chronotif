@@ -787,4 +787,10 @@
     <string name="action_diag_profile">Diagnostic: different user profile. Use the system notification panel.</string>
     <string name="action_diag_system">Diagnostic: action needs system handling. No action sent.</string>
     <string name="action_diag_local_policy">Diagnostic: Chronotif secure-lock policy blocked this action. Android was not tested.</string>
+    <string name="action_diag_title">Action diagnostics</string>
+    <string name="action_diag_desc">Tap to see the last button test after unlocking. No message content is stored.</string>
+    <string name="action_diag_reset">Reset</string>
+    <string name="action_diag_no_tap">No floating action button press received since reset or process restart.</string>
+    <string name="action_diag_allowed_path">Diagnostic: reached the existing permitted-action path. Delivery and app result not verified.</string>
+    <string name="action_diag_summary">Button presses: %1$d\n\nLast result: %2$s</string>
 </resources>

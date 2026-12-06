@@ -707,6 +707,7 @@ class NotifList(
     }
 
     override fun onAction(e: Entry, id: String, index: Int) {
+        if (floatingLock) app.chronotif.ActionDiagnostic.tapped()
         val a = e.n.actions?.getOrNull(index) ?: return
         if (floatingLock) {
             val current = source.get(e.key) ?: return
@@ -720,6 +721,8 @@ class NotifList(
                     android.widget.Toast.LENGTH_LONG).show()
                 return
             }
+            val reason = Act.floatingActionBlockReason(ctx, current, live)
+            app.chronotif.ActionDiagnostic.record(reason ?: R.string.action_diag_allowed_path)
             if (Act.canRunFloatingAction(ctx, current, live)) source.action(host.context, current, live)
             else host.requestActionUnlock(current, live)
             return
