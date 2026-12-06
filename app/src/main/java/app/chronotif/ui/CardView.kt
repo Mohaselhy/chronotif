@@ -53,6 +53,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
 
     private val pal = Palette(context)
     private val iconBox = AvatarView(context)
+    private val top = LinearLayout(context)
     private val app = Ui.text(context, 12f, pal.textSecondary, lines = 1)
     private val title = Ui.text(context, 15f, pal.text, bold = true, lines = 1)
     private val time = Ui.text(context, 13f, pal.textSecondary, lines = 1)
@@ -132,7 +133,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
             })
         }
 
-        val top = LinearLayout(context).apply {
+        top.apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(iconBox, Ui.lp(dp(36), dp(36)).apply { marginEnd = dp(12) })
@@ -249,6 +250,21 @@ class CardView(context: Context, private val cb: CardCallbacks,
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (inlineLockDetails && Prefs.floatingCardShape == 2) {
+            val tall = FloatingCardAppearance.tallContent(cardExpanded,
+                if (body.visibility == VISIBLE) body.lineCount else 0,
+                lines.visibility == VISIBLE)
+            val desiredGravity = if (tall) Gravity.TOP else Gravity.CENTER_VERTICAL
+            val vpad = dp(if (tall) 8 else if (style == Style.FULL) 12 else 10)
+            if (top.gravity != (Gravity.START or desiredGravity) || paddingTop != vpad) {
+                top.gravity = Gravity.START or desiredGravity
+                if (paddingTop != vpad) setPadding(paddingLeft, vpad, paddingRight, vpad)
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        } else if (inlineLockDetails && top.gravity != (Gravity.START or Gravity.CENTER_VERTICAL)) {
+            top.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
         if (!inlineLockDetails || !details.reading || details.visibility != VISIBLE ||
             expandedCardMaxHeight <= 0) return
         // The outer window retains its original safe geometry. Use the available
