@@ -201,27 +201,26 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             change()
             return
         }
-        // Repeated removals restart settling from the current layout, not from
-        // a stale list. Never retain a dismissed notification or defer privacy.
+        val rows = rowsView ?: run { change(); return }
+        // Keep the existing bounded window stationary while the surviving rows
+        // close the gap. Release its height only once, at the end.
         removalSettling = true
         cards.suspendFloatingMotion(true)
-        v.transition.run(
+        v.holdRemovalHeight()
+        v.removalMotion.run(rows,
+            change = { change() },
             valid = {
                 if (panel !== v) false
                 else if (!allowed()) { hideAll(); false }
                 else true
             },
-            change = {
-                cards.cancelFloatingCardMorphs()
-                change()
-            },
             finished = {
                 if (panel === v) {
+                    v.releaseRemovalHeight()
                     removalSettling = false
                     cards.suspendFloatingMotion(false)
                 }
-            },
-            immediate = true
+            }
         )
     }
 
@@ -310,6 +309,17 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private val expanded: () -> Boolean, private val open: (Boolean) -> Unit, private val close: () -> Unit,
         private val folding: () -> Boolean) : UnboundedHeightScrollView(ctx) {
         val transition = FloatingStackTransition(this)
+        val removalMotion = FloatingRemovalMotion(this)
+        private var removalHeight: Int? = null
+
+        fun holdRemovalHeight() {
+            if (removalHeight == null && height > 0) removalHeight = height
+        }
+
+        fun releaseRemovalHeight() {
+            removalHeight = null
+            requestLayout()
+        }
         private var x = 0f
         private var y = 0f
         private var atTop = false
@@ -332,8 +342,21 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             val cap = if (expanded()) maxHeight else collapsedHeight
             val available = View.MeasureSpec.getSize(h).takeIf { it > 0 } ?: maxHeight
             super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(minOf(cap, available), View.MeasureSpec.AT_MOST))
+            val held = removalHeight
+            if (held != null) {
+                // Never exceed the previously occupied safe viewport or the current cap.
+                setMeasuredDimension(measuredWidth, minOf(held, cap, available))
+            }
         }
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            // Short live content stays bottom-aligned within the held window.
+            // Long content retains the normal top gravity and scrolling behavior.
+            getChildAt(0)?.let { child ->
+                val lp = child.layoutParams as android.widget.FrameLayout.LayoutParams
+                lp.gravity = if (removalHeight != null &&
+                    child.measuredHeight <= b - t - paddingTop - paddingBottom)
+                    Gravity.BOTTOM else Gravity.TOP
+            }
             super.onLayout(changed, l, t, r, b)
             // If compact media and the Pile are taller than the safe room, keep the
             // front notification and count at the bottom visible, rather than cropping them.
@@ -379,6 +402,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
 
         override fun onDetachedFromWindow() {
+            removalMotion.cancel()
+            removalHeight = null
             transition.cancel()
             clearDepthPress()
             super.onDetachedFromWindow()
