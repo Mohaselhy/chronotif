@@ -674,6 +674,7 @@ class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetai
     private val sliver1 = View(context)
     private val sliver2 = View(context)
     private var stackDepthKey = 0 to 0
+    private var wasCompactPile = false
 
     init {
         clipChildren = false
@@ -696,7 +697,35 @@ class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetai
         cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
     }
 
-    fun bind(count: Int) {
+    fun bind(count: Int, compactPile: Boolean = false) {
+        if (inlineLockDetails && compactPile) {
+            wasCompactPile = true
+            val peek = dp(FloatingCardAppearance.pilePeekHeight(count))
+            sliver2.visibility = GONE
+            sliver1.visibility = if (peek > 0) VISIBLE else GONE
+            sliver1.background = bottomRounded(FloatingGlass.pilePeekColour(FloatingGlass.text(pal.text), pal.sliver1), dp(4).toFloat())
+            sliver1.layoutParams = (sliver1.layoutParams as LayoutParams).apply {
+                height = peek
+                marginStart = dp(22)
+                marginEnd = dp(22)
+                bottomMargin = 0
+            }
+            card.layoutParams = (card.layoutParams as LayoutParams).apply { bottomMargin = peek }
+            contentDescription = context.getString(R.string.more_in_stack, count - 1)
+            return
+        }
+        if (wasCompactPile) {
+            wasCompactPile = false
+            stackDepthKey = 0 to 0
+            sliver1.visibility = VISIBLE
+            sliver1.background = bottomRounded(pal.sliver1, dp(14).toFloat())
+            sliver2.background = bottomRounded(pal.sliver2, dp(12).toFloat())
+            sliver1.layoutParams = (sliver1.layoutParams as LayoutParams).apply {
+                height = dp(7)
+                marginStart = dp(14)
+                marginEnd = dp(14)
+            }
+        }
         if (inlineLockDetails) {
             val depth = Prefs.floatingCardDepth
             val glassAlpha = if (depth > 0 && Prefs.floatingCardShape == 3) FloatingGlass.surfaceAlpha() else 255
