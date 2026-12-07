@@ -54,6 +54,7 @@ class NotifList(
         /** Request the ordinary unlocked panel, not replay of a notification action. */
         fun requestActionUnlock(e: Entry, action: android.app.Notification.Action) = guarded { }
         fun requestNotificationUnlock(e: Entry) = guarded { }
+        fun animateStackChange(change: () -> Unit) = change()
         /**
          * As [guarded], for an [action] that finishes later, such as a copy before a share sheet:
          * the host stays up until the action says it's finished, and closes if it launched something.
@@ -209,7 +210,15 @@ class NotifList(
     private var floatingMotionSuspended = false
     internal fun suspendFloatingMotion(value: Boolean) {
         floatingMotionSuspended = value
-        if (value) floatingMotion?.freeze()
+        if (value) {
+            floatingMotion?.stop()
+            for (i in 0 until container.childCount) {
+                when (val row = container.getChildAt(i)) {
+                    is CardView -> row.cancelHeightMorph()
+                    is StackView -> row.card.cancelHeightMorph()
+                }
+            }
+        }
     }
     internal fun prepareFloatingMotion() { if (!floatingMotionSuspended) floatingMotion?.beforeChange() }
     internal fun stopFloatingMotion() { floatingMotion?.stop() }
@@ -284,7 +293,7 @@ class NotifList(
                     it.content = contentOf(e, r)
                 }
             }
-            rows += Row.drawn("c:${e.key}", { CardView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight) }, look, ::drawCard)
+            rows += Row.drawn("c:${e.key}", { CardView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { !floatingMotionSuspended }) }, look, ::drawCard)
         }
 
         fun player(e: Entry) {
@@ -594,10 +603,12 @@ class NotifList(
         if (stackId in openStacks || replyingHere) {
             rows += stackHeader("sh:$stackId", Apps.label(ctx, top.e.pkg), stack.any { it.canClear },
                 close = {
-                    openStacks -= stackId
-                    if (replyingHere) replying = null
-                    render()
-                    source.noticed(CardSource.Noticed.STACK_CLOSED)
+                    host.animateStackChange {
+                        openStacks -= stackId
+                        if (replyingHere) replying = null
+                        render()
+                        source.noticed(CardSource.Noticed.STACK_CLOSED)
+                    }
                 }) {
                 openStacks -= stackId
                 clear(stack)
@@ -606,17 +617,19 @@ class NotifList(
             return
         }
         entries.forEach { shownUpTo = maxOf(shownUpTo, it.alertTime) }
-        rows += Row("as:$stackId", { StackView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight) }) { v ->
+        rows += Row("as:$stackId", { StackView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { !floatingMotionSuspended }) }) { v ->
             v as StackView
             v.bind(stack.size, compactPile = floatingLock && floatingCollapsed)
             v.card.showCount(0)
             v.card.tapOverride = {
-                openStacks += stackId
-                if (floatingLock && !top.c.redacted) {
-                    expanded += top.msgs?.singleOrNull()?.let { "${top.e.key}#${it.id}" } ?: top.e.key
+                host.animateStackChange {
+                    openStacks += stackId
+                    if (floatingLock && !top.c.redacted) {
+                        expanded += top.msgs?.singleOrNull()?.let { "${top.e.key}#${it.id}" } ?: top.e.key
+                    }
+                    render()
+                    source.noticed(CardSource.Noticed.STACK_OPENED)
                 }
-                render()
-                source.noticed(CardSource.Noticed.STACK_OPENED)
             }
             v.card.swipeAllowed = { stack.any { if (syncLockDismiss()) it.e.clearable else it.canClear } }
             v.card.onSwiped = { clearSwiped(stack) }
@@ -650,11 +663,13 @@ class NotifList(
         when {
             msgs.size == 1 -> rows += messageCard(stackId, e, c, latest, latest.id == newest, style, today)
             stackId in openStacks || replyingHere -> {
-                val close = {
-                    openStacks -= stackId
-                    if (replyingHere) replying = null
-                    render()
-                    source.noticed(CardSource.Noticed.STACK_CLOSED)
+                val close: () -> Unit = {
+                    host.animateStackChange {
+                        openStacks -= stackId
+                        if (replyingHere) replying = null
+                        render()
+                        source.noticed(CardSource.Noticed.STACK_CLOSED)
+                    }
                 }
                 rows += stackHeader("sh:$stackId", c.title, canClear, close) {
                     openStacks -= stackId
@@ -662,15 +677,17 @@ class NotifList(
                 }
                 msgs.asReversed().forEach { rows += messageCard(stackId, e, c, it, it.id == newest, CardView.Style.FULL, today) }
             }
-            else -> rows += Row("cs:$stackId", { StackView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight) }) { v ->
+            else -> rows += Row("cs:$stackId", { StackView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { !floatingMotionSuspended }) }) { v ->
                 v as StackView
                 v.bind(msgs.size, compactPile = floatingLock && floatingCollapsed)
                 v.card.showCount(msgs.size)
                 v.card.tapOverride = {
-                    openStacks += stackId
-                    if (floatingLock && !c.redacted) expanded += "${e.key}#${latest.id}"
-                    render()
-                    source.noticed(CardSource.Noticed.STACK_OPENED)
+                    host.animateStackChange {
+                        openStacks += stackId
+                        if (floatingLock && !c.redacted) expanded += "${e.key}#${latest.id}"
+                        render()
+                        source.noticed(CardSource.Noticed.STACK_OPENED)
+                    }
                 }
                 v.card.swipeAllowed = { if (syncLockDismiss()) e.clearable else canClear }
                 v.card.onSwiped = { if (syncLockDismiss()) dismissAll(listOf(e)) else clear() }
@@ -700,7 +717,7 @@ class NotifList(
         }
         // The row's id holds the notification's key and the message's, so the view keeps its message.
         val make = {
-            CardView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight).apply {
+            CardView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { !floatingMotionSuspended }).apply {
                 // Android cannot cancel one message inside a grouped notification.
                 // With explicit opt-in, dismiss the whole clearable notification instead.
                 swipeAllowed = { !syncLockDismiss() || e.clearable }
@@ -1021,10 +1038,8 @@ class NotifList(
     private fun reconcile(rows: List<Row>) {
         resume?.let(container::removeCallbacks)
         resume = null
-        if (!floatingMotionSuspended && !floatingCollapsed && floatingMotion != null && (container.childCount != rows.size ||
-                rows.indices.any { container.getChildAt(it)?.tag != rows[it].id })) {
-            floatingMotion.beforeChange()
-        }
+        // Floating window dimensions may change when rows appear or disappear.
+        // No competing vertical position animations while the window remeasures.
         val wanted = rows.mapTo(HashSet()) { it.id }
         for (i in container.childCount - 1 downTo 0) {
             val v = container.getChildAt(i)
