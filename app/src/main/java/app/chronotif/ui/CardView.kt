@@ -703,13 +703,13 @@ class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetai
             val key = if (depth == 0) 0 to 0 else depth to glassAlpha
             if (stackDepthKey != key) {
                 stackDepthKey = key
-            fun shade(colour: Int, amount: Int): Int {
-                if (depth == 0) return colour
-                val alpha = minOf(colour ushr 24, glassAlpha)
-                return (alpha shl 24) or FloatingCardAppearance.mixRgb(colour, 0, amount * depth / 12)
-            }
-            sliver2.background = bottomRounded(shade(pal.sliver2, 32), dp(12).toFloat())
-            sliver1.background = bottomRounded(shade(pal.sliver1, 16), dp(14).toFloat())
+                fun shade(colour: Int, amount: Int): Int {
+                    if (depth == 0) return colour
+                    val alpha = minOf(colour ushr 24, glassAlpha)
+                    return (alpha shl 24) or FloatingCardAppearance.mixRgb(colour, 0, amount * depth / 12)
+                }
+                sliver2.background = bottomRounded(shade(pal.sliver2, 32), dp(12).toFloat())
+                sliver1.background = bottomRounded(shade(pal.sliver1, 16), dp(14).toFloat())
             }
         }
         sliver2.visibility = if (count > 2) VISIBLE else GONE
