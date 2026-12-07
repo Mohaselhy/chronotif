@@ -63,6 +63,9 @@ class NotifList(
         val keepsSearchAfterUnlock: Boolean get() = false
         /** Lock screen only: a reply the app wants unlocked first continues in the panel. */
         fun replyElsewhere(e: Entry, actionIndex: Int) {}
+        fun runningHidden(e: Entry): Boolean = false
+        fun canHideRunning(e: Entry): Boolean = false
+        fun hideRunning(e: Entry): Boolean = false
     }
 
     /**
@@ -233,6 +236,7 @@ class NotifList(
         val vis = HashMap<String, LockPolicy.Vis>()
         val lock = if (onLock) LockPolicy.Snapshot(ctx) else null
         val all = source.visible().filter { e ->
+            if (floatingLock && host.runningHidden(e)) return@filter false
             if (lock == null) return@filter true
             val v = LockPolicy.visibility(e, lock)
             vis[e.key] = v
@@ -274,7 +278,13 @@ class NotifList(
                     it.content = contentOf(e, r)
                 }
             }
-            rows += Row.drawn("c:${e.key}", { CardView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight) }, look, ::drawCard)
+            rows += Row.drawn("c:${e.key}", {
+                CardView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight).apply {
+                    if (floatingLock) swipeAllowed = {
+                        swipeIdentity().second?.let { it.clearable || host.canHideRunning(it) } == true
+                    }
+                }
+            }, look, ::drawCard)
         }
 
         fun player(e: Entry) {
@@ -759,6 +769,14 @@ class NotifList(
     }
 
     override fun onDismiss(e: Entry) {
+        if (floatingLock && e.kind == Kind.RUNNING && !e.clearable) {
+            // Only a visual dismissal; never ask the listener to cancel an ongoing notification.
+            if (!host.hideRunning(e)) {
+                (views["c:${e.key}"] as? CardView)?.let { it.swipe.reset(it) }
+                render()
+            }
+            return
+        }
         if (e.kind != Kind.MEDIA) {
             dismissAll(listOf(e))
             return
