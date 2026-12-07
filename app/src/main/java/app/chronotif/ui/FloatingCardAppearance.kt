@@ -31,6 +31,15 @@ internal object FloatingCardAppearance {
         return (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
     }
 
+    /** Keep camera rotation small and proportional to the visible horizontal displacement. */
+    fun swipeTilt(displacement: Float, width: Int, depth: Int): Float {
+        if (width <= 0 || !displacement.isFinite()) return 0f
+        return (displacement / width * 2f).coerceIn(-1f, 1f) * depth.coerceIn(0, 12) * .5f
+    }
+
+    fun shadowAlpha(depth: Int, surfaceAlpha: Int): Float =
+        depth.coerceIn(0, 12) / 12f * surfaceAlpha.coerceIn(0, 255) / 255f
+
     /** Use measured content, not character count, for wrapped text and font sizes. */
     fun tallContent(expanded: Boolean, bodyLines: Int, extraLines: Boolean): Boolean =
         expanded || bodyLines >= 3 || extraLines
