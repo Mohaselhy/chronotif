@@ -62,7 +62,8 @@ internal class FloatingCardDepth(private val view: View, private val enabled: Bo
 
     private fun updateElevation() {
         if (!installed) return
-        val next = view.dp(depth).toFloat() * (if (isPressed) .55f else 1f)
+        val next = view.resources.displayMetrics.density * FloatingCardAppearance.shadowElevation(depth) *
+            (if (isPressed) .55f else 1f)
         if (view.elevation != next) view.elevation = next
     }
 
