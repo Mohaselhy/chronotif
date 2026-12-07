@@ -231,6 +231,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     internal fun swipeIdentity(): Pair<String, Entry?> = id to entry
+    internal fun setDepthPressed(pressed: Boolean) { depthEffect?.pressed(pressed) }
 
     private fun cardFont(base: Float): Float =
         if (inlineLockDetails) FloatingCardAppearance.font(base, Prefs.floatingCardFont) else base
@@ -666,7 +667,7 @@ internal class CardDetailScroll(context: Context) : UnboundedHeightScrollView(co
 
 /** A collapsed EARLIER stack: the newest card with the rest peeking out underneath. */
 @SuppressLint("ViewConstructor")
-class StackView(context: Context, cb: CardCallbacks, inlineLockDetails: Boolean = false,
+class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetails: Boolean = false,
     expandedCardMaxHeight: Int = 0) : FrameLayout(context) {
     val card = CardView(context, cb, inlineLockDetails, expandedCardMaxHeight)
     private val pal = Palette(context)
@@ -695,6 +696,17 @@ class StackView(context: Context, cb: CardCallbacks, inlineLockDetails: Boolean 
     }
 
     fun bind(count: Int) {
+        if (inlineLockDetails) {
+            val depth = Prefs.floatingCardDepth
+            fun shade(colour: Int, amount: Int): Int {
+                if (depth == 0) return colour
+                val alpha = if (Prefs.floatingCardShape == 3)
+                    minOf(colour ushr 24, FloatingGlass.surfaceAlpha()) else colour ushr 24
+                return (alpha shl 24) or FloatingCardAppearance.mixRgb(colour, 0, amount * depth / 12)
+            }
+            sliver2.background = bottomRounded(shade(pal.sliver2, 32), dp(12).toFloat())
+            sliver1.background = bottomRounded(shade(pal.sliver1, 16), dp(14).toFloat())
+        }
         sliver2.visibility = if (count > 2) VISIBLE else GONE
         (sliver1.layoutParams as LayoutParams).bottomMargin = dp(if (count > 2) 7 else 0)
         (card.layoutParams as LayoutParams).bottomMargin = dp(if (count > 2) 14 else 7)
