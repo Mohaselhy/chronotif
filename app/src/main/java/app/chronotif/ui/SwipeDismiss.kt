@@ -20,8 +20,8 @@ class SwipeDismiss(
     private val canDismiss: () -> Boolean,
     private val onDismiss: () -> Unit,
     private val resist: () -> Boolean = { false },
-    private val floatingMotion: Boolean = false,
 ) : View.OnTouchListener {
+    internal var floatingMotion = false
     private var downX = 0f
     private var downY = 0f
     private var dragging = false
@@ -58,7 +58,7 @@ class SwipeDismiss(
                     v.translationX = dx * RESISTANCE
                 } else if (dragging) {
                     v.translationX = dx
-                    v.alpha = 1f - (abs(dx) / v.width).coerceAtMost(1f) * if (floatingMotion) 0.45f else 0.7f
+                    v.alpha = 1f - (abs(dx) / v.width).coerceAtMost(1f) * (if (floatingMotion) 0.45f else 0.7f)
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
