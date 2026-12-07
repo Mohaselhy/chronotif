@@ -83,7 +83,7 @@ class StatusBarSwipe : AccessibilityService() {
         if (wanted == foregroundEventsEnabled) return
         val info = serviceInfo ?: return
         info.eventTypes = if (wanted) AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED else 0
-        serviceInfo = info
+        setServiceInfo(info)
         foregroundEventsEnabled = wanted
         if (!wanted) foreground.reset()
     }
@@ -180,7 +180,7 @@ class StatusBarSwipe : AccessibilityService() {
 
     @Suppress("DEPRECATION")
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (!foregroundEventsEnabled || event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        if (!foregroundEventsEnabled || event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         val name = event.className?.toString() ?: return
         // Read only event package/class metadata. Ignore dialogs, IMEs and shade changes.
