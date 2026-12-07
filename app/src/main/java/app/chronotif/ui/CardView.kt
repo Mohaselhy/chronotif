@@ -91,8 +91,9 @@ class CardView(context: Context, private val cb: CardCallbacks,
     var tapOverride: (() -> Unit)? = null
     var swipeAllowed: () -> Boolean = { entry?.clearable == true }
     var onSwiped: () -> Unit = { entry?.let(cb::onDismiss) }
-    val swipe = SwipeDismiss({ swipeAllowed() }, { onSwiped() }, resist = { !Prefs.swipeToClear },
-        floatingMotion = inlineLockDetails)
+    val swipe = SwipeDismiss({ swipeAllowed() }, { onSwiped() }, resist = { !Prefs.swipeToClear }).apply {
+        floatingMotion = inlineLockDetails
+    }
 
     init {
         orientation = VERTICAL
