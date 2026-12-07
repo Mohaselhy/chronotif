@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.database.ContentObserver
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -33,6 +34,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private val wm = service.getSystemService(WindowManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private var panel: CardScroll? = null
+    private var panelParams: WindowManager.LayoutParams? = null
+    private var backdropFailed = false
     private var list: NotifList? = null
     private var ownUiClear = true
     private var observing = false
@@ -58,7 +61,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private val watchdog = object : Runnable {
         override fun run() {
             if (!allowed()) hideAll()
-            else if (panel != null) main.postDelayed(this, 250L)
+            else if (panel != null) {
+                updateBackdrop()
+                main.postDelayed(this, 250L)
+            }
         }
     }
     private fun allowed() = ownUiClear &&
@@ -140,6 +146,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             p.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             p.y = g.screenHeight - g.bottom
             wm.addView(scroll, p)
+            panelParams = p
+            backdropFailed = false
             panel = scroll
             activeGeometry = g
             rowsView = rows
@@ -203,8 +211,40 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
         v.scrollTo(0, 0)
         v.requestLayout()
+        updateBackdrop()
         // Reflow and stagger are performed after the new bounded layout is measured.
     }
+    /** Use the compositor on the existing bounded window, never a new full-screen overlay. */
+    private fun updateBackdrop() {
+        val view = panel ?: return
+        val p = panelParams ?: return
+        if (!allowed()) { hideAll(); return }
+        val requested = if (expanded) Prefs.floatingBackdropBlur else 0
+        val native = Build.VERSION.SDK_INT >= 31 && requested > 0 &&
+            !backdropFailed && Backdrop.offered(context)
+        val radius = if (native) service.dp(app.chronotif.core.Appearance.blurDp(requested)) else 0
+        val dim = if (expanded && !backdropFailed) Prefs.floatingBackdropDim / 100f else 0f
+        val clear = WindowManager.LayoutParams.FLAG_BLUR_BEHIND or WindowManager.LayoutParams.FLAG_DIM_BEHIND
+        val flags = (p.flags and clear.inv()) or
+            (if (radius > 0) WindowManager.LayoutParams.FLAG_BLUR_BEHIND else 0) or
+            (if (dim > 0f) WindowManager.LayoutParams.FLAG_DIM_BEHIND else 0)
+        if (p.flags == flags && p.dimAmount == dim &&
+            (Build.VERSION.SDK_INT < 31 || p.blurBehindRadius == radius)) return
+        p.flags = flags
+        p.dimAmount = dim
+        if (Build.VERSION.SDK_INT >= 31) p.blurBehindRadius = radius
+        try {
+            wm.updateViewLayout(view, p)
+        } catch (_: RuntimeException) {
+            // Some OEMs reject effects on this window type. Keep the existing card behavior.
+            backdropFailed = true
+            p.flags = p.flags and clear.inv()
+            p.dimAmount = 0f
+            if (Build.VERSION.SDK_INT >= 31) p.blurBehindRadius = 0
+            runCatching { wm.updateViewLayout(view, p) }
+        }
+    }
+
     private fun closePanel() {
         main.removeCallbacks(watchdog)
         folding = false
@@ -215,6 +255,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         expanded = false
         val old = panel
         panel = null
+        panelParams = null
+        backdropFailed = false
         activeGeometry = null
         old?.let { runCatching { wm.removeViewImmediate(it) } }
     }
