@@ -252,7 +252,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         appliedRadius = radius
         appliedColour = colour
         appliedGlass = material
-        background = if (glass) FloatingGlass.background(radius, dp(1), cardText(pal.text), pal.ripple)
+        background = if (glass) FloatingGlass.background(radius, cardText(pal.text), pal.ripple)
             else Ui.pressable(colour, radius, pal.ripple)
     }
 
