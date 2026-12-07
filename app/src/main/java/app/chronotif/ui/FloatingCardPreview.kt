@@ -42,18 +42,27 @@ internal class FloatingCardPreview(context: Context) : LinearLayout(context) {
     }
     fun refresh() {
         val pal = Palette(context.applicationContext)
+        val glass = Prefs.floatingCardShape == 3
+        val fg = FloatingGlass.text(pal.text)
+        background = if (glass) android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF365A75.toInt(), 0xFF84798B.toInt(), 0xFF294D58.toInt())).apply {
+                cornerRadius = dp(18).toFloat()
+            } else null
+        val frame = if (glass) dp(8) else 0
+        setPadding(frame, frame, frame, frame)
         val pad = dp(FloatingCardAppearance.padding(Prefs.floatingCardShape))
         for (v in listOf(compact, opened)) v.setPadding(pad, dp(12), pad, dp(12))
         for (v in listOf(headline, body, title, detail)) {
-            v.setTextColor(pal.text)
+            v.setTextColor(fg)
             v.setTextSize(TypedValue.COMPLEX_UNIT_SP, FloatingCardAppearance.font(15f, Prefs.floatingCardFont))
         }
         for (v in listOf(left, right)) {
-            v.setTextColor(pal.text)
+            v.setTextColor(fg)
             v.setTextSize(TypedValue.COMPLEX_UNIT_SP, FloatingCardAppearance.font(14f, Prefs.floatingCardFont).coerceAtMost(18f))
             v.minimumHeight = dp(40)
             v.setPadding(dp(6), dp(6), dp(6), dp(6))
-            v.background = Ui.rounded(pal.chip, dp(20).toFloat())
+            v.background = Ui.rounded(if (glass) FloatingGlass.chip(fg) else pal.chip, dp(20).toFloat())
         }
         left.layoutParams = (left.layoutParams as LayoutParams).apply { marginEnd = dp(Prefs.floatingActionGap) }
         paint()
@@ -64,7 +73,8 @@ internal class FloatingCardPreview(context: Context) : LinearLayout(context) {
         for ((v, expanded) in listOf(compact to false, opened to true)) {
             val radius = FloatingCardAppearance.radius(Prefs.floatingCardShape, dp(22).toFloat(),
                 dp(30).toFloat(), dp(36).toFloat(), v.width, v.height, expanded)
-            v.background = Ui.rounded(pal.card, radius)
+            v.background = if (Prefs.floatingCardShape == 3) FloatingGlass.background(radius, dp(1), FloatingGlass.text(pal.text), pal.ripple)
+                else Ui.rounded(pal.card, radius)
         }
     }
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
