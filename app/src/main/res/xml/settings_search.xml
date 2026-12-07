@@ -105,9 +105,9 @@
     </section>
 
     <section name="LOCK">
+        <setting title="@string/lock_mode" keywords="@string/settings_keywords_lock_mode" />
         <setting title="@string/floating_foreground_enabled" summary="@string/floating_foreground_desc" when="custom" />
         <setting title="@string/floating_foreground_apps" when="custom" />
-        <setting title="@string/lock_mode" keywords="@string/settings_keywords_lock_mode" />
         <setting title="@string/lock_privacy" summary="@string/lock_privacy_desc" keywords="@string/settings_keywords_lock_privacy" />
         <setting title="@string/lock_double_tap" summary="@string/lock_double_tap_desc" keywords="@string/settings_keywords_lock_double_tap" />
         <!-- Its description depends on the phone and the fit; SetupActivity supplies it. -->
