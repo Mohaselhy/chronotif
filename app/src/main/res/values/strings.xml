@@ -810,6 +810,9 @@
     <string name="floating_glass_neutral">Neutral</string>
     <string name="floating_glass_cool">Cool</string>
     <string name="floating_glass_note">Glass opacity and tint apply only to Liquid Glass. Automatic glass colour uses Neutral or Cool; a custom colour overrides the tint. Low opacity may reduce readability.</string>
+    <string name="floating_card_depth">3D card depth</string>
+    <string name="floating_card_depth_value">3D card depth: %1$d / 12</string>
+    <string name="floating_card_depth_desc">Soft shadows, subtle swipe tilt and stacked depth. Zero turns off the effect. Shadows fade with the card background opacity; no blur or additional screen area.</string>
     <string name="floating_appearance_reset">Reset floating card appearance</string>
     <string name="floating_card_font">Notification font size</string>
     <string name="floating_card_font_value">Notification font size: %1$d sp</string>

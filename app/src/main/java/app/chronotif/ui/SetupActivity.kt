@@ -927,6 +927,12 @@ class SetupActivity : Activity() {
                     Prefs.floatingGlassTint = it
                     floatingPreview.refresh()
                 }
+                slider(R.string.floating_card_depth, 12, Prefs.floatingCardDepth,
+                    label = { getString(R.string.floating_card_depth_value, it) }) {
+                    Prefs.floatingCardDepth = it
+                    floatingPreview.refresh()
+                }
+                item(null, getString(R.string.floating_card_depth_desc))
                 item(R.string.floating_appearance_reset, onClick = {
                     Prefs.resetFloatingAppearance()
                     changed()
@@ -1853,6 +1859,7 @@ class SetupActivity : Activity() {
                                 R.string.appearance_dim -> getString(R.string.appearance_dim, dimNow())
                                 R.string.appearance_opacity -> getString(R.string.appearance_opacity, Prefs.cardOpacity)
                                 R.string.floating_glass_intensity -> getString(R.string.floating_glass_intensity_value, FloatingCardAppearance.displayedOpacity(Prefs.floatingGlassOpacity, Prefs.floatingGlassIntensity))
+                                R.string.floating_card_depth -> getString(R.string.floating_card_depth_value, Prefs.floatingCardDepth)
                                 R.string.floating_text_opacity -> getString(R.string.floating_text_opacity_value, Prefs.floatingTextOpacity)
                                 R.string.floating_card_font -> getString(R.string.floating_card_font_value, Prefs.floatingCardFont)
                                 R.string.floating_action_gap -> getString(R.string.floating_action_gap_value, Prefs.floatingActionGap)

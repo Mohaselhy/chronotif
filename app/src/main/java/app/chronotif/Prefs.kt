@@ -581,13 +581,18 @@ object Prefs {
         get() = sp.getInt("floating_text_opacity", 100).coerceIn(0, 100)
         set(v) = sp.edit().putInt("floating_text_opacity", v.coerceIn(0, 100)).apply()
 
+    /** Off by default; a bounded visual effect for floating cards only. */
+    var floatingCardDepth: Int
+        get() = sp.getInt("floating_card_depth", 0).coerceIn(0, 12)
+        set(v) = sp.edit().putInt("floating_card_depth", v.coerceIn(0, 12)).apply()
+
     fun resetFloatingAppearance() {
         sp.edit().putInt("floating_card_shape", 0)
             .putInt("floating_card_font", 15).putInt("floating_action_gap", 16)
             .putString("floating_text_colour", "auto")
             .putInt("floating_glass_intensity", 50).putInt("floating_glass_tint", 0)
             .putInt("floating_glass_opacity", -1).putString("floating_glass_colour", "auto")
-            .putInt("floating_text_opacity", 100).apply()
+            .putInt("floating_text_opacity", 100).putInt("floating_card_depth", 0).apply()
     }
 
     var floatingCardFont: Int

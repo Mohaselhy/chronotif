@@ -86,6 +86,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var appliedRadius = -1f
     private var appliedColour = 0
     private var appliedGlass = ""
+    private var depthEffect: FloatingCardDepth? = FloatingCardDepth(this, inlineLockDetails)
     private var replyIndex = -1
 
     /** Owners (e.g. a collapsed stack) can redirect gestures. */
@@ -94,6 +95,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     var onSwiped: () -> Unit = { entry?.let(cb::onDismiss) }
     val swipe = SwipeDismiss({ swipeAllowed() }, { onSwiped() }, resist = { !Prefs.swipeToClear }).apply {
         floatingMotion = inlineLockDetails
+        depth = { if (inlineLockDetails) Prefs.floatingCardDepth else 0 }
     }
 
     init {
@@ -229,6 +231,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     internal fun swipeIdentity(): Pair<String, Entry?> = id to entry
+    internal fun setDepthPressed(pressed: Boolean) { depthEffect?.pressed(pressed) }
 
     private fun cardFont(base: Float): Float =
         if (inlineLockDetails) FloatingCardAppearance.font(base, Prefs.floatingCardFont) else base
@@ -248,12 +251,24 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val colour = if (s == Style.RECEDED) pal.cardReceded else pal.card
         val glass = inlineLockDetails && Prefs.floatingCardShape == 3
         val material = if (glass) "${Prefs.floatingGlassIntensity}:${Prefs.floatingGlassTint}:${Prefs.floatingGlassColour}:${Prefs.floatingGlassOpacity}:${cardText(pal.text)}" else ""
+        if (inlineLockDetails) depthEffect?.apply(radius, if (glass) FloatingGlass.surfaceAlpha() else colour ushr 24)
         if (radius == appliedRadius && colour == appliedColour && material == appliedGlass) return
         appliedRadius = radius
         appliedColour = colour
         appliedGlass = material
         background = if (glass) FloatingGlass.background(radius, cardText(pal.text), pal.ripple)
             else Ui.pressable(colour, radius, pal.ripple)
+    }
+
+    override fun drawableStateChanged() {
+        super.drawableStateChanged()
+        // The native pressed state changes only the shadow, not touch geometry.
+        if (inlineLockDetails) depthEffect?.pressed(isPressed)
+    }
+
+    override fun onDetachedFromWindow() {
+        if (inlineLockDetails) depthEffect?.reset()
+        super.onDetachedFromWindow()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -652,12 +667,13 @@ internal class CardDetailScroll(context: Context) : UnboundedHeightScrollView(co
 
 /** A collapsed EARLIER stack: the newest card with the rest peeking out underneath. */
 @SuppressLint("ViewConstructor")
-class StackView(context: Context, cb: CardCallbacks, inlineLockDetails: Boolean = false,
+class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetails: Boolean = false,
     expandedCardMaxHeight: Int = 0) : FrameLayout(context) {
     val card = CardView(context, cb, inlineLockDetails, expandedCardMaxHeight)
     private val pal = Palette(context)
     private val sliver1 = View(context)
     private val sliver2 = View(context)
+    private var stackDepthKey = 0 to 0
 
     init {
         clipChildren = false
@@ -681,6 +697,21 @@ class StackView(context: Context, cb: CardCallbacks, inlineLockDetails: Boolean 
     }
 
     fun bind(count: Int) {
+        if (inlineLockDetails) {
+            val depth = Prefs.floatingCardDepth
+            val glassAlpha = if (depth > 0 && Prefs.floatingCardShape == 3) FloatingGlass.surfaceAlpha() else 255
+            val key = if (depth == 0) 0 to 0 else depth to glassAlpha
+            if (stackDepthKey != key) {
+                stackDepthKey = key
+                fun shade(colour: Int, amount: Int): Int {
+                    if (depth == 0) return colour
+                    val alpha = minOf(colour ushr 24, glassAlpha)
+                    return (alpha shl 24) or FloatingCardAppearance.mixRgb(colour, 0, amount * depth / 12)
+                }
+                sliver2.background = bottomRounded(shade(pal.sliver2, 32), dp(12).toFloat())
+                sliver1.background = bottomRounded(shade(pal.sliver1, 16), dp(14).toFloat())
+            }
+        }
         sliver2.visibility = if (count > 2) VISIBLE else GONE
         (sliver1.layoutParams as LayoutParams).bottomMargin = dp(if (count > 2) 7 else 0)
         (card.layoutParams as LayoutParams).bottomMargin = dp(if (count > 2) 14 else 7)

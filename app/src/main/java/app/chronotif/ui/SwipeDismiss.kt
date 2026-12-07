@@ -22,6 +22,7 @@ class SwipeDismiss(
     private val resist: () -> Boolean = { false },
 ) : View.OnTouchListener {
     internal var floatingMotion = false
+    internal var depth: () -> Int = { 0 }
     private var downX = 0f
     private var downY = 0f
     private var dragging = false
@@ -39,6 +40,12 @@ class SwipeDismiss(
                 downX = e.rawX
                 downY = e.rawY
                 dragging = false
+                if (floatingMotion && v.rotationY != 0f) {
+                    v.animate().cancel()
+                    v.translationX = 0f
+                    v.alpha = 1f
+                    v.rotationY = 0f
+                }
                 tracker?.recycle()
                 tracker = VelocityTracker.obtain()
                 track(e)
@@ -60,6 +67,10 @@ class SwipeDismiss(
                     v.translationX = dx
                     v.alpha = 1f - (abs(dx) / v.width).coerceAtMost(1f) * (if (floatingMotion) 0.45f else 0.7f)
                 }
+                if (floatingMotion && dragging) {
+                    v.rotationY = if (android.animation.ValueAnimator.areAnimatorsEnabled())
+                        FloatingCardAppearance.swipeTilt(v.translationX, v.width, depth()) else 0f
+                }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (!dragging) return false
@@ -75,12 +86,12 @@ class SwipeDismiss(
                     dismissing = true
                     val exit = v.animate().translationX(sign(dx) * v.width).alpha(0f)
                         .setDuration(Motion.ms(if (floatingMotion) 190L else 160L))
-                    if (floatingMotion) exit.setInterpolator(android.view.animation.AccelerateInterpolator(1.15f))
+                    if (floatingMotion) exit.rotationY(0f).setInterpolator(android.view.animation.AccelerateInterpolator(1.15f))
                     exit.withEndAction(onDismiss).start()
                 } else {
                     val back = v.animate().translationX(0f).alpha(1f)
                         .setDuration(Motion.ms(if (floatingMotion) 220L else 160L))
-                    if (floatingMotion) back.setInterpolator(android.view.animation.DecelerateInterpolator(1.8f))
+                    if (floatingMotion) back.rotationY(0f).setInterpolator(android.view.animation.DecelerateInterpolator(1.8f))
                     back.start()
                 }
                 return true
@@ -101,6 +112,7 @@ class SwipeDismiss(
             v.animate().cancel()
             v.translationX = 0f
             v.alpha = 1f
+            if (floatingMotion) v.rotationY = 0f
         }
     }
 
@@ -112,6 +124,7 @@ class SwipeDismiss(
             v.animate().cancel()
             v.translationX = 0f
             v.alpha = 1f
+            if (floatingMotion) v.rotationY = 0f
         }
         dragging = false
         resisting = false

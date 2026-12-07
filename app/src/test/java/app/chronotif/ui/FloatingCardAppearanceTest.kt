@@ -61,5 +61,19 @@ class FloatingCardAppearanceTest {
         assertEquals(0xFFFFFF, FloatingCardAppearance.mixRgb(0x123456, 0xFFFFFF, 100))
         assertEquals(0x808080, FloatingCardAppearance.mixRgb(0, 0xFFFFFF, 50))
     }
+    @Test fun swipeTiltIsSmallSymmetricAndOptional() {
+        assertEquals(0f, FloatingCardAppearance.swipeTilt(100f, 300, 0), 0f)
+        assertEquals(0f, FloatingCardAppearance.swipeTilt(100f, 0, 12), 0f)
+        assertEquals(0f, FloatingCardAppearance.swipeTilt(Float.NaN, 300, 12), 0f)
+        assertEquals(6f, FloatingCardAppearance.swipeTilt(500f, 300, 12), 0f)
+        assertEquals(-6f, FloatingCardAppearance.swipeTilt(-500f, 300, 12), 0f)
+        assertEquals(1.5f, FloatingCardAppearance.swipeTilt(75f, 300, 6), .001f)
+    }
+    @Test fun shadowCannotMakeFullyTransparentGlassOpaque() {
+        assertEquals(0f, FloatingCardAppearance.shadowAlpha(12, 0), 0f)
+        assertEquals(0f, FloatingCardAppearance.shadowAlpha(0, 255), 0f)
+        assertEquals(.5f, FloatingCardAppearance.shadowAlpha(6, 255), 0f)
+        assertEquals(1f, FloatingCardAppearance.shadowAlpha(20, 300), 0f)
+    }
     @Test fun pillHasExtraPadding() { assertTrue(FloatingCardAppearance.padding(2) > FloatingCardAppearance.padding(0)) }
 }
