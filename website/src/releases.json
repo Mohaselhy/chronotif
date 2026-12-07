@@ -1,4 +1,11 @@
 {
+  "next": {
+    "version": "0.3.4",
+    "headline": "Every shortcut choice shows again.",
+    "notes": [
+      "Fixed Do Not Disturb missing from the lock-screen shortcut picker, and the QR scanner and Do Not Disturb missing from the edge handle's gesture pickers."
+    ]
+  },
   "stable": [
     {
       "version": "0.3.3",

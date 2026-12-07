@@ -256,10 +256,12 @@ internal class ShortcutPicker(
         kinds.chunked(3).forEachIndexed { r, chunk ->
             val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             for (col in 0 until 3) {
-                // An empty cell keeps the column width but no height: a bare View would take all the sheet offers.
+                // An empty cell is a Space matching the row's height: it keeps the column width and adds
+                // none. A cell of fixed height 0 makes the row take its height from that cell, so a row
+                // that isn't full collapsed and hid its tiles; a bare View would take all the sheet offers.
                 val kind = chunk.getOrNull(col)
-                val v = kind?.let { tile(it, lens) } ?: View(activity)
-                row.addView(v, LinearLayout.LayoutParams(0, if (kind != null) -1 else 0, 1f).apply { if (col > 0) marginStart = dp(8) })
+                val v = kind?.let { tile(it, lens) } ?: android.widget.Space(activity)
+                row.addView(v, LinearLayout.LayoutParams(0, -1, 1f).apply { if (col > 0) marginStart = dp(8) })
             }
             grid.addView(row, Ui.lp().apply { if (r > 0) topMargin = dp(8) })
         }
