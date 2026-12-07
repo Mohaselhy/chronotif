@@ -112,7 +112,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearL
     init {
         orientation = VERTICAL
         setPadding(dp(16), dp(16), dp(16), dp(12))
-        background = Ui.pressable(pal.card, dp(22).toFloat(), pal.ripple)
+        background = pal.pressableCard(dp(22).toFloat())
 
         art.scaleType = ImageView.ScaleType.CENTER_CROP
         Ui.clipRounded(art, dp(14).toFloat())

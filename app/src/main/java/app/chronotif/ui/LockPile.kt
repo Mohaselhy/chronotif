@@ -10,7 +10,6 @@ import android.graphics.Rect
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.ViewOutlineProvider
 import android.widget.ImageView
@@ -53,11 +52,11 @@ class LockPile(
     private val ctx = stage.context
     private val pal = Palette(ctx)
     private val unfold = ctx.dp(UNFOLD_DP).toFloat()
-    private val sliver1 = sliver(pal.sliver1, 14)
-    private val sliver2 = sliver(pal.sliver2, 12)
+    private val sliver1 = sliver(1, 14)
+    private val sliver2 = sliver(2, 12)
     private val count = Ui.text(ctx, 13f, pal.onScrim, bold = true, lines = 1).apply {
         gravity = Gravity.CENTER
-        background = Ui.pressable(pal.pill, ctx.dp(15).toFloat(), 0x33FFFFFF)
+        background = pal.pressablePill(ctx.dp(15).toFloat())
         setPadding(ctx.dp(12), ctx.dp(7), ctx.dp(12), ctx.dp(7))
         setOnClickListener { open() }
     }
@@ -532,12 +531,8 @@ class LockPile(
         backdrop.visibility = View.VISIBLE
     }
 
-    private fun sliver(color: Int, r: Int) = View(ctx).apply {
-        background = GradientDrawable().apply {
-            setColor(color)
-            val rr = ctx.dp(r).toFloat()
-            cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, rr, rr, rr, rr)
-        }
+    private fun sliver(depth: Int, r: Int) = View(ctx).apply {
+        background = pal.sliver(depth, ctx.dp(r).toFloat())
     }
 
     private companion object {

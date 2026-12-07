@@ -13,20 +13,32 @@ How long Chronotif's own animations take: Quick, Normal or Relaxed. It stretches
 _Avoid_: Animation scale (Android's), transition speed
 
 **Appearance**:
-How the Panel, Search and the lock-screen view's cards look and what they sit on, as the user set it under *Settings → Appearance*: a Style, the Backdrop, card opacity, the Accent colour and the card colour. It never changes what shows, where, or in what order.
+How the Panel, Search and the lock-screen view's cards look and what they sit on, as the user set it under *Settings → Appearance*: a Style, the Backdrop, card opacity, the Card finish, the Accent colour and the card colour. It never changes what shows, where, or in what order.
 _Avoid_: Theme (Settings' light or dark), skin, customisation
 
 **Style**:
-One of the starting points for Appearance, each setting the Backdrop and card opacity at once: Classic (Chronotif's own look), Frosted, Solid, Clear, Soft, Deep, Smoked and Bright. Moving a slider afterwards makes it Custom. A Style never changes colours.
+One of the starting points for Appearance, each setting the Backdrop, card opacity and Card finish at once: Classic (Chronotif's own look), Stock, Glass, Frosted, Solid, Clear, Soft, Deep, Smoked and Bright. Moving a slider afterwards makes it Custom and keeps the Card finish. Only Stock changes colours.
 _Avoid_: Preset, theme, Look (the edge handle's group)
 
 **Backdrop**:
 What the Panel and Search lay over the screen behind them: a blur and a dim. The lock-screen view has none; it sits on the wallpaper. Where the phone offers no blur (before Android 12, or with blur turned off, as Battery saver does), the dim kept for no blur is used.
 _Avoid_: Scrim, background
 
+**Stock**:
+The Style that copies the look of the phone's own notification shade, worked out again each time the Panel is built, so it follows a system update. Only looks checked on a real phone are copied: on HyperOS 4 it's Glass. Elsewhere it's Classic with the phone's system card colours.
+_Avoid_: System style, native, default
+
+**Card finish**:
+How a card's surface is drawn, apart from its colour and opacity: Flat or Glass.
+_Avoid_: Material, texture
+
+**Glass**:
+The Card finish (and the Style that sets it with a strong blur) where a card is a thin light veil with a bright rim and a soft glow inside the edge, so what's behind shows through, lighter than the gaps between cards. It takes the place of the card colour and card opacity. Where there is no blur behind it, as on the lock-screen view, a dark layer under the veil keeps text readable.
+_Avoid_: Liquid glass, Frosted (no rim, keeps the card colour)
+
 **Frosted**:
-The Style where cards are see-through over a strong Backdrop blur, so what's behind shows through them softened. Without a blur, the cards are see-through over the dim alone.
-_Avoid_: Glass, acrylic, transparent mode
+The Style where cards are see-through over a strong Backdrop blur, so what's behind shows through them softened. Without a blur, the cards are see-through over the dim alone. Its cards are Flat.
+_Avoid_: Acrylic, transparent mode, Glass (has a rim and no card colour)
 
 **Accent colour**:
 The one colour Chronotif's own highlights take in the Panel, Search and the lock-screen view: counts, Send, links, progress, and the edge handle's New tint when that is left at the accent colour. The wallpaper's colour unless the user picks one of the fixed colours or makes their own with the colour picker.

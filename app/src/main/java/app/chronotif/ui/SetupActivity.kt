@@ -515,6 +515,8 @@ class SetupActivity : Activity() {
     )
     private val styles = listOf(
         Appearance.Style.CLASSIC to R.string.style_classic,
+        Appearance.Style.STOCK to R.string.style_stock,
+        Appearance.Style.GLASS to R.string.style_glass,
         Appearance.Style.FROSTED to R.string.style_frosted,
         Appearance.Style.SOLID to R.string.style_solid,
         Appearance.Style.CLEAR to R.string.style_clear,
@@ -522,6 +524,10 @@ class SetupActivity : Activity() {
         Appearance.Style.DEEP to R.string.style_deep,
         Appearance.Style.SMOKED to R.string.style_smoked,
         Appearance.Style.BRIGHT to R.string.style_bright,
+    )
+    private val finishes = listOf(
+        Appearance.Finish.FLAT to R.string.finish_flat,
+        Appearance.Finish.GLASS to R.string.finish_glass,
     )
     private val cardColours = listOf(
         Appearance.CardColour.NEUTRAL to R.string.card_colour_neutral,
@@ -894,6 +900,13 @@ class SetupActivity : Activity() {
             item(null, getString(if (blurs) R.string.appearance_dim_blurred else R.string.appearance_dim_plain))
         }
         group(R.string.appearance_cards) {
+            val glass = Prefs.finish == Appearance.Finish.GLASS
+            segmented(R.string.appearance_finish, finishes.map { getString(it.second) },
+                finishes.indexOfFirst { it.first == Prefs.finish }, note = getString(R.string.appearance_finish_desc)) {
+                Prefs.finish = finishes[it].first
+                // Card opacity and colour turn on or off with it.
+                reshow()
+            }
             slider(R.string.appearance_opacity,
                 (Appearance.OPACITY_MAX - Appearance.OPACITY_MIN) / Appearance.OPACITY_STEP,
                 (Prefs.cardOpacity - Appearance.OPACITY_MIN) / Appearance.OPACITY_STEP,
@@ -901,12 +914,21 @@ class SetupActivity : Activity() {
                 onDone = ::reshow) {
                 Prefs.cardOpacity = Appearance.OPACITY_MIN + it * Appearance.OPACITY_STEP
                 preview.refresh()
+            }.also { if (glass) unavailable(it) }
+            // Glass takes the colour of what's behind it, and Stock elsewhere the phone's own (ADR 0035).
+            val colourNote = when {
+                glass -> R.string.appearance_card_colour_glass
+                Prefs.systemCardColour -> R.string.appearance_card_colour_stock
+                else -> R.string.appearance_card_colour_desc
             }
             segmented(R.string.appearance_card_colour, cardColours.map { getString(it.second) },
-                cardColours.indexOfFirst { it.first == Prefs.cardColour }, note = getString(R.string.appearance_card_colour_desc)) {
+                cardColours.indexOfFirst { it.first == Prefs.cardColour }.takeUnless { Prefs.systemCardColour } ?: -1,
+                note = getString(colourNote)) {
+                val wasStock = Prefs.stock
                 Prefs.cardColour = cardColours[it].first
-                preview.refresh()
-            }
+                // Picked under Stock, it leaves Stock, so the Style tiles change too.
+                if (wasStock) reshow() else preview.refresh()
+            }.also { if (glass) unavailable(it) }
             accentRow(preview)
         }
         footnote(getString(R.string.appearance_lock_note))
@@ -965,6 +987,21 @@ class SetupActivity : Activity() {
             row.addView(v, LinearLayout.LayoutParams(size, size).apply { if (i > 0) marginStart = gapPx })
         }
         item(R.string.appearance_accent, null, content = row).also { labelStyle(it, R.string.appearance_accent) }
+    }
+
+    /**
+     * Greys out a setting that the Card finish has set aside, leaving its note readable so it
+     * can say why.
+     */
+    private fun unavailable(row: View) {
+        fun off(v: View) {
+            v.isEnabled = false
+            v.isClickable = false
+            if (v is ViewGroup) for (i in 0 until v.childCount) off(v.getChildAt(i))
+        }
+        off(row)
+        val content = (row as ViewGroup).getChildAt(row.childCount - 1)
+        content.alpha = 0.38f
     }
 
     private fun blurLabel(blur: Int) =
@@ -1774,6 +1811,7 @@ class SetupActivity : Activity() {
             R.string.header_settings -> onOff(Prefs.headerSettings)
             R.string.swipe_to_clear -> onOff(Prefs.swipeToClear)
             R.string.appearance_style -> styleName()
+            R.string.appearance_finish -> picked(finishes, Prefs.finish)
             R.string.appearance_card_colour -> picked(cardColours, Prefs.cardColour)
             R.string.appearance_accent -> picked(accents, Prefs.accent)
             R.string.animation_speed -> getString(when (Prefs.animationSpeed) {

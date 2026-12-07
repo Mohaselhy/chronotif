@@ -29,9 +29,30 @@ object Appearance {
     const val OPACITY_DEFAULT = 95
     const val OPACITY_STEP = 5
 
-    /** A starting point that sets the Backdrop and card opacity at once. */
-    enum class Style(val key: String, val blur: Int, val dimBlurred: Int, val dimPlain: Int, val opacity: Int) {
+    /** How a card's surface is drawn, apart from its colour and opacity (ADR 0035). */
+    enum class Finish(val key: String) {
+        FLAT("flat"),
+        /** A thin light veil with a bright rim and a soft glow inside the edge, in place of the card colour. */
+        GLASS("glass"),
+        ;
+
+        companion object {
+            fun of(key: String?) = entries.firstOrNull { it.key == key } ?: FLAT
+        }
+    }
+
+    /** A starting point that sets the Backdrop, card opacity and Card finish at once. */
+    enum class Style(
+        val key: String, val blur: Int, val dimBlurred: Int, val dimPlain: Int, val opacity: Int,
+        val finish: Finish = Finish.FLAT,
+    ) {
         CLASSIC("classic", BLUR_DEFAULT, DIM_BLURRED_DEFAULT, DIM_PLAIN_DEFAULT, OPACITY_DEFAULT),
+        // Its numbers are [stock]'s for the phone, worked out each time they're used; these are
+        // Classic's, for anything that reads them before then.
+        STOCK("stock", BLUR_DEFAULT, DIM_BLURRED_DEFAULT, DIM_PLAIN_DEFAULT, OPACITY_DEFAULT),
+        // HyperOS 4's shade: a strong blur under a medium dim, so colours behind stay vivid
+        // through the veil. Card opacity isn't used under Glass; 60 only tells this Style apart.
+        GLASS("glass", 100, 25, 80, 60, Finish.GLASS),
         // See-through cards over a strong blur. Without a blur, the dim stays deep enough to read through them.
         FROSTED("frosted", 100, 10, 70, 60),
         SOLID("solid", 0, DIM_BLURRED_DEFAULT, DIM_PLAIN_DEFAULT, 100),
@@ -49,15 +70,27 @@ object Appearance {
 
         companion object {
             /**
-             * The Style these settings match, or null for Custom. A Style without blur never uses
-             * the blurred dim, so it isn't compared.
+             * The Style these settings match, or null for Custom. Stock is never matched: it's
+             * picked, not a set of numbers. A Style without blur never uses the blurred dim, so
+             * it isn't compared.
              */
-            fun of(blur: Int, dimBlurred: Int, dimPlain: Int, opacity: Int): Style? = entries.firstOrNull {
-                it.blur == blur && it.opacity == opacity && it.dimPlain == dimPlain &&
-                    (it.blur == 0 || it.dimBlurred == dimBlurred)
+            fun of(blur: Int, dimBlurred: Int, dimPlain: Int, opacity: Int, finish: Finish): Style? = entries.firstOrNull {
+                it != STOCK && it.blur == blur && it.opacity == opacity && it.dimPlain == dimPlain &&
+                    it.finish == finish && (it.blur == 0 || it.dimBlurred == dimBlurred)
             }
         }
     }
+
+    /**
+     * What Stock stands for on a phone running HyperOS [hyperOs] (null for any other system):
+     * only looks checked on a real phone are copied (ADR 0035). HyperOS 4's shade is glass;
+     * everything else gets Classic, in the phone's system card colours.
+     */
+    fun stock(hyperOs: Int?): Style = if (hyperOs != null && hyperOs >= 4) Style.GLASS else Style.CLASSIC
+
+    /** HyperOS's major version from `ro.mi.os.version.name` ("OS4.0" is 4), or null on any other system. */
+    fun hyperOs(versionName: String?): Int? =
+        versionName?.let { Regex("""^OS(\d+)""").find(it.trim())?.groupValues?.get(1)?.toIntOrNull() }
 
     /**
      * The highlight colour: the wallpaper's (Material You), a fixed one ([rgb]), or one made with
@@ -168,23 +201,66 @@ object Appearance {
     /** A card's colours as ARGB: whole, receded (Earlier), and the two slivers under a stack. */
     data class Cards(val card: Int, val receded: Int, val sliver1: Int, val sliver2: Int)
 
-    fun cards(dark: Boolean, colour: CardColour, accent: Int, opacity: Int): Cards {
-        val base = when (colour) {
-            CardColour.PURE -> if (dark) {
+    /**
+     * The cards' colours. [system] is the phone's own card colour, used in place of [colour]
+     * when Stock asks for it; its shades follow Neutral's.
+     */
+    fun cards(dark: Boolean, colour: CardColour, accent: Int, opacity: Int, system: Int? = null): Cards {
+        val base = when {
+            system != null -> Cards(
+                withAlpha(system, if (dark) 0xEB else 0xF2), withAlpha(system, if (dark) 0xC7 else 0xD9),
+                withAlpha(system, 0x99), withAlpha(system, if (dark) 0x66 else 0x80),
+            )
+            colour == CardColour.PURE -> if (dark) {
                 Cards(0xEB000000.toInt(), 0xC7000000.toInt(), 0x991A1A1A.toInt(), 0x661A1A1A)
             } else {
                 Cards(0xF2FFFFFF.toInt(), 0xD9FFFFFF.toInt(), 0xB3EDEDED.toInt(), 0x80EDEDED.toInt())
             }
-            else -> if (dark) {
-                Cards(0xEB2C2C2E.toInt(), 0xC72C2C2E.toInt(), 0x99303032.toInt(), 0x66303032)
-            } else {
-                Cards(0xF2FAFAFC.toInt(), 0xD9F2F2F5.toInt(), 0xB3E6E6EA.toInt(), 0x80E6E6EA.toInt())
-            }
+            dark -> Cards(0xEB2C2C2E.toInt(), 0xC72C2C2E.toInt(), 0x99303032.toInt(), 0x66303032)
+            else -> Cards(0xF2FAFAFC.toInt(), 0xD9F2F2F5.toInt(), 0xB3E6E6EA.toInt(), 0x80E6E6EA.toInt())
         }
         // Dark cards need more of the accent to show it; light ones turn pastel quickly.
-        val tint = if (colour == CardColour.TINTED) (if (dark) 0.22f else 0.14f) else 0f
+        val tint = if (system == null && colour == CardColour.TINTED) (if (dark) 0.22f else 0.14f) else 0f
         fun one(c: Int) = withAlpha(mix(c, accent, tint), scaleAlpha(c ushr 24, opacity))
         return Cards(one(base.card), one(base.receded), one(base.sliver1), one(base.sliver2))
+    }
+
+    /**
+     * A Glass surface's colours as ARGB (ADR 0035): [under] (0 for none) and the [veil] fill it,
+     * the [rim] at the top and bottom edges fading to [rimSide] along the sides, and the [glow]
+     * just inside the rim.
+     */
+    data class Glass(val under: Int, val veil: Int, val rim: Int, val rimSide: Int, val glow: Int)
+
+    /** Glass for a whole card, an Earlier one, and the two slivers under a stack. */
+    data class GlassCards(val card: Glass, val receded: Glass, val sliver1: Glass, val sliver2: Glass)
+
+    /**
+     * Glass in light or [dark] mode, over a blur or not. Over a blur the veil is thin, so the
+     * cards are lighter than the gaps between them, as HyperOS 4's are. Without one (the
+     * lock-screen view, or Battery saver) a layer under the veil keeps the text readable over a
+     * sharp wallpaper or app: dark under white text, light under black. In light mode the veil
+     * and rim are stronger, so a card doesn't vanish into a light blur.
+     */
+    fun glass(dark: Boolean, overBlur: Boolean): GlassCards {
+        val under = when {
+            overBlur -> 0
+            dark -> 0x80000000.toInt()
+            else -> 0x99F2F2F5.toInt()
+        }
+        val card = if (dark) {
+            Glass(under, 0x1AFFFFFF, 0x73FFFFFF, 0x26FFFFFF, 0x1FFFFFFF)
+        } else {
+            Glass(under, 0x66FFFFFF, 0xCCFFFFFF.toInt(), 0x59FFFFFF, 0x33FFFFFF)
+        }
+        fun faded(g: Glass, f: Float) = Glass(
+            g.under, withAlpha(g.veil, ((g.veil ushr 24) * f).roundToInt()),
+            withAlpha(g.rim, ((g.rim ushr 24) * f).roundToInt()), withAlpha(g.rimSide, ((g.rimSide ushr 24) * f).roundToInt()),
+            withAlpha(g.glow, ((g.glow ushr 24) * f).roundToInt()),
+        )
+        // Earlier and the slivers recede as the flat cards do. The layer under the veil keeps its
+        // strength: it's what makes the text readable.
+        return GlassCards(card, faded(card, 0.85f), faded(card, 0.65f), faded(card, 0.45f))
     }
 
     /** An alpha made at [OPACITY_DEFAULT], at [opacity] instead. */

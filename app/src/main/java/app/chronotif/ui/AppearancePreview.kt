@@ -66,14 +66,22 @@ class AppearancePreview(context: Context) : FrameLayout(context) {
 
     companion object {
         /**
-         * A Style's tile picture: the same made-up screen with [style]'s blur and dim over it and a
+         * A Style's tile picture: the same made-up screen with [picked]'s blur and dim over it and a
          * card at its opacity, in the colours picked now. Drawn once; picking rebuilds the page.
          */
-        fun thumbnail(context: Context, style: Appearance.Style): View {
+        fun thumbnail(context: Context, picked: Appearance.Style): View {
             val app = context.applicationContext
+            // Stock's tile shows what it is on this phone.
+            val style = if (picked == Appearance.Style.STOCK) Prefs.stockStyle else picked
             val blurs = style.blur > 0 && Backdrop.offered(context)
             val dark = Palette(app).dark
-            val cards = Appearance.cards(dark, Prefs.cardColour, Ui.accent(app), style.opacity)
+            val system = if (picked == Appearance.Style.STOCK && style.finish == Appearance.Finish.FLAT) Ui.systemCard(app, dark) else null
+            val cards = Appearance.cards(dark, Prefs.cardColour, Ui.accent(app), style.opacity, system)
+            val card = if (style.finish == Appearance.Finish.GLASS) {
+                GlassDrawable(Appearance.glass(dark, blurs).card, context.dp(8).toFloat(), context.resources.displayMetrics.density)
+            } else {
+                Ui.rounded(cards.card, context.dp(8).toFloat())
+            }
             return FrameLayout(context).apply {
                 Ui.clipRounded(this, dp(12).toFloat())
                 addView(Scene(context).apply {
@@ -89,7 +97,7 @@ class AppearancePreview(context: Context) : FrameLayout(context) {
                 val ink = if (dark) 0xCCFFFFFF.toInt() else 0xCC000000.toInt()
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
-                    background = Ui.rounded(cards.card, dp(8).toFloat())
+                    background = card
                     setPadding(dp(7), dp(7), dp(7), dp(7))
                     addView(View(context).apply { background = Ui.rounded(ink, dp(2).toFloat()) }, LinearLayout.LayoutParams(dp(28), dp(4)))
                     addView(View(context).apply { background = Ui.rounded(ink and 0x80FFFFFF.toInt(), dp(2).toFloat()) },
@@ -162,7 +170,7 @@ class AppearancePreview(context: Context) : FrameLayout(context) {
         }
 
         fun paint(pal: Palette, receded: Boolean) {
-            background = Ui.rounded(if (receded) pal.cardReceded else pal.card, context.dp(22).toFloat())
+            background = pal.card(context.dp(22).toFloat(), receded)
             app.setTextColor(pal.textSecondary)
             title.setTextColor(pal.text)
             body.setTextColor(pal.text)

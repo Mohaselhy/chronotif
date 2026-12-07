@@ -29,15 +29,27 @@ import kotlin.math.roundToInt
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density).roundToInt()
 fun View.dp(v: Int): Int = context.dp(v)
 
-/** Colours for cards floating over a dimmed/blurred backdrop, following light/dark mode. */
-class Palette(context: Context) {
+/**
+ * Colours for cards floating over a dimmed/blurred backdrop, following light/dark mode.
+ * [overBlur] is whether a blur lies behind the cards: the Panel and Search when the phone
+ * blurs, never the lock-screen view, which sits on the bare wallpaper (ADR 0011).
+ */
+class Palette(context: Context, overBlur: Boolean = !Ui.isLockView(context) && Backdrop.blurs(context)) {
+    private val density = context.resources.displayMetrics.density
     val dark = context.resources.configuration.uiMode and
         Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     val accent = Ui.accent(context)
     /** Text and icons on the accent colour: white, or black on a light one. */
     val onAccent = Appearance.onAccent(accent)
     // Card colour and opacity as set under Appearance (ADR 0033); text stays black or white.
-    private val cards = Appearance.cards(dark, Prefs.cardColour, accent, Prefs.cardOpacity)
+    // Stock on a phone it doesn't copy as Glass uses the phone's own card colour (ADR 0035).
+    private val cards = Appearance.cards(
+        dark, Prefs.cardColour, accent, Prefs.cardOpacity,
+        system = if (Prefs.systemCardColour) Ui.systemCard(context, dark) else null,
+    )
+    /** The Glass finish's colours, or null when cards are Flat (ADR 0035). */
+    val glass: Appearance.GlassCards? =
+        if (Prefs.finish == Appearance.Finish.GLASS) Appearance.glass(dark, overBlur) else null
     val card = cards.card
     val cardReceded = cards.receded
     val sliver1 = cards.sliver1
@@ -50,6 +62,38 @@ class Palette(context: Context) {
     val onScrim = 0xFFFFFFFF.toInt()
     val onScrimSecondary = 0xB3FFFFFF.toInt()
     val pill = 0x33FFFFFF
+
+    private fun rimWidth() = 1.5f * density
+
+    /** A card's background, Flat or Glass as Appearance has it. */
+    fun card(radius: Float, receded: Boolean = false): Drawable = glass?.let {
+        GlassDrawable(if (receded) it.receded else it.card, radius, rimWidth())
+    } ?: Ui.rounded(if (receded) cardReceded else card, radius)
+
+    /** [card] with a ripple on touch. */
+    fun pressableCard(radius: Float, receded: Boolean = false): Drawable =
+        RippleDrawable(ColorStateList.valueOf(ripple), card(radius, receded), Ui.rounded(-1, radius))
+
+    /** A sliver under a collapsed stack, [depth] 1 or 2, rounded at the bottom only. */
+    fun sliver(depth: Int, radius: Float): Drawable {
+        val radii = floatArrayOf(0f, 0f, 0f, 0f, radius, radius, radius, radius)
+        val g = glass
+        if (g != null) return GlassDrawable(if (depth == 1) g.sliver1 else g.sliver2, radii, rimWidth())
+        return GradientDrawable().apply {
+            setColor(if (depth == 1) sliver1 else sliver2)
+            cornerRadii = radii
+        }
+    }
+
+    /** A pill on the scrim or wallpaper, such as Clear: the same faint fill, with a rim under Glass. */
+    fun pressablePill(radius: Float): Drawable {
+        val fill: Drawable = if (glass != null) {
+            GlassDrawable(Appearance.Glass(0, pill, 0x66FFFFFF, 0x26FFFFFF, 0), radius, rimWidth())
+        } else {
+            Ui.rounded(pill, radius)
+        }
+        return RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), fill, Ui.rounded(-1, radius))
+    }
 }
 
 object Ui {
@@ -65,6 +109,22 @@ object Ui {
         Appearance.Accent.CUSTOM -> Prefs.accentCustom.rgb or 0xFF000000.toInt()
         else -> a.rgb!! or 0xFF000000.toInt()
     }
+
+    /** Whether [context] belongs to the lock-screen view, which has no Backdrop. */
+    fun isLockView(context: Context): Boolean {
+        var c: Context? = context
+        while (c is android.content.ContextWrapper) {
+            if (c is LockActivity) return true
+            c = c.baseContext
+        }
+        return false
+    }
+
+    /** The phone's own card colour, for Stock where it doesn't copy the shade as Glass (ADR 0035). */
+    fun systemCard(context: Context, dark: Boolean): Int =
+        if (Build.VERSION.SDK_INT >= 31) {
+            context.getColor(if (dark) android.R.color.system_neutral1_800 else android.R.color.system_neutral1_10) and 0xFFFFFF
+        } else if (dark) 0x2C2C2E else 0xFAFAFC
 
     fun wallpaperAccent(context: Context): Int =
         if (Build.VERSION.SDK_INT >= 31) context.getColor(android.R.color.system_accent1_300) else 0xFF0A84FF.toInt()

@@ -29,22 +29,69 @@ class AppearanceTest {
     @Test fun `default settings are the Classic style`() {
         assertEquals(Style.CLASSIC, Style.of(
             Appearance.BLUR_DEFAULT, Appearance.DIM_BLURRED_DEFAULT, Appearance.DIM_PLAIN_DEFAULT, Appearance.OPACITY_DEFAULT,
+            Appearance.Finish.FLAT,
         ))
     }
 
     @Test fun `every style is recognised from its own settings`() {
-        for (s in Style.entries) assertEquals(s, Style.of(s.blur, s.dimBlurred, s.dimPlain, s.opacity))
+        for (s in Style.entries - Style.STOCK) assertEquals(s, Style.of(s.blur, s.dimBlurred, s.dimPlain, s.opacity, s.finish))
+    }
+
+    @Test fun `Stock is picked, never matched from numbers`() {
+        val s = Style.STOCK
+        assertEquals(Style.CLASSIC, Style.of(s.blur, s.dimBlurred, s.dimPlain, s.opacity, s.finish))
+    }
+
+    @Test fun `a slider moved under Glass stays Glass cards but Custom`() {
+        val s = Style.GLASS
+        assertNull(Style.of(s.blur - 10, s.dimBlurred, s.dimPlain, s.opacity, s.finish))
+        assertNull(Style.of(s.blur, s.dimBlurred, s.dimPlain, s.opacity, Appearance.Finish.FLAT))
+    }
+
+    @Test fun `Stock is Glass on HyperOS 4 and later, Classic anywhere else`() {
+        assertEquals(Style.GLASS, Appearance.stock(4))
+        assertEquals(Style.GLASS, Appearance.stock(5))
+        assertEquals(Style.CLASSIC, Appearance.stock(3))
+        assertEquals(Style.CLASSIC, Appearance.stock(null))
+    }
+
+    @Test fun `HyperOS's version comes from its version name`() {
+        assertEquals(4, Appearance.hyperOs("OS4.0"))
+        assertEquals(3, Appearance.hyperOs("OS3.0.4.0.WOCMIXM"))
+        assertNull(Appearance.hyperOs(""))
+        assertNull(Appearance.hyperOs(null))
+        assertNull(Appearance.hyperOs("V816"))
+    }
+
+    @Test fun `Glass cards are a thin veil over a blur and get a layer under it without one`() {
+        val blurred = Appearance.glass(dark = true, overBlur = true)
+        assertEquals(0, blurred.card.under)
+        assertEquals(0x1A, blurred.card.veil ushr 24)
+        val plain = Appearance.glass(dark = true, overBlur = false)
+        assertEquals(0x80000000.toInt(), plain.card.under)
+        // Earlier keeps the full layer under it, so its text reads as well as a New card's.
+        assertEquals(plain.card.under, plain.receded.under)
+        assertTrue((plain.receded.veil ushr 24) < (plain.card.veil ushr 24))
+        // Light mode: a stronger veil, and a light layer under black text.
+        val light = Appearance.glass(dark = false, overBlur = false)
+        assertTrue((light.card.veil ushr 24) > (blurred.card.veil ushr 24))
+        assertTrue(Appearance.luminance(light.card.under and 0xFFFFFF) > 0.5)
+    }
+
+    @Test fun `Stock's system card colour replaces the picked one and isn't tinted`() {
+        val c = Appearance.cards(true, CardColour.TINTED, 0xFF0000, Appearance.OPACITY_DEFAULT, system = 0x112233)
+        assertEquals(0xEB112233.toInt(), c.card)
     }
 
     @Test fun `moving a slider off a style makes it custom`() {
         val s = Style.FROSTED
-        assertNull(Style.of(s.blur, s.dimBlurred, s.dimPlain, s.opacity - 5))
-        assertNull(Style.of(s.blur - 10, s.dimBlurred, s.dimPlain, s.opacity))
+        assertNull(Style.of(s.blur, s.dimBlurred, s.dimPlain, s.opacity - 5, s.finish))
+        assertNull(Style.of(s.blur - 10, s.dimBlurred, s.dimPlain, s.opacity, s.finish))
     }
 
     @Test fun `Solid ignores the blurred dim, which it never uses`() {
         val s = Style.SOLID
-        assertEquals(s, Style.of(s.blur, 55, s.dimPlain, s.opacity))
+        assertEquals(s, Style.of(s.blur, 55, s.dimPlain, s.opacity, s.finish))
     }
 
     @Test fun `opacity scales every card part and stops at fully opaque`() {

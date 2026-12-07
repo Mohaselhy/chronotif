@@ -150,11 +150,15 @@ The Backdrop is what the Panel and Search lay over the screen: a blur, 0% to 100
 
 Card opacity runs from 40% to 100% (95% unless changed) and applies to every card in the Panel, Search and the lock-screen view, receded cards and stack slivers in proportion. The Preview and What's new stay opaque. Card colour is Neutral, Tinted (some Accent colour mixed in) or Pure (white in light mode, black in dark). The Accent colour comes from the wallpaper unless one of five fixed colours is picked, or one is made with the colour picker at the end of the row. The picker sets Hue, Vividness and Shade, and Shade sets how bright the colour looks, kept between near-white and near-black. Counts and Send buttons put white on the accent, or black when the accent is too light for white to read (under 3:1 contrast), as the wallpaper's own light accent often is; counts, Send buttons, links and progress take it, and so does the edge handle's New tint while that's left at the accent colour. Text stays black or white for the phone's light or dark mode.
 
-A Style sets the Backdrop and card opacity at once. Each is listed as blur, dim over a blur, dim without one, card opacity:
+The Card finish is Flat (unless changed) or Glass (ADR 0035). A Glass card is a thin white veil instead of the card colour, about 10% in dark mode and 40% in light, so over a blur it's lighter than the gaps between cards. A half-transparent white rim runs round it, brightest along the top and bottom edges and faint down the sides, and takes on the colour behind it; a soft glow sits just inside the rim. Where nothing is blurred behind it (the lock-screen view, or the Panel and Search while the phone isn't blurring) a layer under the veil keeps the text readable: dark under white text, light under black. Card opacity and Card colour are greyed out under Glass. Glass covers cards, the slivers under a stack, the media player, Search's field, suggestions and results, and the Clear and count pills. Settings, the Preview and What's new stay as they are.
+
+A Style sets the Backdrop, card opacity and Card finish at once. Each is listed as blur, dim over a blur, dim without one, card opacity:
 
 | Style | Blur | Dim (blurred) | Dim (no blur) | Cards |
 |---|---|---|---|---|
 | Classic, the look above | 50% | 20% | 85% | 95% |
+| Stock | as the phone's own shade, below | | | |
+| Glass (Glass finish) | 100% | 25% | 80% | – |
 | Frosted | 100% | 10% | 70% | 60% |
 | Solid | off | – | 85% | 100% |
 | Clear | 20% | 5% | 75% | 45% |
@@ -163,7 +167,9 @@ A Style sets the Backdrop and card opacity at once. Each is listed as blur, dim 
 | Smoked | off | – | 90% | 70% |
 | Bright | 30% | 0% | 80% | 100% |
 
-Styles show as tiles, four to a row, each drawn with its own blur, dim and card in the colours picked now. Moving a slider afterwards shows Custom. Colours stay as picked whatever the Style.
+Stock copies the phone's own notification shade, and only shades checked on a real phone: on HyperOS 4 it's Glass, and anywhere else it's Classic with the phone's own card colour (Material You's neutral surface on Android 12+). It's worked out each time it's used, so a system update to HyperOS 4 turns Stock to Glass by itself. Changing any slider, the Card finish or the Card colour under Stock leaves it, starting from what Stock was showing.
+
+Styles show as tiles, four to a row, each drawn with its own blur, dim and card in the colours picked now; Stock's tile shows what it is on this phone. Moving a slider afterwards shows Custom and keeps the Card finish. Colours stay as picked whatever the Style, apart from Stock's card colour.
 
 A preview at the top of the page follows each change as it's made, in the phone's light or dark mode, as the Panel is.
 
@@ -315,6 +321,8 @@ A run lives only in memory. Leaving the tutorial screen, the Panel, the lock-scr
 - Type a number that isn't saved, `0812 3456 7890`: no sum, one row saying Not in your contacts. The call button opens the dialer with it; the WhatsApp button opens a chat with +62 812-3456-7890.
 - Turn on *Find files*: Android's All files access page opens; allow Chronotif and go back, and the switch is on. Download a PDF and type a word of its name: it shows under Files with Download and today's date. Tap it: it opens in the PDF viewer. Type an artist's name: their songs show, with covers. Turn on *Hide sensitive content* and type it on the lock screen: no files, only *Unlock to see all results*.
 - Open *Settings → Appearance* on a fresh install: Style shows Classic, Blur 50%, Dim 20%, Card opacity 95%, Neutral, From your wallpaper, and the Panel looks as it did before. Pick Frosted: the sliders move to 100%, 10% and 60% and the preview's cards show the blurred shapes through them. Open the panel over a colourful app: the same. Move Card opacity: Style shows Custom.
+- Pick Glass and open the Panel over a colourful app: the cards are lighter than the gaps between them, with a bright rim at the top and bottom edges, and Card opacity and Card colour are greyed out. Lock the phone: the lock-screen view's Glass cards have a dark layer under them and read over the wallpaper. Move Blur: Style shows Custom and the cards stay Glass.
+- Pick Stock on HyperOS 4: it looks like Glass. On any other phone it looks like Classic in the phone's own card colour, and Card colour says so. Pick Pure: Style shows Classic.
 - With Frosted picked, turn on Battery saver (which turns blur off on most phones) and open the Panel: the dim is deep and the cards are readable over the sharp app. Settings → Appearance says the phone isn't blurring right now, and Dim shows the unblurred value. Turn Battery saver off: the next Panel blurs again.
 - Pick Solid: no blur, a deep dim and opaque cards in the Panel and Search.
 - Tap the colour wheel at the end of the Accent row, drag Hue to yellow and Shade to the right, and tap Use colour: the wheel shows the colour in its middle, and in the Panel the count on a New card has black digits. Pick Blue: the digits turn white again. Tap the wheel again: the sliders are where they were left.

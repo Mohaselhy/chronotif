@@ -212,7 +212,7 @@ class CardView(context: Context, private val cb: CardCallbacks) : LinearLayout(c
         if (this.style != style) {
             this.style = style
             val radius = dp(if (style == Style.COMPACT) 18 else 22).toFloat()
-            background = Ui.pressable(if (style == Style.RECEDED) pal.cardReceded else pal.card, radius, pal.ripple)
+            background = pal.pressableCard(radius, receded = style == Style.RECEDED)
             val iconSize = dp(when (style) { Style.FULL -> 36; Style.RECEDED -> 32; Style.COMPACT -> 28 })
             iconBox.layoutParams = (iconBox.layoutParams as LayoutParams).apply { width = iconSize; height = iconSize }
             val textSp = if (style == Style.FULL) 15f else 14f
@@ -387,8 +387,8 @@ class StackView(context: Context, cb: CardCallbacks) : FrameLayout(context) {
     init {
         clipChildren = false
         // Slivers sit below the card rather than behind it: the card is translucent.
-        sliver2.background = bottomRounded(pal.sliver2, dp(12).toFloat())
-        sliver1.background = bottomRounded(pal.sliver1, dp(14).toFloat())
+        sliver2.background = pal.sliver(2, dp(12).toFloat())
+        sliver1.background = pal.sliver(1, dp(14).toFloat())
         addView(sliver2, LayoutParams(LayoutParams.MATCH_PARENT, dp(7), Gravity.BOTTOM).apply {
             marginStart = dp(30); marginEnd = dp(30)
         })
@@ -398,11 +398,6 @@ class StackView(context: Context, cb: CardCallbacks) : FrameLayout(context) {
         addView(card, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(14)
         })
-    }
-
-    private fun bottomRounded(color: Int, r: Float) = android.graphics.drawable.GradientDrawable().apply {
-        setColor(color)
-        cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
     }
 
     fun bind(count: Int) {

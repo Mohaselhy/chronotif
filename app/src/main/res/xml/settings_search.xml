@@ -63,6 +63,7 @@
             <setting title="@string/appearance_dim" />
         </group>
         <group heading="@string/appearance_cards">
+            <setting title="@string/appearance_finish" summary="@string/appearance_finish_desc" keywords="@string/settings_keywords_finish" />
             <setting title="@string/appearance_opacity" />
             <setting title="@string/appearance_card_colour" summary="@string/appearance_card_colour_desc" />
             <setting title="@string/appearance_accent" />

@@ -832,7 +832,7 @@ class NotifList(
             addView(ImageView(ctx).apply {
                 setImageResource(R.drawable.ic_close)
                 imageTintList = ColorStateList.valueOf(pal.onScrim)
-                background = Ui.pressable(pal.pill, dp(15).toFloat(), 0x33FFFFFF)
+                background = pal.pressablePill(dp(15).toFloat())
                 setPadding(dp(7), dp(7), dp(7), dp(7))
                 contentDescription = ctx.getString(R.string.clear)
             }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginStart = dp(8) })
@@ -881,7 +881,7 @@ class NotifList(
     private fun chip(label: String) = Ui.text(ctx, 13f, pal.onScrim, bold = true, lines = 1).apply {
         text = label
         gravity = Gravity.CENTER
-        background = Ui.pressable(pal.pill, dp(15).toFloat(), 0x33FFFFFF)
+        background = pal.pressablePill(dp(15).toFloat())
         setPadding(dp(12), dp(7), dp(12), dp(7))
     }
 

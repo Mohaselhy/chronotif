@@ -405,26 +405,84 @@ object Prefs {
             else -> 1f
         }
 
+    /**
+     * Whether Stock is picked (ADR 0035). It isn't saved as numbers: the blur, dim, card opacity
+     * and Card finish below are [Appearance.stock]'s for the phone, worked out at each read, so
+     * a system update moves Stock with it. Changing any of them leaves Stock for Custom.
+     */
+    val stock: Boolean get() = sp.getBoolean("appearance_stock", false)
+
+    /** The Style Stock stands for on this phone. */
+    val stockStyle: Appearance.Style get() = Appearance.stock(SystemLook.hyperOs)
+
+    /** Whether cards take the phone's own card colour: Stock on a phone it doesn't copy as Glass. */
+    val systemCardColour: Boolean get() = stock && stockStyle.finish == Appearance.Finish.FLAT
+
+    /** Stock's numbers saved as the user's own, so a change made under Stock starts from them. */
+    private fun leaveStock() {
+        if (!stock) return
+        val s = stockStyle
+        sp.edit()
+            .putBoolean("appearance_stock", false)
+            .putInt("appearance_blur", s.blur)
+            .putInt("appearance_dim_blurred", s.dimBlurred)
+            .putInt("appearance_dim_plain", s.dimPlain)
+            .putInt("appearance_card_opacity", s.opacity)
+            .putString("appearance_finish", s.finish.key)
+            .apply()
+    }
+
     /** The Backdrop's blur in percent of [Appearance.BLUR_MAX_DP] (ADR 0033). */
     var blur: Int
-        get() = sp.getInt("appearance_blur", Appearance.BLUR_DEFAULT).coerceIn(0, 100)
-        set(v) = sp.edit().putInt("appearance_blur", v.coerceIn(0, 100)).apply()
+        get() = if (stock) stockStyle.blur else sp.getInt("appearance_blur", Appearance.BLUR_DEFAULT).coerceIn(0, 100)
+        set(v) {
+            leaveStock()
+            sp.edit().putInt("appearance_blur", v.coerceIn(0, 100)).apply()
+        }
 
     /** The Backdrop's dim in percent while it blurs; see [dimPlain] for without. */
     var dimBlurred: Int
-        get() = sp.getInt("appearance_dim_blurred", Appearance.DIM_BLURRED_DEFAULT).coerceIn(0, Appearance.DIM_MAX)
-        set(v) = sp.edit().putInt("appearance_dim_blurred", v.coerceIn(0, Appearance.DIM_MAX)).apply()
+        get() = if (stock) {
+            stockStyle.dimBlurred
+        } else {
+            sp.getInt("appearance_dim_blurred", Appearance.DIM_BLURRED_DEFAULT).coerceIn(0, Appearance.DIM_MAX)
+        }
+        set(v) {
+            leaveStock()
+            sp.edit().putInt("appearance_dim_blurred", v.coerceIn(0, Appearance.DIM_MAX)).apply()
+        }
 
     /** The Backdrop's dim in percent with no blur: turned down, or not offered by the phone right now. */
     var dimPlain: Int
-        get() = sp.getInt("appearance_dim_plain", Appearance.DIM_PLAIN_DEFAULT).coerceIn(0, Appearance.DIM_MAX)
-        set(v) = sp.edit().putInt("appearance_dim_plain", v.coerceIn(0, Appearance.DIM_MAX)).apply()
+        get() = if (stock) {
+            stockStyle.dimPlain
+        } else {
+            sp.getInt("appearance_dim_plain", Appearance.DIM_PLAIN_DEFAULT).coerceIn(0, Appearance.DIM_MAX)
+        }
+        set(v) {
+            leaveStock()
+            sp.edit().putInt("appearance_dim_plain", v.coerceIn(0, Appearance.DIM_MAX)).apply()
+        }
 
-    /** How opaque cards are, in percent from [Appearance.OPACITY_MIN]. */
+    /** How opaque cards are, in percent from [Appearance.OPACITY_MIN]. Not used under Glass. */
     var cardOpacity: Int
-        get() = sp.getInt("appearance_card_opacity", Appearance.OPACITY_DEFAULT)
-            .coerceIn(Appearance.OPACITY_MIN, Appearance.OPACITY_MAX)
-        set(v) = sp.edit().putInt("appearance_card_opacity", v.coerceIn(Appearance.OPACITY_MIN, Appearance.OPACITY_MAX)).apply()
+        get() = if (stock) {
+            stockStyle.opacity
+        } else {
+            sp.getInt("appearance_card_opacity", Appearance.OPACITY_DEFAULT).coerceIn(Appearance.OPACITY_MIN, Appearance.OPACITY_MAX)
+        }
+        set(v) {
+            leaveStock()
+            sp.edit().putInt("appearance_card_opacity", v.coerceIn(Appearance.OPACITY_MIN, Appearance.OPACITY_MAX)).apply()
+        }
+
+    /** How cards are drawn: Flat, or Glass in place of the card colour and opacity (ADR 0035). */
+    var finish: Appearance.Finish
+        get() = if (stock) stockStyle.finish else Appearance.Finish.of(sp.getString("appearance_finish", null))
+        set(v) {
+            leaveStock()
+            sp.edit().putString("appearance_finish", v.key).apply()
+        }
 
     var accent: Appearance.Accent
         get() = Appearance.Accent.of(sp.getString("appearance_accent", null))
@@ -443,22 +501,32 @@ object Prefs {
             .putInt("appearance_accent_shade", v.shade)
             .apply()
 
+    /** The card colour picked. Picking one under Stock leaves it, as Stock may use the phone's own. */
     var cardColour: Appearance.CardColour
         get() = Appearance.CardColour.of(sp.getString("appearance_card_colour", null))
-        set(v) = sp.edit().putString("appearance_card_colour", v.key).apply()
+        set(v) {
+            leaveStock()
+            sp.edit().putString("appearance_card_colour", v.key).apply()
+        }
 
-    /** Sets the Backdrop and card opacity [style] stands for; colours stay as picked. */
+    /**
+     * Sets the Backdrop, card opacity and Card finish [style] stands for; colours stay as
+     * picked. Stock is kept as picked, so its numbers follow the phone.
+     */
     fun applyStyle(style: Appearance.Style) {
         sp.edit()
+            .putBoolean("appearance_stock", style == Appearance.Style.STOCK)
             .putInt("appearance_blur", style.blur)
             .putInt("appearance_dim_blurred", style.dimBlurred)
             .putInt("appearance_dim_plain", style.dimPlain)
             .putInt("appearance_card_opacity", style.opacity)
+            .putString("appearance_finish", style.finish.key)
             .apply()
     }
 
-    /** The Style the current settings match, or null for Custom. */
-    val style: Appearance.Style? get() = Appearance.Style.of(blur, dimBlurred, dimPlain, cardOpacity)
+    /** The Style picked, or the one the current settings match, or null for Custom. */
+    val style: Appearance.Style?
+        get() = if (stock) Appearance.Style.STOCK else Appearance.Style.of(blur, dimBlurred, dimPlain, cardOpacity, finish)
 
     const val ANIMATION_QUICK = 0
     const val ANIMATION_NORMAL = 1
