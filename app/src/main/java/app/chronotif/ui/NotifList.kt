@@ -209,7 +209,7 @@ class NotifList(
     private var floatingMotionSuspended = false
     internal fun suspendFloatingMotion(value: Boolean) {
         floatingMotionSuspended = value
-        if (value) floatingMotion?.stop()
+        if (value) floatingMotion?.freeze()
     }
     internal fun prepareFloatingMotion() { if (!floatingMotionSuspended) floatingMotion?.beforeChange() }
     internal fun stopFloatingMotion() { floatingMotion?.stop() }
