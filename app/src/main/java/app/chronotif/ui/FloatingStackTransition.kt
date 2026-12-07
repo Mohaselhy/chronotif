@@ -14,8 +14,7 @@ internal class FloatingStackTransition(private val view: View) {
     private var generation = 0
     private val location = IntArray(2)
 
-    fun run(valid: () -> Boolean, change: () -> Unit, finished: () -> Unit,
-        immediate: Boolean = false) {
+    fun run(valid: () -> Boolean, change: () -> Unit, finished: () -> Unit) {
         cancel()
         val token = generation
         fun current() = generation == token && view.isAttachedToWindow && valid()
@@ -61,10 +60,7 @@ internal class FloatingStackTransition(private val view: View) {
                 }
                 view.postOnAnimation { settle() }
         }
-        // Confirmed removals (including privacy removals) must not wait for
-        // a fade-out: replace the live rows in this very call.
-        if (immediate) switchLayout()
-        else view.animate().alpha(0f).setDuration(Motion.ms(65L))
+        view.animate().alpha(0f).setDuration(Motion.ms(65L))
             .setInterpolator(DecelerateInterpolator())
             .withEndAction { switchLayout() }.start()
     }
