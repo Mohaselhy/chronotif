@@ -176,6 +176,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 .withEndAction {
                     if (panel !== v || rowsView !== rows) return@withEndAction
                     if (!allowed()) { hideAll(); return@withEndAction }
+                    // Reset the frozen transforms only after the list is fully invisible.
+                    cards.stopFloatingMotion()
                     rows.translationY = 0f
                     applyExpanded(false, false)
                     if (panel !== v || rowsView !== rows) return@withEndAction
