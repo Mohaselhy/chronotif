@@ -2,6 +2,7 @@
 package app.chronotif.ui
 
 import android.accessibilityservice.AccessibilityService
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.Configuration
 import android.database.ContentObserver
@@ -37,6 +38,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private var observing = false
     private var listening = false
     private var expanded = false
+    private var folding = false
     private var activeGeometry: FloatingCardGeometry.Bounds? = null
     private var rowsView: LinearLayout? = null
     private val source = CardSource.Real
@@ -45,6 +47,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             val cards = list
             if (cards == null) refresh(ownUiClear)
             else {
+                // Render removals/privacy changes immediately, even during the fold.
                 cards.render()
                 if (rowsView?.childCount == 0) closePanel()
             }
@@ -128,7 +131,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             setBackgroundColor(Color.TRANSPARENT)
         }
         val scroll = CardScroll(context, g.bottom - g.top, g.collapsedHeight, { expanded },
-            { detail -> setExpanded(true, detail) }, { setExpanded(false) }).apply {
+            { detail -> setExpanded(true, detail) }, { setExpanded(false) }, { folding }).apply {
             setBackgroundColor(Color.TRANSPARENT)
             if (shadowGutter > 0) clipToPadding = false
             isVerticalScrollBarEnabled = false
@@ -157,7 +160,36 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
     private fun setExpanded(value: Boolean, openFront: Boolean = false) {
         if (!allowed()) { hideAll(); return }
-        if (panel == null || expanded == value) return
+        val v = panel ?: return
+        val rows = rowsView ?: return
+        val cards = list ?: return
+        if (expanded == value || folding) return
+        if (!value && ValueAnimator.areAnimatorsEnabled()) {
+            // Collapse in the old bounded window: one downward movement, then replace
+            // the rows while invisible. No position compensation after shrinking.
+            folding = true
+            cards.suspendFloatingMotion(true)
+            rows.animate().withEndAction(null).cancel()
+            rows.animate().translationY(service.dp(24).toFloat()).alpha(0f)
+                .setDuration(Motion.ms(150L))
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
+                .withEndAction {
+                    if (panel !== v || rowsView !== rows) return@withEndAction
+                    if (!allowed()) { hideAll(); return@withEndAction }
+                    rows.translationY = 0f
+                    applyExpanded(false, false)
+                    if (panel !== v || rowsView !== rows) return@withEndAction
+                    rows.animate().alpha(1f).setDuration(Motion.ms(90L))
+                        .setInterpolator(android.view.animation.DecelerateInterpolator())
+                        .withEndAction {
+                            if (panel === v && rowsView === rows) {
+                                folding = false
+                                cards.suspendFloatingMotion(false)
+                            }
+                        }.start()
+                }.start()
+            return
+        }
         applyExpanded(value, openFront)
     }
 
@@ -182,8 +214,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             val front = (0 until rows.childCount).map { rows.getChildAt(it) }
                 .firstOrNull { it.tag == frontId }
             when (front) {
-                is CardView -> front.performClick()
-                is StackView -> front.card.performClick()
+                is CardView -> front.expandInline()
+                is StackView -> front.card.expandInline()
             }
         }
         v.scrollTo(0, 0)
@@ -192,6 +224,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
     private fun closePanel() {
         main.removeCallbacks(watchdog)
+        folding = false
         rowsView?.animate()?.withEndAction(null)?.cancel()
         list?.stopFloatingMotion()
         list = null
@@ -212,6 +245,16 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         observing = false
     }
     override fun launched() { hideAll() }
+    override fun requestNotificationUnlock(e: app.chronotif.Entry) {
+        if (!allowed()) return
+        if (UnlockNotificationActivity.request(service, e)) {
+            hideAll()
+        } else if (service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)) {
+            hideAll()
+        } else {
+            Toast.makeText(service, R.string.floating_action_system_only, Toast.LENGTH_SHORT).show()
+        }
+    }
     override fun requestActionUnlock(e: app.chronotif.Entry, action: android.app.Notification.Action) {
         if (!allowed() || LockPolicy.visibility(service, e) != LockPolicy.Vis.SHOW) return
         // Request native authentication for this one explicit Delete tap.
@@ -233,7 +276,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         Toast.makeText(service, R.string.floating_action_system_only, Toast.LENGTH_SHORT).show()
     }
     private class CardScroll(ctx: Context, private val maxHeight: Int, private val collapsedHeight: Int,
-        private val expanded: () -> Boolean, private val open: (Boolean) -> Unit, private val close: () -> Unit) : UnboundedHeightScrollView(ctx) {
+        private val expanded: () -> Boolean, private val open: (Boolean) -> Unit, private val close: () -> Unit,
+        private val folding: () -> Boolean) : UnboundedHeightScrollView(ctx) {
         private var x = 0f
         private var y = 0f
         private var atTop = false
@@ -422,6 +466,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
 
         override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+            if (folding()) return true
             // A folded card is the opener: intercept only its bounded window, not the keyguard.
             if (e.actionMasked == MotionEvent.ACTION_DOWN) {
                 collapsedTouch = !expanded()
