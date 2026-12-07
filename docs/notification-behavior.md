@@ -138,6 +138,8 @@ The header and dim show at once and the cards right after. A long list fills in 
 
 Being on screen counts as a check once the Panel's cards have shown for about 1.5 seconds and it has opened fully, or as soon as it's used. For a pull that opens, the 1.5 seconds count from when its cards first showed during the pull. A pull that slides back is never a check.
 
+Back closes the Panel, from Android's Back gesture or a swipe in from either edge. On HyperOS 4 with its Sidebar (Side toolbox) on, the launcher takes the Back swipe at the edges while the home screen is in front and drops it, so the Panel stays open there; over an app, Back works. An overlay window can't get past it, so *Settings → Panel* says so while the Sidebar is on, with a button to Side toolbox, where turning Sidebar off lets Back through again. HyperOS 3 let the swipe through either way.
+
 After an update, the first Panel open shows What's new on a sheet over the cards: the release notes this version has that weren't shown before, so a nightly that adds a line shows just that line. It shows once, however it's closed. Back closes the sheet, not the Panel. A new install shows nothing, and the first update from a version without What's new shows only the new version's own notes. While the sheet covers the cards the Panel isn't seen: closing it then is no check, and the 1.5 seconds count from when the sheet goes. The lock-screen view never shows it.
 
 ## Appearance
@@ -284,6 +286,7 @@ A run lives only in memory. Leaving the tutorial screen, the Panel, the lock-scr
 - Open the Panel with the edge handle, the tile and Open panel. Each time the blur is there at once and the Panel slides down into it while fading in; it never appears all at once. Press Back while it's still sliding: it goes back up from where it was, without a jump.
 - Pull a little way down from the status bar and let go slowly. The Panel slides back up and New is unchanged. Pull past a third of the screen, or flick down: it opens.
 - Close the Panel and swipe the status bar again straight away. The Panel opens, not the system shade.
+- On HyperOS 4 with Sidebar on, open *Settings → Panel*: the note says Back can't close the panel on the home screen. Tap Open Side toolbox, turn Sidebar off, come back: the note is gone. Open the Panel on the home screen and swipe Back from the left edge: it closes.
 - On a new install, with BCA open and the accessibility service off, tap the edge handle. Search opens over BCA; Back returns to it. Swipe down on the handle: the Panel opens. Hold it until it buzzes and let go: the screen goes black and the display sleeps.
 - Update from 0.3.2 without having touched Gestures: tap still opens the Panel and hold still opens Search, and *Settings → Edge handle → Gestures* lists them that way.
 - In *Settings → Edge handle → Gestures*, set Swipe up to Search and Hold to Sleep. Swipe up on the handle: Search opens. Hold it until it buzzes and let go: the screen goes black and the display sleeps about 6 seconds later; press power and the phone is locked. Hold it and tap the black screen within those seconds: the app underneath is back.

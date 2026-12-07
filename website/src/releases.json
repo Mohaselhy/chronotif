@@ -18,7 +18,8 @@
       "The panel now slides down into view when you open it with the edge handle, the Quick Settings tile or a gesture app, the same way a swipe from the status bar brings it down, instead of appearing all at once. If Chronotif feels too quick, slow it down under Settings → Panel → Animation speed.",
       "Chronotif now updates itself unless you turn that off, including if you never turned it on before: new versions (under 1 MB) download on any network and install. Allow installs on the notice in Settings so Android doesn't ask each time. With Install updates by themselves off under Settings → Updates, a notification asks you to install each update instead, and on Stable it reminds you each day until you do.",
       "Give an app a level under Settings → Panel → App levels, or from a card's Preview (press and hold it, then App level). A Priority app's notifications sit in Priority, above New and on top of the lock screen's pile, until you open or clear them or 24 hours pass (pick 4 hours, 3 days or Never). A Quiet app's go straight to Earlier. An Excluded app never shows in Chronotif, though Android still shows it. Set a single channel apart from its app, such as a bank's codes but not its offers.",
-      "Pin one notification from its Preview to keep it on top in Priority until you unpin it, for an hour, or until tonight. Pinning a chat keeps all its messages, new ones too, on top."
+      "Pin one notification from its Preview to keep it on top in Priority until you unpin it, for an hour, or until tonight. Pinning a chat keeps all its messages, new ones too, on top.",
+      "On HyperOS 4, Back can't close the panel on the home screen while HyperOS's Sidebar is on. Settings → Panel now says so, with a button to turn the Sidebar off."
     ]
   },
   "stable": [

@@ -40,6 +40,7 @@
     </section>
 
     <section name="PANEL">
+        <setting title="@string/sidebar_back_title" summary="@string/sidebar_back_body" keywords="@string/settings_keywords_sidebar_back" when="sidebar_blocks_back" />
         <group heading="@string/header_title">
             <setting title="@string/header_clock" />
             <setting title="@string/header_clock_size" keywords="@string/settings_keywords_header_clock_size" />

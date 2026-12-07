@@ -139,6 +139,14 @@ class SettingsSearchTest {
         indexMatchesThePages()
     }
 
+    @Test fun `the index holds the HyperOS Sidebar notice while the Panel page shows it`() {
+        org.robolectric.shadows.ShadowBuild.setVersionIncremental("OS4.0.1.0.XPSIDXM")
+        android.provider.Settings.Global.putInt(context.contentResolver, "global_dock_swipe_gesture_status", 1)
+        val index = Robolectric.buildActivity(SetupActivity::class.java).setup().get().searchIndex()
+        assertTrue(index.any { it.second == R.string.sidebar_back_title })
+        indexMatchesThePages()
+    }
+
     @Test fun `rows a page shows only sometimes are found only while it does`() {
         Prefs.usageNoticed = true
         Prefs.handleShape = Prefs.SHAPE_CIRCLE

@@ -681,6 +681,10 @@
     <string name="setup_updates">Updates</string>
     <string name="update_auto">Install updates by themselves</string>
     <string name="update_auto_desc">Chronotif checks GitHub Releases once a day and downloads a new version. With this on, it installs it by itself when “Install unknown apps” is allowed. With it off, or without that, you get a notification and tap to install. On Stable it reminds you each day.</string>
+    <string name="sidebar_back_title">Back can\'t close the panel on the home screen</string>
+    <string name="sidebar_back_body">While HyperOS\'s Sidebar is on, it takes the Back swipe at the screen edges on the home screen, so the panel stays open there. Over apps, Back works. Turn Sidebar off in Side toolbox to use Back everywhere.</string>
+    <string name="sidebar_back_open">Open Side toolbox</string>
+    <string name="settings_keywords_sidebar_back">back gesture swipe close hyperos xiaomi sidebar toolbox</string>
     <string name="auto_update_notice_title">Chronotif updates itself</string>
     <string name="auto_update_notice_body">New versions download and install by themselves. Allow installs so Android doesn\'t ask each time. Change it any time in Updates.</string>
     <string name="auto_update_notice_allow">Allow installs</string>

@@ -374,7 +374,8 @@ class PanelView(
     )
 
     // --- Back swipe from a screen edge. Over the home screen, MIUI turns its Back gesture off
-    // and the swipe reaches the panel window instead; elsewhere the system's gesture wins.
+    // and the swipe reaches the panel window instead; elsewhere the system's gesture wins. On
+    // HyperOS 4 with its Sidebar on, the launcher drops the swipe before it gets here (HyperOsSidebar).
 
     @SuppressLint("Recycle")
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {

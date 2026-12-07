@@ -40,6 +40,7 @@ import app.chronotif.EdgeHandle
 import app.chronotif.ListenerService
 import app.chronotif.PanelTile
 import app.chronotif.FingerprintSensor
+import app.chronotif.HyperOsSidebar
 import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.SearchSetup
@@ -805,6 +806,7 @@ class SetupActivity : Activity() {
     }
 
     private fun panel() {
+        sidebarNotice()
         header()
         group {
             item(null, getString(R.string.tile_hint), content = LinearLayout(this).apply {
@@ -829,6 +831,26 @@ class SetupActivity : Activity() {
             }
         }
         appLevels()
+    }
+
+    /**
+     * On HyperOS 4 with its Sidebar on, says why Back can't close the panel over the home screen,
+     * with the Sidebar's switch a tap away. Gone once the Sidebar is off.
+     */
+    private fun sidebarNotice() {
+        val blocks = HyperOsSidebar.blocksBack(this)
+        // Back from turning the Sidebar off in Side toolbox, the page drops the notice.
+        refreshers += { if (current == Section.PANEL && blocks != HyperOsSidebar.blocksBack(this)) body.post { reshow() } }
+        if (!blocks) return
+        group {
+            item(R.string.sidebar_back_title, getString(R.string.sidebar_back_body), content = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                addView(button(getString(R.string.sidebar_back_open), filled = true) {
+                    if (!tryOpen(HyperOsSidebar.settings)) open(Intent(Settings.ACTION_SETTINGS))
+                }, Ui.lp(-2))
+            })
+        }
     }
 
     /**
@@ -1668,6 +1690,7 @@ class SetupActivity : Activity() {
             "auto_update_notice" -> Prefs.autoUpdate && !Prefs.autoUpdateNoticed
             "haptics_off" -> !app.chronotif.Haptics.on(this)
             "lens_missing" -> !app.chronotif.GoogleLens.installed(this)
+            "sidebar_blocks_back" -> HyperOsSidebar.blocksBack(this)
             else -> error("Unknown when in settings_search.xml")
         }
         try {
