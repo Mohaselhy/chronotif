@@ -22,13 +22,18 @@ internal object FloatingGlass {
 
     private fun darkSurface(fg: Int) = FloatingCardAppearance.lightText(fg)
 
+    fun surfaceAlpha(): Int {
+        val opacity = Prefs.floatingGlassOpacity
+        return if (opacity < 0) FloatingCardAppearance.glassAlpha(Prefs.floatingGlassIntensity)
+            else FloatingCardAppearance.opacityAlpha(opacity)
+    }
+
     fun background(radius: Float, fg: Int, ripple: Int): RippleDrawable {
         val dark = darkSurface(fg)
         val cool = Prefs.floatingGlassTint == 1
         val custom = customRgb()
         val opacity = Prefs.floatingGlassOpacity
-        val alpha = if (opacity < 0) FloatingCardAppearance.glassAlpha(Prefs.floatingGlassIntensity)
-            else FloatingCardAppearance.opacityAlpha(opacity)
+        val alpha = surfaceAlpha()
         fun argb(rgb: Int, a: Int) = (a.coerceIn(0, 255) shl 24) or rgb
         val top = if (custom != null) FloatingCardAppearance.mixRgb(custom, 0xFFFFFF, 9) else if (dark) (if (cool) 0x41566A else 0x484B50) else (if (cool) 0xECF5FF else 0xFFFFFF)
         val middle = custom ?: if (dark) (if (cool) 0x203244 else 0x25282C) else (if (cool) 0xD9E7F1 else 0xE5E6E8)
