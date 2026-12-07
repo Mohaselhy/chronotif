@@ -1834,6 +1834,7 @@ class SetupActivity : Activity() {
             R.string.handle_landscape -> onOff(Prefs.handleHideLandscape)
             R.string.status_swipe_enabled -> onOff(Prefs.statusSwipeEnabled)
             R.string.lock_mode -> lockModes.getOrNull(Prefs.lockMode)?.let(::getString)
+            R.string.floating_foreground_enabled -> onOff(Prefs.floatingForegroundExclusions)
             R.string.lock_privacy -> onOff(Prefs.lockHideContent)
             R.string.lock_double_tap -> onOff(Prefs.lockDoubleTapSleep)
             R.string.search_pull_down -> onOff(Prefs.pullDownSearch)
