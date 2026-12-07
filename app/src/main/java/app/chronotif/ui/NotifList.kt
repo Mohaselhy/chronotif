@@ -210,13 +210,16 @@ class NotifList(
     private var floatingMotionSuspended = false
     internal fun suspendFloatingMotion(value: Boolean) {
         floatingMotionSuspended = value
-        if (value) {
-            floatingMotion?.stop()
-            for (i in 0 until container.childCount) {
-                when (val row = container.getChildAt(i)) {
-                    is CardView -> row.cancelHeightMorph()
-                    is StackView -> row.card.cancelHeightMorph()
-                }
+        if (value) floatingMotion?.stop()
+    }
+
+    internal fun cancelFloatingCardMorphs() {
+        // Only called once the list is invisible; never snap a visible card to
+        // its final height just because the user starts folding the whole pile.
+        for (i in 0 until container.childCount) {
+            when (val row = container.getChildAt(i)) {
+                is CardView -> row.cancelHeightMorph()
+                is StackView -> row.card.cancelHeightMorph()
             }
         }
     }
