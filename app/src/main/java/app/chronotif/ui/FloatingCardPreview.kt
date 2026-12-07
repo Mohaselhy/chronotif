@@ -51,7 +51,10 @@ internal class FloatingCardPreview(context: Context) : LinearLayout(context) {
             intArrayOf(0xFF365A75.toInt(), 0xFF84798B.toInt(), 0xFF294D58.toInt())).apply {
                 cornerRadius = dp(18).toFloat()
             } else null
-        val frame = if (glass) dp(8) else 0
+        val gutter = FloatingCardAppearance.shadowGutter(Prefs.floatingCardDepth)
+        val frame = dp(maxOf(if (glass) 8 else 0, gutter))
+        clipChildren = gutter == 0
+        clipToPadding = gutter == 0
         setPadding(frame, frame, frame, frame)
         val pad = dp(FloatingCardAppearance.padding(Prefs.floatingCardShape))
         for (v in listOf(compact, opened)) v.setPadding(pad, dp(12), pad, dp(12))
