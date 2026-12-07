@@ -136,7 +136,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             if (shadowGutter > 0) clipToPadding = false
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            addView(rows, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+            addView(rows, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         }
         // Give each expanded card the safe window height less its row gap and padding.
         val cardBudget = (g.bottom - g.top - rows.paddingTop - rows.paddingBottom - service.dp(8)).coerceAtLeast(1)
@@ -166,9 +166,33 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // Keep the real window bottom fixed. No slide, scale, or position compensation.
         cards.suspendFloatingMotion(true)
         cards.stopFloatingMotion()
+        val singleBefore = singlePlainCard()
         folding = v.beginHeightMorph()
         applyExpanded(value, openFront)
+        // The same single card already interpolates its own physical height.
+        // Do not apply a second easing curve to its surrounding viewport.
+        if (singleBefore != null && singlePlainCard() === singleBefore) {
+            v.cancelHeightMorph()
+            folding = false
+        }
         if (!folding) cards.suspendFloatingMotion(false)
+    }
+
+    private fun singlePlainCard(): CardView? {
+        val rows = rowsView ?: return null
+        var single: CardView? = null
+        for (i in 0 until rows.childCount) {
+            val row = rows.getChildAt(i)
+            when {
+                row is CardView -> {
+                    if (single != null) return null
+                    single = row
+                }
+                row is StackView -> return null
+                (row.tag as? String)?.startsWith("h:") != true -> return null
+            }
+        }
+        return single
     }
 
     private fun applyExpanded(value: Boolean, openFront: Boolean) {
@@ -257,6 +281,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private val folding: () -> Boolean, onMorphFinished: () -> Unit) : UnboundedHeightScrollView(ctx) {
         private val heightMorph = FloatingHeightMorph(this, onMorphFinished)
         fun beginHeightMorph(): Boolean = heightMorph.begin()
+        fun cancelHeightMorph() { heightMorph.cancel(); requestLayout() }
         private var x = 0f
         private var y = 0f
         private var atTop = false
@@ -284,6 +309,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             }
         }
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            // Bottom-align short content only. Long content must start at the top
+            // so the normal scroll range and reading gestures remain intact.
+            getChildAt(0)?.let { child ->
+                (child.layoutParams as android.widget.FrameLayout.LayoutParams).gravity =
+                    if (child.measuredHeight <= b - t - paddingTop - paddingBottom) Gravity.BOTTOM else Gravity.TOP
+            }
             super.onLayout(changed, l, t, r, b)
             // If compact media and the Pile are taller than the safe room, keep the
             // front notification and count at the bottom visible, rather than cropping them.
