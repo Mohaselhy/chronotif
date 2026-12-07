@@ -150,16 +150,18 @@ internal class FloatingRowsMotion(private val rows: LinearLayout) {
         previous = null
     }
 
-    fun stop() {
+    /** Freeze at the visible position before sliding the entire list down. */
+    fun freeze() {
         clearCapture()
         peekOwner = null
         peekView = null
-        val animators = active.toMap()
+        val animators = active.values.toList()
         active.clear()
-        for ((child, animator) in animators) {
-            animator.cancel()
-            child.translationY = 0f
-        }
+        animators.forEach { it.cancel() }
+    }
+
+    fun stop() {
+        freeze()
         for (i in 0 until rows.childCount) rows.getChildAt(i).translationY = 0f
     }
 }
