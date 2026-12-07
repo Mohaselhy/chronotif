@@ -203,6 +203,10 @@ class NotifList(
      * cards are to fold them, and a card caught mid-animation would throw it off.
      */
     private val animates = !onLock
+    private val floatingMotion = if (floatingLock) FloatingRowsMotion(container) else null
+
+    internal fun prepareFloatingMotion() { floatingMotion?.beforeChange() }
+    internal fun stopFloatingMotion() { floatingMotion?.stop() }
 
     init {
         if (animates) container.layoutTransition = transition
@@ -981,6 +985,10 @@ class NotifList(
     private fun reconcile(rows: List<Row>) {
         resume?.let(container::removeCallbacks)
         resume = null
+        if (floatingMotion != null && (container.childCount != rows.size ||
+                rows.indices.any { container.getChildAt(it)?.tag != rows[it].id })) {
+            floatingMotion.beforeChange()
+        }
         val wanted = rows.mapTo(HashSet()) { it.id }
         for (i in container.childCount - 1 downTo 0) {
             val v = container.getChildAt(i)
