@@ -38,6 +38,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private var listening = false
     private var expanded = false
     private var folding = false
+    private var removalSettling = false
     private var activeGeometry: FloatingCardGeometry.Bounds? = null
     private var rowsView: LinearLayout? = null
     private val source = CardSource.Real
@@ -130,7 +131,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             setBackgroundColor(Color.TRANSPARENT)
         }
         val scroll = CardScroll(context, g.bottom - g.top, g.collapsedHeight, { expanded },
-            { detail -> setExpanded(true, detail) }, { setExpanded(false) }, { folding }).apply {
+            { detail -> setExpanded(true, detail) }, { setExpanded(false) }, { folding || removalSettling }).apply {
             setBackgroundColor(Color.TRANSPARENT)
             if (shadowGutter > 0) clipToPadding = false
             isVerticalScrollBarEnabled = false
@@ -159,7 +160,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
     private fun setExpanded(value: Boolean, openFront: Boolean = false) {
         if (!allowed()) { hideAll(); return }
-        if (panel == null || expanded == value || folding) return
+        if (panel == null || expanded == value || folding || removalSettling) return
         animateStackChange { applyExpanded(value, openFront) }
     }
 
@@ -188,6 +189,39 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     cards.suspendFloatingMotion(false)
                 }
             }
+        )
+    }
+
+    override fun settleCardRemoval(change: () -> Unit) {
+        if (!allowed()) { hideAll(); return }
+        val v = panel
+        val cards = list
+        if (v == null || cards == null || folding || !expanded ||
+            !android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            change()
+            return
+        }
+        // Repeated removals restart settling from the current layout, not from
+        // a stale list. Never retain a dismissed notification or defer privacy.
+        removalSettling = true
+        cards.suspendFloatingMotion(true)
+        v.transition.run(
+            valid = {
+                if (panel !== v) false
+                else if (!allowed()) { hideAll(); false }
+                else true
+            },
+            change = {
+                cards.cancelFloatingCardMorphs()
+                change()
+            },
+            finished = {
+                if (panel === v) {
+                    removalSettling = false
+                    cards.suspendFloatingMotion(false)
+                }
+            },
+            immediate = true
         )
     }
 
@@ -222,6 +256,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private fun closePanel() {
         main.removeCallbacks(watchdog)
         folding = false
+        removalSettling = false
         list?.stopFloatingMotion()
         list = null
         rowsView = null
