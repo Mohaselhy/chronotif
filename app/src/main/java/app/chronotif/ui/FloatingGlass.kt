@@ -13,7 +13,7 @@ internal object FloatingGlass {
 
     private fun darkSurface(fg: Int) = FloatingCardAppearance.lightText(fg)
 
-    fun background(radius: Float, strokeWidth: Int, fg: Int, ripple: Int): RippleDrawable {
+    fun background(radius: Float, fg: Int, ripple: Int): RippleDrawable {
         val dark = darkSurface(fg)
         val cool = Prefs.floatingGlassTint == 1
         val alpha = FloatingCardAppearance.glassAlpha(Prefs.floatingGlassIntensity)
@@ -24,7 +24,6 @@ internal object FloatingGlass {
         val base = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(argb(top, alpha), argb(middle, alpha), argb(bottom, alpha + 8))).apply {
             cornerRadius = radius
-            setStroke(strokeWidth.coerceAtLeast(1), if (dark) 0x70FFFFFF else 0xBFFFFFFF.toInt())
         }
         return RippleDrawable(ColorStateList.valueOf(ripple), base, Ui.rounded(-1, radius))
     }
