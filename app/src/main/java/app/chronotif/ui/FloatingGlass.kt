@@ -45,5 +45,17 @@ internal object FloatingGlass {
         return RippleDrawable(ColorStateList.valueOf(ripple), base, Ui.rounded(-1, radius))
     }
 
+    /** The collapsed pile hint follows the selected glass material, without adding opacity. */
+    fun pilePeekColour(fg: Int, fallback: Int): Int {
+        if (Prefs.floatingCardShape != 3) return FloatingCardAppearance.withOpacity(fallback, 65)
+        val rgb = customRgb()?.let { FloatingCardAppearance.mixRgb(it, 0, 9) }
+            ?: if (darkSurface(fg)) {
+                if (Prefs.floatingGlassTint == 1) 0x142535 else 0x17191C
+            } else {
+                if (Prefs.floatingGlassTint == 1) 0xC5D6E6 else 0xCDD0D4
+            }
+        return FloatingCardAppearance.withOpacity((surfaceAlpha() shl 24) or rgb, 65)
+    }
+
     fun chip(fg: Int): Int = if (darkSurface(fg)) 0x30FFFFFF else 0x22000000
 }
