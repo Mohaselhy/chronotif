@@ -208,7 +208,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private fun closePanel() {
         main.removeCallbacks(watchdog)
         folding = false
-        rowsView?.animate()?.cancel()
+        rowsView?.animate()?.withEndAction(null)?.cancel()
         list?.stopFloatingMotion()
         list = null
         rowsView = null
