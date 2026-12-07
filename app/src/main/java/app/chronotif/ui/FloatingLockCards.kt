@@ -311,6 +311,18 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             return null
         }
 
+        private var depthPressedCard: CardView? = null
+
+        private fun clearDepthPress() {
+            depthPressedCard?.setDepthPressed(false)
+            depthPressedCard = null
+        }
+
+        override fun onDetachedFromWindow() {
+            clearDepthPress()
+            super.onDetachedFromWindow()
+        }
+
         private fun cancelSwipe() {
             swipeTarget?.let { it.swipe.abort(it) }
             swipeTarget = null
@@ -427,7 +439,17 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
 
         override fun dispatchTouchEvent(e: MotionEvent): Boolean {
             // A folded card is the opener: intercept only its bounded window, not the keyguard.
-            if (e.actionMasked == MotionEvent.ACTION_DOWN) collapsedTouch = !expanded()
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                collapsedTouch = !expanded()
+                clearDepthPress()
+                if (collapsedTouch && Prefs.floatingCardDepth > 0) {
+                    depthPressedCard = hitCard(this, e)
+                    depthPressedCard?.setDepthPressed(true)
+                }
+            } else if (e.actionMasked != MotionEvent.ACTION_MOVE ||
+                abs(e.rawX - x) > slop || abs(e.rawY - y) > slop) {
+                clearDepthPress()
+            }
             if (routeCardSwipe(e)) {
                 if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
                     collapsedTouch = false
