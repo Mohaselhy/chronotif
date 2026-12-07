@@ -8,18 +8,15 @@ import android.view.ViewTreeObserver
 import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
-/**
- * Floating lock list only: keep surviving rows visually in place across a keyed layout
- * change, then ease to their new positions. No retained screenshots or disappearing
- * notification content. Vertical animation is independent of horizontal swipe animation.
- */
+/** One bounded reflow, independent of horizontal gestures. Never retain removed content. */
 internal class FloatingRowsMotion(private val rows: LinearLayout) {
-    private data class Position(val visual: Int, val base: Int)
+    private data class Position(val visual: Float, val base: Int)
     private var previous: Map<View, Position>? = null
     private var observer: ViewTreeObserver? = null
     private val active = HashMap<View, ObjectAnimator>()
+    private val origin = IntArray(2)
+    private val easing = DecelerateInterpolator(1.8f)
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
         val old = previous.orEmpty()
         clearCapture()
@@ -28,21 +25,33 @@ internal class FloatingRowsMotion(private val rows: LinearLayout) {
         true
     }
 
+    private fun isPeek(view: View) = view.tag == "pile:peek"
+
+    private fun swiping(view: View): Boolean = when (view) {
+        is CardView -> view.swipe.inMotion
+        is StackView -> view.card.swipe.inMotion
+        else -> false
+    }
+
     fun beforeChange() {
         if (previous != null || !rows.isAttachedToWindow || rows.height == 0 ||
             !ValueAnimator.areAnimatorsEnabled()) return
         val viewport = rows.parent as? View ?: return
-        val origin = IntArray(2)
         viewport.getLocationOnScreen(origin)
         val top = origin[1]
         val bottom = top + viewport.height
+        rows.getLocationOnScreen(origin)
+        val rowTop = origin[1] - rows.scrollY
         val old = HashMap<View, Position>()
         for (i in 0 until rows.childCount) {
             val child = rows.getChildAt(i)
-            child.getLocationOnScreen(origin)
-            if (origin[1] < bottom && origin[1] + child.height > top) {
-                old[child] = Position(origin[1], origin[1] - child.translationY.roundToInt())
+            if (isPeek(child)) continue
+            val base = rowTop + child.top
+            val visual = base + child.translationY
+            if (visual < bottom && visual + child.height > top) {
+                old[child] = Position(visual, base)
             }
+            if (base > bottom + rows.dp(48)) break
         }
         if (old.isEmpty()) return
         previous = old
@@ -52,45 +61,68 @@ internal class FloatingRowsMotion(private val rows: LinearLayout) {
 
     private fun animate(old: Map<View, Position>) {
         val viewport = rows.parent as? View ?: return
-        val origin = IntArray(2)
         viewport.getLocationOnScreen(origin)
         val top = origin[1]
         val bottom = top + viewport.height
+        rows.getLocationOnScreen(origin)
+        val rowTop = origin[1] - rows.scrollY
         for (child in active.keys.toList()) {
-            if (child.parent !== rows) {
-                active.remove(child)?.cancel()
-                child.translationY = 0f
-            }
+            if (child.parent !== rows) resetRow(child)
         }
-        var arriving = 0
         for (i in 0 until rows.childCount) {
             val child = rows.getChildAt(i)
-            child.getLocationOnScreen(origin)
-            val y = origin[1] - child.translationY.roundToInt()
-            if (y >= bottom || y + child.height <= top) continue
-            val prior = old[child]
-            if (prior != null && abs(prior.base - y) <= 1) continue
-            val dy = if (prior != null) {
-                (prior.visual - y).toFloat().coerceIn(-viewport.height.toFloat(), viewport.height.toFloat())
-            } else {
-                rows.dp(18 + minOf(arriving++, 4) * 5).toFloat()
+            if (isPeek(child)) continue
+            val y = rowTop + child.top
+            if (y >= bottom || y + child.height <= top) {
+                resetRow(child)
+                continue
             }
-            if (abs(dy) < 1f) continue
-            active.remove(child)?.cancel()
+            val peek = rows.getChildAt(i + 1)?.takeIf(::isPeek)
+            val extent = if (peek != null) peek.bottom - child.top else child.height
+            if (swiping(child)) {
+                // A horizontal gesture owns the card: do not start another transform.
+                continue
+            }
+            val prior = old[child]
+            if (prior != null && abs(prior.base - y) <= 1) {
+                peek?.translationY = child.translationY
+                continue
+            }
+            val desired = prior?.let { it.visual - y } ?: FloatingCardAppearance.arrivalOffset(
+                y, extent, top, bottom, rows.dp(8).toFloat())
+            val dy = FloatingCardAppearance.boundedRowOffset(desired, y, extent, top, bottom,
+                rows.dp(48).toFloat())
+            resetRow(child)
+            if (abs(dy) < 1f) {
+                peek?.translationY = 0f
+                continue
+            }
             child.translationY = dy
+            peek?.translationY = dy
             val animator = ObjectAnimator.ofFloat(child, View.TRANSLATION_Y, dy, 0f).apply {
-                duration = Motion.ms(230)
-                startDelay = if (prior == null) Motion.ms(minOf(arriving - 1, 4) * 18L) else 0L
-                interpolator = DecelerateInterpolator(1.8f)
+                duration = Motion.ms(if (prior == null) 170 else 210)
+                interpolator = easing
             }
             active[child] = animator
+            animator.addUpdateListener {
+                if (peek?.parent === rows) peek.translationY = child.translationY
+            }
             animator.addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
-                    if (active[child] === animator) active.remove(child)
+                    if (active[child] === animator) {
+                        active.remove(child)
+                        child.translationY = 0f
+                        if (peek?.parent === rows) peek.translationY = 0f
+                    }
                 }
             })
             animator.start()
         }
+    }
+
+    private fun resetRow(child: View) {
+        active.remove(child)?.cancel()
+        child.translationY = 0f
     }
 
     private fun clearCapture() {
@@ -107,5 +139,6 @@ internal class FloatingRowsMotion(private val rows: LinearLayout) {
             animator.cancel()
             child.translationY = 0f
         }
+        for (i in 0 until rows.childCount) rows.getChildAt(i).translationY = 0f
     }
 }
