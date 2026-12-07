@@ -35,7 +35,7 @@ import kotlin.math.abs
  * Optional status-bar swipe. An invisible accessibility overlay covers the physical left half of
  * the status bar, where HyperOS opens its notification shade; a tap or downward swipe there opens
  * Chronotif. Ordinary overlays can't sit above the status bar, hence the accessibility service.
- * It subscribes to no events and can't retrieve window content (see xml/status_bar_swipe.xml).
+ * The custom build optionally observes activity changes for local foreground exclusions; it can't retrieve window content.
  *
  * Shown only while Chronotif and this feature are on, overlays are allowed, the screen is on and
  * unlocked, in portrait, and none of Chronotif's own screens are open. Touches pass through while
@@ -70,6 +70,23 @@ class StatusBarSwipe : AccessibilityService() {
     private var barVisible = true
     private var receiverRegistered = false
     private val floatingCards by lazy { FloatingLockCards(this) }
+    private val foreground = app.chronotif.core.ForegroundExclusions()
+    private var foregroundEventsEnabled = false
+
+    private fun foregroundSuppressed(): Boolean =
+        foreground.suppresses(Prefs.floatingForegroundExclusions, Prefs.floatingForegroundApps)
+
+    private fun configureForegroundEvents() {
+        if (!BuildConfig.CUSTOM) return
+        val wanted = Prefs.enabled && Prefs.floatingLockCards &&
+            Prefs.floatingForegroundExclusions && Prefs.floatingForegroundApps.isNotEmpty()
+        if (wanted == foregroundEventsEnabled) return
+        val info = serviceInfo ?: return
+        info.eventTypes = if (wanted) AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED else 0
+        setServiceInfo(info)
+        foregroundEventsEnabled = wanted
+        if (!wanted) foreground.reset()
+    }
 
     @SuppressLint("RtlHardcoded")
     private val params = WindowManager.LayoutParams(
@@ -117,6 +134,7 @@ class StatusBarSwipe : AccessibilityService() {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                foreground.reset()
                 floatingCards.hideAll()
                 hide()
             } else {
@@ -128,6 +146,8 @@ class StatusBarSwipe : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
+        foregroundEventsEnabled = false
+        foreground.reset()
         if (!receiverRegistered) {
             registerReceiver(
                 screenReceiver,
@@ -158,7 +178,23 @@ class StatusBarSwipe : AccessibilityService() {
         refresh()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    @Suppress("DEPRECATION")
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (!foregroundEventsEnabled || event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        val name = event.className?.toString() ?: return
+        // Read only event package/class metadata. Ignore dialogs, IMEs and shade changes.
+        val keyguard = pkg == "com.android.systemui" &&
+            (name.startsWith("com.android.keyguard.") || name.startsWith("com.android.systemui.keyguard.")) &&
+            getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        val cls = if (name.startsWith(".")) pkg + name else name
+        val activity = pkg != "com.android.systemui" && runCatching {
+            packageManager.getActivityInfo(ComponentName(pkg, cls), 0)
+        }.isSuccess
+        val before = foregroundSuppressed()
+        foreground.observe(pkg, activity, keyguard)
+        if (before != foregroundSuppressed()) refresh()
+    }
 
     /**
      * Collapses the system shade, so the Quick Settings tile can open the panel window. MIUI 14
@@ -175,7 +211,8 @@ class StatusBarSwipe : AccessibilityService() {
 
     /** Re-evaluates whether the strip should be shown. Called again from setup when settings change. */
     fun refresh() {
-        floatingCards.refresh(ownUiShown == 0)
+        configureForegroundEvents()
+        floatingCards.refresh(ownUiShown == 0 && !foregroundSuppressed())
         // A pull keeps its strip until the finger lifts, though the panel it brings in is showing.
         if (view?.pulling == true) return
         when {
@@ -277,6 +314,8 @@ class StatusBarSwipe : AccessibilityService() {
 
     private fun teardown() {
         if (instance === this) instance = null
+        foregroundEventsEnabled = false
+        foreground.reset()
         floatingCards.destroy()
         hide()
         if (receiverRegistered) {

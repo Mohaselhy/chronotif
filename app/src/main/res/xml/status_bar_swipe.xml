@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status-bar swipe: only places a touch area over the status bar. Subscribes to no
-     accessibility events and can't retrieve window content. -->
+<!-- Status-bar swipe: only places a touch area over the status bar. The custom build may subscribe to activity-change events in code when exclusions are selected;
+     window-content retrieval remains disabled. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRetrieveWindowContent="false"

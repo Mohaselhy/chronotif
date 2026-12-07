@@ -1078,6 +1078,19 @@ class SetupActivity : Activity() {
                     Prefs.floatingLockCards = it
                     StatusBarSwipe.instance?.refresh()
                 }
+                toggle(R.string.floating_foreground_enabled, R.string.floating_foreground_desc, { Prefs.floatingForegroundExclusions }) {
+                    Prefs.floatingForegroundExclusions = it
+                    StatusBarSwipe.instance?.refresh()
+                }
+                item(R.string.floating_foreground_apps,
+                    getString(R.string.floating_foreground_count, Prefs.floatingForegroundApps.size),
+                    onClick = {
+                        ForegroundAppPicker.show(this) {
+                            StatusBarSwipe.instance?.refresh()
+                            changed()
+                            reshow()
+                        }
+                    })
                 toggle(R.string.floating_lock_media, R.string.floating_lock_media_desc, { Prefs.floatingLockMedia }) {
                     Prefs.floatingLockMedia = it
                     StatusBarSwipe.instance?.refresh()
@@ -1821,6 +1834,7 @@ class SetupActivity : Activity() {
             R.string.handle_landscape -> onOff(Prefs.handleHideLandscape)
             R.string.status_swipe_enabled -> onOff(Prefs.statusSwipeEnabled)
             R.string.lock_mode -> lockModes.getOrNull(Prefs.lockMode)?.let(::getString)
+            R.string.floating_foreground_enabled -> onOff(Prefs.floatingForegroundExclusions)
             R.string.lock_privacy -> onOff(Prefs.lockHideContent)
             R.string.lock_double_tap -> onOff(Prefs.lockDoubleTapSleep)
             R.string.search_pull_down -> onOff(Prefs.pullDownSearch)
