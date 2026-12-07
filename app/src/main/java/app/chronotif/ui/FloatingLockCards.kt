@@ -311,13 +311,21 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         val transition = FloatingStackTransition(this)
         val removalMotion = FloatingRemovalMotion(this)
         private var removalHeight: Int? = null
+        private var originalClipChildren = true
 
         fun holdRemovalHeight() {
-            if (removalHeight == null && height > 0) removalHeight = height
+            if (removalHeight == null && height > 0) {
+                removalHeight = height
+                originalClipChildren = clipChildren
+                // Translated surviving rows may occupy the old blank gap, but
+                // the unchanged window itself still clips at its safe bounds.
+                clipChildren = false
+            }
         }
 
         fun releaseRemovalHeight() {
             removalHeight = null
+            clipChildren = originalClipChildren
             requestLayout()
         }
         private var x = 0f
