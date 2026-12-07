@@ -85,6 +85,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var cardExpanded = false
     private var appliedRadius = -1f
     private var appliedColour = 0
+    private var appliedGlass = ""
     private var replyIndex = -1
 
     /** Owners (e.g. a collapsed stack) can redirect gestures. */
@@ -232,6 +233,12 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private fun cardFont(base: Float): Float =
         if (inlineLockDetails) FloatingCardAppearance.font(base, Prefs.floatingCardFont) else base
 
+    private fun cardText(default: Int): Int = if (inlineLockDetails) FloatingGlass.text(default) else default
+
+    private fun actionSurface(): Int =
+        if (inlineLockDetails && Prefs.floatingCardShape == 3) FloatingGlass.chip(cardText(pal.text))
+        else pal.chip
+
     private fun paintCard(w: Int, h: Int) {
         val s = style ?: return
         val classic = dp(if (s == Style.COMPACT) 18 else 22).toFloat()
@@ -239,10 +246,14 @@ class CardView(context: Context, private val cb: CardCallbacks,
             Prefs.floatingCardShape, classic, dp(30).toFloat(), dp(36).toFloat(), w, h, cardExpanded
         ) else classic
         val colour = if (s == Style.RECEDED) pal.cardReceded else pal.card
-        if (radius == appliedRadius && colour == appliedColour) return
+        val glass = inlineLockDetails && Prefs.floatingCardShape == 3
+        val material = if (glass) "${Prefs.floatingGlassIntensity}:${Prefs.floatingGlassTint}:${cardText(pal.text)}" else ""
+        if (radius == appliedRadius && colour == appliedColour && material == appliedGlass) return
         appliedRadius = radius
         appliedColour = colour
-        background = Ui.pressable(colour, radius, pal.ripple)
+        appliedGlass = material
+        background = if (glass) FloatingGlass.background(radius, dp(1), cardText(pal.text), pal.ripple)
+            else Ui.pressable(colour, radius, pal.ripple)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -301,6 +312,17 @@ class CardView(context: Context, private val cb: CardCallbacks,
             this.style = style
             val iconSize = dp(when (style) { Style.FULL -> 36; Style.RECEDED -> 32; Style.COMPACT -> 28 })
             iconBox.layoutParams = (iconBox.layoutParams as LayoutParams).apply { width = iconSize; height = iconSize }
+        }
+        if (inlineLockDetails) {
+            title.setTextColor(cardText(pal.text))
+            body.setTextColor(cardText(pal.text))
+            detailBody.setTextColor(cardText(pal.text))
+            app.setTextColor(cardText(pal.textSecondary))
+            time.setTextColor(cardText(pal.textSecondary))
+            chevron.imageTintList = ColorStateList.valueOf(cardText(pal.textSecondary))
+            replyInput.setTextColor(cardText(pal.text))
+            replyInput.setHintTextColor(cardText(pal.textSecondary))
+            replyInput.background = Ui.rounded(actionSurface(), dp(18).toFloat())
         }
         val textSp = cardFont(if (style == Style.FULL) 15f else 14f)
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
@@ -402,7 +424,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         // Expanded extras, and the messages a New card lists.
         lines.removeAllViews()
         for (i in shownLines) {
-            lines.addView(Ui.text(context, cardFont(14f), pal.text).apply {
+            lines.addView(Ui.text(context, cardFont(14f), cardText(pal.text)).apply {
                 text = c.lines[i]
                 if (!expanded) {
                     maxLines = 3
@@ -511,7 +533,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val click = OnClickListener { cb.onAction(e, id, index) }
         val chip: View = if (label != null) {
             Ui.text(context, if (inlineLockDetails) cardFont(14f).coerceAtMost(18f) else 14f,
-                pal.text, bold = true, lines = if (inlineLockDetails) 2 else 1).apply {
+                cardText(pal.text), bold = true, lines = if (inlineLockDetails) 2 else 1).apply {
                 text = label
                 gravity = Gravity.CENTER
                 contentDescription = label
@@ -523,7 +545,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         } else {
             ImageView(context).apply {
                 setImageDrawable(Apps.actionIcon(context, a))
-                imageTintList = ColorStateList.valueOf(pal.text)
+                imageTintList = ColorStateList.valueOf(cardText(pal.text))
                 if (inlineLockDetails) {
                     minimumHeight = dp(40)
                     maxHeight = dp(48)
@@ -533,7 +555,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
                 contentDescription = a.title
             }
         }
-        chip.background = Ui.pressable(pal.chip, dp(if (inlineLockDetails) 20 else 17).toFloat(), pal.ripple)
+        chip.background = Ui.pressable(actionSurface(), dp(if (inlineLockDetails) 20 else 17).toFloat(), pal.ripple)
         chip.setOnClickListener(click)
         return chip
     }

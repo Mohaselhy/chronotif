@@ -68,8 +68,12 @@
         </group>
         <group heading="@string/floating_appearance_group" when="custom">
             <setting title="@string/floating_card_shape" summary="@string/floating_card_shape_desc" />
+            <setting title="@string/floating_text_colour" />
             <setting title="@string/floating_card_font" />
             <setting title="@string/floating_action_gap" />
+            <setting title="@string/floating_glass_intensity" />
+            <setting title="@string/floating_glass_tint" summary="@string/floating_glass_note" />
+            <setting title="@string/floating_appearance_reset" />
         </group>
     </section>
 

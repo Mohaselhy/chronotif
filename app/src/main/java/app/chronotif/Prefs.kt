@@ -552,8 +552,28 @@ object Prefs {
 
     /** Appearance of floating notification cards only. */
     var floatingCardShape: Int
-        get() = sp.getInt("floating_card_shape", 0).coerceIn(0, 2)
-        set(v) = sp.edit().putInt("floating_card_shape", v.coerceIn(0, 2)).apply()
+        get() = sp.getInt("floating_card_shape", 0).coerceIn(0, 3)
+        set(v) = sp.edit().putInt("floating_card_shape", v.coerceIn(0, 3)).apply()
+
+    /** Automatic or an opaque #RRGGBB colour, local to floating notification text. */
+    var floatingTextColour: String
+        get() = sp.getString("floating_text_colour", "auto") ?: "auto"
+        set(v) = sp.edit().putString("floating_text_colour", v).apply()
+
+    var floatingGlassIntensity: Int
+        get() = sp.getInt("floating_glass_intensity", 50).coerceIn(0, 100)
+        set(v) = sp.edit().putInt("floating_glass_intensity", v.coerceIn(0, 100)).apply()
+
+    var floatingGlassTint: Int
+        get() = sp.getInt("floating_glass_tint", 0).coerceIn(0, 1)
+        set(v) = sp.edit().putInt("floating_glass_tint", v.coerceIn(0, 1)).apply()
+
+    fun resetFloatingAppearance() {
+        sp.edit().putInt("floating_card_shape", 0)
+            .putInt("floating_card_font", 15).putInt("floating_action_gap", 16)
+            .putString("floating_text_colour", "auto")
+            .putInt("floating_glass_intensity", 50).putInt("floating_glass_tint", 0).apply()
+    }
 
     var floatingCardFont: Int
         get() = sp.getInt("floating_card_font", 15).coerceIn(12, 22)

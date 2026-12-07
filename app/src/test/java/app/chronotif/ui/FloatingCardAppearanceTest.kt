@@ -26,5 +26,20 @@ class FloatingCardAppearanceTest {
         assertEquals(12f, FloatingCardAppearance.font(15f, 1), 0f)
         assertEquals(22f, FloatingCardAppearance.font(15f, 80), 0f)
     }
+    @Test fun glassHasRoundedCornersAndBoundedAlpha() {
+        assertEquals(30f, radius(3, 100), 0f)
+        assertEquals(10f, radius(3, 100, width = 20), 0f)
+        assertEquals(244, FloatingCardAppearance.glassAlpha(-1))
+        assertEquals(189, FloatingCardAppearance.glassAlpha(101))
+        assertTrue(FloatingCardAppearance.glassAlpha(80) < FloatingCardAppearance.glassAlpha(20))
+    }
+    @Test fun customColourParsesOnlyOpaqueRgb() {
+        assertEquals(0xA6D5FF, FloatingCardAppearance.rgb("#a6d5ff"))
+        assertNull(FloatingCardAppearance.rgb("auto"))
+        assertNull(FloatingCardAppearance.rgb("#10FFFFFF"))
+        assertNull(FloatingCardAppearance.rgb("#XYZ123"))
+        assertTrue(FloatingCardAppearance.lightText(0xFFFFFF))
+        assertFalse(FloatingCardAppearance.lightText(0x000000))
+    }
     @Test fun pillHasExtraPadding() { assertTrue(FloatingCardAppearance.padding(2) > FloatingCardAppearance.padding(0)) }
 }
