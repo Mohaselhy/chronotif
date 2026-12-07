@@ -133,6 +133,9 @@ class StatusBarSwipe : AccessibilityService() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF || intent.action == Intent.ACTION_USER_PRESENT) {
+                floatingCards.resetRunningSwipes()
+            }
             if (intent.action == Intent.ACTION_SCREEN_OFF) {
                 foreground.reset()
                 floatingCards.hideAll()
