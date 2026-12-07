@@ -897,7 +897,7 @@ class SetupActivity : Activity() {
                     floatingPreview.refresh()
                 }
                 item(R.string.floating_text_colour, floatingTextColourLabel(),
-                    onClick = { chooseFloatingTextColour(floatingPreview) })
+                    onClick = { chooseFloatingColour(floatingPreview, glass = false) })
                 slider(R.string.floating_card_font, 10, Prefs.floatingCardFont - 12,
                     label = { getString(R.string.floating_card_font_value, it + 12) }) {
                     Prefs.floatingCardFont = it + 12
@@ -908,9 +908,17 @@ class SetupActivity : Activity() {
                     Prefs.floatingActionGap = it + 8
                     floatingPreview.refresh()
                 }
-                slider(R.string.floating_glass_intensity, 100, Prefs.floatingGlassIntensity,
+                slider(R.string.floating_glass_intensity, 100,
+                    FloatingCardAppearance.displayedOpacity(Prefs.floatingGlassOpacity, Prefs.floatingGlassIntensity),
                     label = { getString(R.string.floating_glass_intensity_value, it) }) {
-                    Prefs.floatingGlassIntensity = it
+                    Prefs.floatingGlassOpacity = it
+                    floatingPreview.refresh()
+                }
+                item(R.string.floating_glass_colour, floatingColourLabel(Prefs.floatingGlassColour),
+                    onClick = { chooseFloatingColour(floatingPreview, glass = true) })
+                slider(R.string.floating_text_opacity, 100, Prefs.floatingTextOpacity,
+                    label = { getString(R.string.floating_text_opacity_value, it) }) {
+                    Prefs.floatingTextOpacity = it
                     floatingPreview.refresh()
                 }
                 segmented(R.string.floating_glass_tint, listOf(getString(R.string.floating_glass_neutral),
@@ -938,31 +946,34 @@ class SetupActivity : Activity() {
         R.string.floating_shape_classic, R.string.floating_shape_rounded, R.string.floating_shape_pill,
         R.string.floating_shape_glass)
 
-    private fun floatingTextColourLabel(): String = when (Prefs.floatingTextColour.uppercase(java.util.Locale.ROOT)) {
+    private fun floatingTextColourLabel(): String = floatingColourLabel(Prefs.floatingTextColour)
+
+    private fun floatingColourLabel(value: String): String = when (value.uppercase(java.util.Locale.ROOT)) {
         "AUTO" -> getString(R.string.floating_colour_auto)
         "#FFFFFF" -> getString(R.string.colour_white)
         "#000000" -> getString(R.string.colour_black)
         "#BDBDBD" -> getString(R.string.colour_grey)
-        else -> Prefs.floatingTextColour
+        else -> value
     }
 
-    private fun chooseFloatingTextColour(preview: FloatingCardPreview) {
+    private fun chooseFloatingColour(preview: FloatingCardPreview, glass: Boolean) {
+        val current = if (glass) Prefs.floatingGlassColour else Prefs.floatingTextColour
         val presets = listOf("auto", "#FFFFFF", "#000000", "#BDBDBD", "#A6D5FF", "#B8E8D0", "#EEDCA7", "#E3C5FF")
         val labels = listOf(getString(R.string.floating_colour_auto), getString(R.string.colour_white),
             getString(R.string.colour_black), getString(R.string.colour_grey), getString(R.string.colour_blue),
             getString(R.string.colour_green), getString(R.string.floating_colour_gold), getString(R.string.colour_purple),
             getString(R.string.floating_colour_hex))
-        val selected = presets.indexOfFirst { it.equals(Prefs.floatingTextColour, ignoreCase = true) }
+        val selected = presets.indexOfFirst { it.equals(current, ignoreCase = true) }
             .takeIf { it >= 0 } ?: presets.size
         fun applyColour(value: String) {
-            Prefs.floatingTextColour = value
+            if (glass) Prefs.floatingGlassColour = value else Prefs.floatingTextColour = value
             preview.refresh()
             changed()
             StatusBarSwipe.instance?.refresh()
             reshow()
         }
         android.app.AlertDialog.Builder(this)
-            .setTitle(R.string.floating_text_colour)
+            .setTitle(if (glass) R.string.floating_glass_colour else R.string.floating_text_colour)
             .setSingleChoiceItems(labels.toTypedArray(), selected) { dialog, which ->
                 dialog.dismiss()
                 if (which < presets.size) applyColour(presets[which])
@@ -970,7 +981,7 @@ class SetupActivity : Activity() {
                     val field = android.widget.EditText(this).apply {
                         setSingleLine(true)
                         hint = "#RRGGBB"
-                        setText(Prefs.floatingTextColour.takeIf { FloatingCardAppearance.rgb(it) != null } ?: "#FFFFFF")
+                        setText(current.takeIf { FloatingCardAppearance.rgb(it) != null } ?: "#FFFFFF")
                         inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
                         selectAll()
                     }
@@ -1841,7 +1852,8 @@ class SetupActivity : Activity() {
                                 R.string.appearance_blur -> blurLabel(Prefs.blur)
                                 R.string.appearance_dim -> getString(R.string.appearance_dim, dimNow())
                                 R.string.appearance_opacity -> getString(R.string.appearance_opacity, Prefs.cardOpacity)
-                                R.string.floating_glass_intensity -> getString(R.string.floating_glass_intensity_value, Prefs.floatingGlassIntensity)
+                                R.string.floating_glass_intensity -> getString(R.string.floating_glass_intensity_value, FloatingCardAppearance.displayedOpacity(Prefs.floatingGlassOpacity, Prefs.floatingGlassIntensity))
+                                R.string.floating_text_opacity -> getString(R.string.floating_text_opacity_value, Prefs.floatingTextOpacity)
                                 R.string.floating_card_font -> getString(R.string.floating_card_font_value, Prefs.floatingCardFont)
                                 R.string.floating_action_gap -> getString(R.string.floating_action_gap_value, Prefs.floatingActionGap)
                                 else -> getString(title)
@@ -1901,6 +1913,8 @@ class SetupActivity : Activity() {
             R.string.appearance_style -> styleName()
             R.string.appearance_card_colour -> picked(cardColours, Prefs.cardColour)
             R.string.floating_card_shape -> getString(floatingShapeLabels()[Prefs.floatingCardShape])
+            R.string.floating_glass_colour -> floatingColourLabel(Prefs.floatingGlassColour)
+            R.string.floating_text_colour -> floatingTextColourLabel()
             R.string.floating_glass_tint -> getString(if (Prefs.floatingGlassTint == 1) R.string.floating_glass_cool else R.string.floating_glass_neutral)
             R.string.appearance_accent -> picked(accents, Prefs.accent)
             R.string.animation_speed -> getString(when (Prefs.animationSpeed) {
