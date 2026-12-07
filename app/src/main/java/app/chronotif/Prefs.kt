@@ -531,6 +531,15 @@ object Prefs {
         get() = sp.getBoolean("floating_lock_cards", true)
         set(v) = sp.edit().putBoolean("floating_lock_cards", v).apply()
 
+    /** Package-based floating-card exclusions, independent of notification-source filtering. */
+    var floatingForegroundExclusions: Boolean
+        get() = sp.getBoolean("floating_foreground_exclusions", true)
+        set(v) = sp.edit().putBoolean("floating_foreground_exclusions", v).apply()
+
+    var floatingForegroundApps: Set<String>
+        get() = sp.getStringSet("floating_foreground_apps", emptySet()).orEmpty().toSet()
+        set(v) = sp.edit().putStringSet("floating_foreground_apps", v.toSet()).apply()
+
     /** Display media cards only in the floating lock notification list. */
     var floatingLockMedia: Boolean
         get() = sp.getBoolean("floating_lock_media", true)
