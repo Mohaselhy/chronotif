@@ -38,6 +38,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private var observing = false
     private var listening = false
     private var expanded = false
+    private var folding = false
     private var activeGeometry: FloatingCardGeometry.Bounds? = null
     private var rowsView: LinearLayout? = null
     private val source = CardSource.Real
@@ -152,7 +153,36 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         val v = panel ?: return
         val cards = list ?: return
         val rows = rowsView ?: return
+        if (expanded == value || folding) return
+        if (!value && ValueAnimator.areAnimatorsEnabled()) {
+            // Let the open list settle downward before compacting the actual window.
+            // Never postpone hideAll() for privacy, screen-off or foreground exclusions.
+            folding = true
+            rows.animate().cancel()
+            rows.animate().translationY(service.dp(18).toFloat()).alpha(.85f)
+                .setDuration(Motion.ms(135))
+                .setInterpolator(android.view.animation.AccelerateInterpolator(1.15f))
+                .withEndAction {
+                    if (panel !== v || rowsView !== rows) return@withEndAction
+                    folding = false
+                    if (!allowed()) { hideAll(); return@withEndAction }
+                    cards.prepareFloatingMotion()
+                    rows.translationY = 0f
+                    rows.alpha = 1f
+                    applyExpanded(false, false)
+                }.start()
+            return
+        }
+        applyExpanded(value, openFront)
+    }
+
+    private fun applyExpanded(value: Boolean, openFront: Boolean) {
+        if (!allowed()) { hideAll(); return }
+        val v = panel ?: return
+        val cards = list ?: return
+        val rows = rowsView ?: return
         if (expanded == value) return
+        cards.prepareFloatingMotion()
         val frontId = if (value && openFront) {
             (0 until rows.childCount).map { rows.getChildAt(it) }
                 .firstOrNull { it is CardView || it is StackView || it.tag == "p:running" }?.tag
@@ -173,16 +203,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
         v.scrollTo(0, 0)
         v.requestLayout()
-        if (ValueAnimator.areAnimatorsEnabled()) {
-            rows.animate().cancel()
-            rows.translationY = service.dp(if (value) 32 else -12).toFloat()
-            rows.alpha = .65f
-            rows.animate().translationY(0f).alpha(1f).setDuration(220L)
-                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-        }
+        // Reflow and stagger are performed after the new bounded layout is measured.
     }
     private fun closePanel() {
         main.removeCallbacks(watchdog)
+        folding = false
+        rowsView?.animate()?.cancel()
+        list?.stopFloatingMotion()
         list = null
         rowsView = null
         expanded = false
