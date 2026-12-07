@@ -15,6 +15,8 @@ internal class FloatingRowsMotion(private val rows: LinearLayout) {
     private var previous: Map<View, Position>? = null
     private var observer: ViewTreeObserver? = null
     private val active = HashMap<View, ObjectAnimator>()
+    private var peekOwner: View? = null
+    private var peekView: View? = null
     private val origin = IntArray(2)
     private val easing = DecelerateInterpolator(1.8f)
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
@@ -66,6 +68,16 @@ internal class FloatingRowsMotion(private val rows: LinearLayout) {
         val bottom = top + viewport.height
         rows.getLocationOnScreen(origin)
         val rowTop = origin[1] - rows.scrollY
+        peekOwner = null
+        peekView = null
+        for (i in 1 until rows.childCount) {
+            val candidate = rows.getChildAt(i)
+            if (isPeek(candidate)) {
+                peekView = candidate
+                peekOwner = rows.getChildAt(i - 1)
+                break
+            }
+        }
         for (child in active.keys.toList()) {
             if (child.parent !== rows) resetRow(child)
         }
@@ -75,12 +87,14 @@ internal class FloatingRowsMotion(private val rows: LinearLayout) {
             val y = rowTop + child.top
             if (y >= bottom || y + child.height <= top) {
                 resetRow(child)
+                syncPeek(child)
                 continue
             }
-            val peek = rows.getChildAt(i + 1)?.takeIf(::isPeek)
+            val peek = peekView.takeIf { peekOwner === child }
             val extent = if (peek != null) peek.bottom - child.top else child.height
             if (swiping(child)) {
                 // A horizontal gesture owns the card: do not start another transform.
+                syncPeek(child)
                 continue
             }
             val prior = old[child]
@@ -105,19 +119,24 @@ internal class FloatingRowsMotion(private val rows: LinearLayout) {
             }
             active[child] = animator
             animator.addUpdateListener {
-                if (peek != null && peek.parent === rows) peek.translationY = child.translationY
+                syncPeek(child)
             }
             animator.addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     if (active[child] === animator) {
                         active.remove(child)
                         child.translationY = 0f
-                        if (peek != null && peek.parent === rows) peek.translationY = 0f
+                        syncPeek(child)
                     }
                 }
             })
             animator.start()
         }
+    }
+
+    private fun syncPeek(child: View) {
+        if (peekOwner !== child) return
+        peekView?.takeIf { it.parent === rows }?.translationY = child.translationY
     }
 
     private fun resetRow(child: View) {
@@ -133,6 +152,8 @@ internal class FloatingRowsMotion(private val rows: LinearLayout) {
 
     fun stop() {
         clearCapture()
+        peekOwner = null
+        peekView = null
         val animators = active.toMap()
         active.clear()
         for ((child, animator) in animators) {
