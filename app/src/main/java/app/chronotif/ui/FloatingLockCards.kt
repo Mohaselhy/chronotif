@@ -178,7 +178,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 else if (!allowed()) { hideAll(); false }
                 else true
             },
-            change = change,
+            change = {
+                cards.cancelFloatingCardMorphs()
+                change()
+            },
             finished = {
                 if (panel === v) {
                     folding = false
