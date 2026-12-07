@@ -117,14 +117,22 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         if (!allowed()) { hideAll(); return }
         val g = geometry() ?: return
         expanded = false
+        val shadowGutter = FloatingCardAppearance.shadowGutter(Prefs.floatingCardDepth)
         val rows = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(service.dp(6), service.dp(4), service.dp(6), 0)
+            // Keep shadows inside the existing safe window. Never extend its lower bound.
+            if (shadowGutter > 0) {
+                clipChildren = false
+                clipToPadding = false
+            }
+            setPadding(service.dp(maxOf(6, shadowGutter)), service.dp(maxOf(4, shadowGutter)),
+                service.dp(maxOf(6, shadowGutter)), service.dp(shadowGutter))
             setBackgroundColor(Color.TRANSPARENT)
         }
         val scroll = CardScroll(context, g.bottom - g.top, g.collapsedHeight, { expanded },
             { detail -> setExpanded(true, detail) }, { setExpanded(false) }).apply {
             setBackgroundColor(Color.TRANSPARENT)
+            if (shadowGutter > 0) clipToPadding = false
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(rows, android.widget.FrameLayout.LayoutParams(-1, -2))
