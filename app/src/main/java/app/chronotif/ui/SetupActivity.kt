@@ -927,6 +927,21 @@ class SetupActivity : Activity() {
                 })
             }
         }
+        if (app.chronotif.BuildConfig.CUSTOM) {
+            group(R.string.floating_backdrop_group) {
+                item(null, getString(if (Backdrop.offered(this)) R.string.floating_blur_available
+                    else R.string.floating_blur_unavailable))
+                slider(R.string.floating_backdrop_blur, 100, Prefs.floatingBackdropBlur,
+                    label = { getString(R.string.floating_backdrop_blur_value, it) }) {
+                    Prefs.floatingBackdropBlur = it
+                }
+                slider(R.string.floating_backdrop_dim, 30, Prefs.floatingBackdropDim,
+                    label = { getString(R.string.floating_backdrop_dim_value, it) }) {
+                    Prefs.floatingBackdropDim = it
+                }
+                item(null, getString(R.string.floating_backdrop_note))
+            }
+        }
         footnote(getString(R.string.appearance_lock_note))
     }
 
@@ -1841,6 +1856,8 @@ class SetupActivity : Activity() {
                                 R.string.appearance_blur -> blurLabel(Prefs.blur)
                                 R.string.appearance_dim -> getString(R.string.appearance_dim, dimNow())
                                 R.string.appearance_opacity -> getString(R.string.appearance_opacity, Prefs.cardOpacity)
+                                R.string.floating_backdrop_blur -> getString(R.string.floating_backdrop_blur_value, Prefs.floatingBackdropBlur)
+                                R.string.floating_backdrop_dim -> getString(R.string.floating_backdrop_dim_value, Prefs.floatingBackdropDim)
                                 R.string.floating_glass_intensity -> getString(R.string.floating_glass_intensity_value, Prefs.floatingGlassIntensity)
                                 R.string.floating_card_font -> getString(R.string.floating_card_font_value, Prefs.floatingCardFont)
                                 R.string.floating_action_gap -> getString(R.string.floating_action_gap_value, Prefs.floatingActionGap)
