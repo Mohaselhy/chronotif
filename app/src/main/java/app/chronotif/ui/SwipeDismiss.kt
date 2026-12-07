@@ -20,6 +20,7 @@ class SwipeDismiss(
     private val canDismiss: () -> Boolean,
     private val onDismiss: () -> Unit,
     private val resist: () -> Boolean = { false },
+    private val floatingMotion: Boolean = false,
 ) : View.OnTouchListener {
     private var downX = 0f
     private var downY = 0f
@@ -57,7 +58,7 @@ class SwipeDismiss(
                     v.translationX = dx * RESISTANCE
                 } else if (dragging) {
                     v.translationX = dx
-                    v.alpha = 1f - (abs(dx) / v.width).coerceAtMost(1f) * 0.7f
+                    v.alpha = 1f - (abs(dx) / v.width).coerceAtMost(1f) * if (floatingMotion) 0.45f else 0.7f
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -72,10 +73,15 @@ class SwipeDismiss(
                 val fling = abs(vx) > cfg.scaledMinimumFlingVelocity * 6 && sign(vx) == sign(dx)
                 if (!resisting && e.actionMasked == MotionEvent.ACTION_UP && (abs(dx) > v.width * 0.4f || fling)) {
                     dismissing = true
-                    v.animate().translationX(sign(dx) * v.width).alpha(0f).setDuration(Motion.ms(160))
-                        .withEndAction(onDismiss).start()
+                    val exit = v.animate().translationX(sign(dx) * v.width).alpha(0f)
+                        .setDuration(Motion.ms(if (floatingMotion) 190L else 160L))
+                    if (floatingMotion) exit.setInterpolator(android.view.animation.AccelerateInterpolator(1.15f))
+                    exit.withEndAction(onDismiss).start()
                 } else {
-                    v.animate().translationX(0f).alpha(1f).setDuration(Motion.ms(160)).start()
+                    val back = v.animate().translationX(0f).alpha(1f)
+                        .setDuration(Motion.ms(if (floatingMotion) 220L else 160L))
+                    if (floatingMotion) back.setInterpolator(android.view.animation.DecelerateInterpolator(1.8f))
+                    back.start()
                 }
                 return true
             }
