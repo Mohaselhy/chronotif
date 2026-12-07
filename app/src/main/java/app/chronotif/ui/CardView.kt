@@ -86,6 +86,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var appliedRadius = -1f
     private var appliedColour = 0
     private var appliedGlass = ""
+    private var depthEffect: FloatingCardDepth? = FloatingCardDepth(this, inlineLockDetails)
     private var replyIndex = -1
 
     /** Owners (e.g. a collapsed stack) can redirect gestures. */
@@ -94,6 +95,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     var onSwiped: () -> Unit = { entry?.let(cb::onDismiss) }
     val swipe = SwipeDismiss({ swipeAllowed() }, { onSwiped() }, resist = { !Prefs.swipeToClear }).apply {
         floatingMotion = inlineLockDetails
+        depth = { if (inlineLockDetails) Prefs.floatingCardDepth else 0 }
     }
 
     init {
@@ -248,12 +250,24 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val colour = if (s == Style.RECEDED) pal.cardReceded else pal.card
         val glass = inlineLockDetails && Prefs.floatingCardShape == 3
         val material = if (glass) "${Prefs.floatingGlassIntensity}:${Prefs.floatingGlassTint}:${Prefs.floatingGlassColour}:${Prefs.floatingGlassOpacity}:${cardText(pal.text)}" else ""
+        if (inlineLockDetails) depthEffect?.apply(radius, if (glass) FloatingGlass.surfaceAlpha() else colour ushr 24)
         if (radius == appliedRadius && colour == appliedColour && material == appliedGlass) return
         appliedRadius = radius
         appliedColour = colour
         appliedGlass = material
         background = if (glass) FloatingGlass.background(radius, cardText(pal.text), pal.ripple)
             else Ui.pressable(colour, radius, pal.ripple)
+    }
+
+    override fun drawableStateChanged() {
+        super.drawableStateChanged()
+        // The native pressed state changes only the shadow, not touch geometry.
+        if (inlineLockDetails) depthEffect?.pressed(isPressed)
+    }
+
+    override fun onDetachedFromWindow() {
+        if (inlineLockDetails) depthEffect?.reset()
+        super.onDetachedFromWindow()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
