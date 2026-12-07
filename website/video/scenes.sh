@@ -12,6 +12,7 @@
 #   ./scenes.sh panel     open the debug panel from its edge handle
 #   ./scenes.sh rec NAME SECONDS   record the screen into raw/takes/NAME.mp4 (runs in background:
 #                                  start it, then drive the take)
+#   ./scenes.sh backdrop  a made-up Murmur chat screen, to keep the home screen out of handle takes
 #   ./scenes.sh tap X Y   tap, in screen pixels
 #   ./scenes.sh restore   demo mode off, stable listener back, demo notifications cleared
 set -euo pipefail
@@ -41,7 +42,7 @@ open_panel() {
   [[ -n $f ]] || { echo "debug edge handle not found" >&2; exit 1; }
   local x1 y1 x2 y2; IFS="[],"; read -r _ x1 y1 _ x2 y2 <<<"$f"; unset IFS
   local y=$(((y1 + y2) / 2))
-  if ((x1 > 640)); then adb shell input swipe $((x2 - 10)) $y 500 $y 250; else adb shell input swipe $((x1 + 10)) $y 780 $y 250; fi
+  if ((x1 > 640)); then adb shell input swipe $(((x1 + x2) / 2)) $y 500 $y 250; else adb shell input swipe $((x1 + 10)) $y 780 $y 250; fi
 }
 
 case ${1:-} in
@@ -102,6 +103,7 @@ case ${1:-} in
     msg crew "Sam Ortiz" "Forecast says clear skies, we’re on" --es photo morning
     ;;
   panel) open_panel ;;
+  backdrop) adb shell am start -n app.chronotif.demo.chat/app.chronotif.demo.Screen >/dev/null ;;
   tap) adb shell input tap "$2" "$3" ;;
   rec)
     mkdir -p "$(dirname "$0")/raw/takes"

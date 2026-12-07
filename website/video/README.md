@@ -7,7 +7,13 @@ only made-up notifications posted by the demo apps in `poster/`.
 ## Keeping real notifications out
 
 - **Demo mode** (debug build only, `DemoMode.kt`): Chronotif shows nothing but packages under
-  `app.chronotif.demo.`. It stays on across restarts and can only be switched from adb.
+  `app.chronotif.demo.`. Search and the shortcut and gesture pickers list none of the phone's apps
+  either, only the made-up demo apps; *App levels* still does. It stays on across restarts and can
+  only be switched from adb. It doesn't hide Search's hand-off rows (Play Store, Maps, YouTube…),
+  contacts, events or files: keep the debug app's Contacts, Calendar and Files permissions off.
+- **A backdrop**: `scenes.sh backdrop` puts a made-up Murmur chat on screen, so takes of the edge
+  handle and Search never show the home screen. Never send Back during a take: one Back too many
+  leaves the backdrop for the real home screen.
 - **Stable Chronotif sits out**: `scenes.sh setup` pauses its listener, so its edge handle and
   lock-screen view (which would show real notifications) are gone. `scenes.sh restore` brings it back.
 - **Do Not Disturb** on the phone stops real banners from dropping over a take.

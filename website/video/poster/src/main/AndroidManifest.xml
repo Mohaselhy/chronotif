@@ -18,6 +18,22 @@
             android:permission="android.permission.DUMP"
             android:foregroundServiceType="mediaPlayback" />
         <activity
+            android:name=".Screen"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <!-- A launcher entry, so pickers and Search list the made-up apps in demo mode instead of
+             nothing. Shell-only Screen stays behind its DUMP permission. -->
+        <activity-alias
+            android:name=".Launch"
+            android:exported="true"
+            android:targetActivity=".Screen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity
             android:name=".Open"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />

@@ -8,7 +8,8 @@ import android.content.Context
 /**
  * Debug builds only: while on, Chronotif shows nothing but notifications from the made-up apps
  * used to record the promo video (packages under [PREFIX]), so real notifications can't end up
- * in a recording. They're dropped as they arrive, not only hidden when drawn. Kept on across restarts, so a killed process can't let them back in.
+ * in a recording. They're dropped as they arrive, not only hidden when drawn. Search and the
+ * shortcut and gesture pickers list none of the phone's apps either (App levels still does). Kept on across restarts, so a killed process can't let them back in.
  * Switched over adb by the debug build's DemoModeReceiver (see website/video/README.md).
  */
 object DemoMode {

@@ -40,6 +40,8 @@ object Launchables {
             val la = app.getSystemService(LauncherApps::class.java)
             val all = la.profiles.flatMap { user -> runCatching { la.getActivityList(null, user) }.getOrDefault(emptyList()) }
                 .filter { it.componentName.packageName != BuildConfig.APPLICATION_ID }
+                // Demo mode keeps the phone's real apps out of recordings, as it does their notifications.
+                .filter { !DemoMode.hides(it.componentName.packageName) }
                 .map { Launchable(it.label?.toString().orEmpty(), it) }
                 .sortedBy { AppMatch.fold(it.label) }
             main.post { done(all) }
