@@ -55,6 +55,8 @@ class NotifList(
         fun requestActionUnlock(e: Entry, action: android.app.Notification.Action) = guarded { }
         fun requestNotificationUnlock(e: Entry) = guarded { }
         fun animateStackChange(change: () -> Unit) = change()
+        /** Confirmed row removal is synchronous; the host may mask layout settling. */
+        fun settleCardRemoval(change: () -> Unit) = change()
         /**
          * As [guarded], for an [action] that finishes later, such as a copy before a share sheet:
          * the host stays up until the action says it's finished, and closes if it launched something.
@@ -1041,9 +1043,19 @@ class NotifList(
     private fun reconcile(rows: List<Row>) {
         resume?.let(container::removeCallbacks)
         resume = null
-        // Floating window dimensions may change when rows appear or disappear.
-        // No competing vertical position animations while the window remeasures.
         val wanted = rows.mapTo(HashSet()) { it.id }
+        // Only disappearance of a real notification row triggers this path.
+        // Single-card expansion, header/count changes and ordinary rebinds do not.
+        val removedCard = floatingLock && !floatingCollapsed &&
+            (0 until container.childCount).any { i ->
+                val v = container.getChildAt(i)
+                (v is CardView || v is StackView) && (v.tag as? String) !in wanted
+            }
+        if (removedCard) host.settleCardRemoval { applyRows(rows, wanted) }
+        else applyRows(rows, wanted)
+    }
+
+    private fun applyRows(rows: List<Row>, wanted: Set<String>) {
         for (i in container.childCount - 1 downTo 0) {
             val v = container.getChildAt(i)
             val id = v.tag as? String
