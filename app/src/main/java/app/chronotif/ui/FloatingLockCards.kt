@@ -204,11 +204,11 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         val rows = rowsView ?: run { change(); return }
         // Keep the existing bounded window stationary while the surviving rows
         // close the gap. Release its height only once, at the end.
+        if (!removalSettling) cards.suspendFloatingMotion(true)
         removalSettling = true
-        cards.suspendFloatingMotion(true)
         v.holdRemovalHeight()
         v.removalMotion.run(rows,
-            change = { change() },
+            change = change,
             valid = {
                 if (panel !== v) false
                 else if (!allowed()) { hideAll(); false }
