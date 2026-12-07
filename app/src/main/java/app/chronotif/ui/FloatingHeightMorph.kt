@@ -27,7 +27,7 @@ internal class FloatingHeightMorph(private val view: View, private val finished:
         return true
     }
 
-    /** Called after the normal measurement, so the target always reflects the live content. */
+    /** Measure live content normally; request another layout only for a distinct pixel height. */
     fun height(natural: Int, cap: Int): Int {
         val start = from ?: return natural
         if (!ValueAnimator.areAnimatorsEnabled()) {
