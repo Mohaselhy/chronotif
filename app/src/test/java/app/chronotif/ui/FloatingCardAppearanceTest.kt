@@ -69,6 +69,15 @@ class FloatingCardAppearanceTest {
         assertEquals(-6f, FloatingCardAppearance.swipeTilt(-500f, 300, 12), 0f)
         assertEquals(1.5f, FloatingCardAppearance.swipeTilt(75f, 300, 6), .001f)
     }
+    @Test fun measuredHeightMorphHasFixedEndpointsAndNoOvershoot() {
+        assertEquals(80, FloatingCardAppearance.morphHeight(80, 240, 300, 0f))
+        assertEquals(160, FloatingCardAppearance.morphHeight(80, 240, 300, .5f))
+        assertEquals(240, FloatingCardAppearance.morphHeight(80, 240, 300, 1f))
+        assertEquals(160, FloatingCardAppearance.morphHeight(240, 80, 300, .5f))
+        assertEquals(80, FloatingCardAppearance.morphHeight(240, 80, 300, 1.5f))
+        assertEquals(200, FloatingCardAppearance.morphHeight(400, 250, 200, .5f))
+        assertEquals(80, FloatingCardAppearance.morphHeight(240, 80, 300, Float.NaN))
+    }
     @Test fun rowOffsetsStayInsideViewport() {
         assertEquals(0f, FloatingCardAppearance.boundedRowOffset(40f, 100, 100, 0, 200, 48f), 0f)
         assertEquals(-20f, FloatingCardAppearance.boundedRowOffset(-60f, 20, 100, 0, 200, 48f), 0f)
