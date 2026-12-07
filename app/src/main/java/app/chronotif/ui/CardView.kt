@@ -213,7 +213,9 @@ class CardView(context: Context, private val cb: CardCallbacks,
             when {
                 tap != null -> tap()
                 e != null && current != null && inlineLockDetails -> {
-                    if (current?.redacted == false) cb.onToggleExpand(e, id)
+                    if ((cardExpanded || current?.redacted == true) && e.n.contentIntent != null) {
+                        cb.onTap(e, current!!)
+                    } else if (current?.redacted == false) cb.onToggleExpand(e, id)
                 }
                 e != null && current != null -> cb.onTap(e, current!!)
             }
@@ -228,6 +230,14 @@ class CardView(context: Context, private val cb: CardCallbacks,
         // Floating cards route horizontal gestures at the bounded list, including
         // gestures that start on a scrolling body or a child action button.
         if (!inlineLockDetails) setOnTouchListener(swipe)
+    }
+
+    /** Programmatic opening of the folded pile is local only, never launches an app. */
+    internal fun expandInline() {
+        val e = entry ?: return
+        val tap = tapOverride
+        if (tap != null) tap()
+        else if (current?.redacted == false && !cardExpanded) cb.onToggleExpand(e, id)
     }
 
     internal fun swipeIdentity(): Pair<String, Entry?> = id to entry
@@ -350,6 +360,12 @@ class CardView(context: Context, private val cb: CardCallbacks,
         paintCard(width, height)
 
         iconBox.bind(e, c)
+        if (inlineLockDetails) {
+            val canOpen = e.n.contentIntent != null
+            iconBox.setOnClickListener(if (canOpen) OnClickListener { entry?.let { live -> current?.let { cb.onTap(live, it) } } } else null)
+            iconBox.isClickable = canOpen
+            iconBox.contentDescription = if (canOpen) context.getString(R.string.floating_open_app, c.appName) else c.appName
+        }
 
         val showApp = expanded && !c.redacted
         app.visibility = if (showApp) VISIBLE else GONE
