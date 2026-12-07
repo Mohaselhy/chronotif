@@ -908,6 +908,23 @@ class SetupActivity : Activity() {
                     Prefs.floatingActionGap = it + 8
                     floatingPreview.refresh()
                 }
+                slider(R.string.floating_glass_intensity, 100, Prefs.floatingGlassIntensity,
+                    label = { getString(R.string.floating_glass_intensity_value, it) }) {
+                    Prefs.floatingGlassIntensity = it
+                    floatingPreview.refresh()
+                }
+                segmented(R.string.floating_glass_tint, listOf(getString(R.string.floating_glass_neutral),
+                    getString(R.string.floating_glass_cool)), Prefs.floatingGlassTint,
+                    note = getString(R.string.floating_glass_note)) {
+                    Prefs.floatingGlassTint = it
+                    floatingPreview.refresh()
+                }
+                item(R.string.floating_appearance_reset, onClick = {
+                    Prefs.resetFloatingAppearance()
+                    changed()
+                    StatusBarSwipe.instance?.refresh()
+                    reshow()
+                })
             }
         }
         footnote(getString(R.string.appearance_lock_note))
