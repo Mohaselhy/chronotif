@@ -73,7 +73,7 @@ internal class FloatingCardPreview(context: Context) : LinearLayout(context) {
         for ((v, expanded) in listOf(compact to false, opened to true)) {
             val radius = FloatingCardAppearance.radius(Prefs.floatingCardShape, dp(22).toFloat(),
                 dp(30).toFloat(), dp(36).toFloat(), v.width, v.height, expanded)
-            v.background = if (Prefs.floatingCardShape == 3) FloatingGlass.background(radius, dp(1), FloatingGlass.text(pal.text), pal.ripple)
+            v.background = if (Prefs.floatingCardShape == 3) FloatingGlass.background(radius, FloatingGlass.text(pal.text), pal.ripple)
                 else Ui.rounded(pal.card, radius)
         }
     }
