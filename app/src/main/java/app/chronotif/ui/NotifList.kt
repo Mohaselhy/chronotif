@@ -731,6 +731,7 @@ class NotifList(
 
         // A latest message card can be open under the notification's key (focus); closing closes both.
         val wasOpen = expanded.remove(id) or (id.startsWith("${e.key}#") && expanded.remove(e.key))
+        if (floatingLock) floatingMotion?.beforeChange()
         if (!wasOpen) expanded += id
         else if (replying?.first == id || replying?.first == e.key) replying = null
         render()
