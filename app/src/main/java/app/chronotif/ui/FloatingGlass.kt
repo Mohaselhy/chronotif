@@ -8,21 +8,33 @@ import app.chronotif.Prefs
 
 /** Lightweight glass-inspired material. No wallpaper capture, live blur, or overlay changes. */
 internal object FloatingGlass {
-    fun text(default: Int): Int = FloatingCardAppearance.rgb(Prefs.floatingTextColour)
-        ?.let { it or 0xFF000000.toInt() } ?: default
+    private fun customRgb(): Int? = FloatingCardAppearance.rgb(Prefs.floatingGlassColour)
+
+    fun text(default: Int): Int {
+        val selected = FloatingCardAppearance.rgb(Prefs.floatingTextColour)
+        val glassRgb = if (Prefs.floatingCardShape == 3) customRgb() else null
+        val base = if (selected != null) selected or 0xFF000000.toInt()
+            else if (glassRgb != null) {
+                if (FloatingCardAppearance.lightText(glassRgb)) 0xFF17191C.toInt() else 0xFFFFFFFF.toInt()
+            } else default
+        return FloatingCardAppearance.withOpacity(base, Prefs.floatingTextOpacity)
+    }
 
     private fun darkSurface(fg: Int) = FloatingCardAppearance.lightText(fg)
 
     fun background(radius: Float, fg: Int, ripple: Int): RippleDrawable {
         val dark = darkSurface(fg)
         val cool = Prefs.floatingGlassTint == 1
-        val alpha = FloatingCardAppearance.glassAlpha(Prefs.floatingGlassIntensity)
+        val custom = customRgb()
+        val opacity = Prefs.floatingGlassOpacity
+        val alpha = if (opacity < 0) FloatingCardAppearance.glassAlpha(Prefs.floatingGlassIntensity)
+            else FloatingCardAppearance.opacityAlpha(opacity)
         fun argb(rgb: Int, a: Int) = (a.coerceIn(0, 255) shl 24) or rgb
-        val top = if (dark) (if (cool) 0x41566A else 0x484B50) else (if (cool) 0xECF5FF else 0xFFFFFF)
-        val middle = if (dark) (if (cool) 0x203244 else 0x25282C) else (if (cool) 0xD9E7F1 else 0xE5E6E8)
-        val bottom = if (dark) (if (cool) 0x142535 else 0x17191C) else (if (cool) 0xC5D6E6 else 0xCDD0D4)
+        val top = if (custom != null) FloatingCardAppearance.mixRgb(custom, 0xFFFFFF, 9) else if (dark) (if (cool) 0x41566A else 0x484B50) else (if (cool) 0xECF5FF else 0xFFFFFF)
+        val middle = custom ?: if (dark) (if (cool) 0x203244 else 0x25282C) else (if (cool) 0xD9E7F1 else 0xE5E6E8)
+        val bottom = if (custom != null) FloatingCardAppearance.mixRgb(custom, 0, 9) else if (dark) (if (cool) 0x142535 else 0x17191C) else (if (cool) 0xC5D6E6 else 0xCDD0D4)
         val base = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(argb(top, alpha), argb(middle, alpha), argb(bottom, alpha + 8))).apply {
+            intArrayOf(argb(top, alpha), argb(middle, alpha), argb(bottom, if (opacity < 0 && custom == null) alpha + 8 else alpha))).apply {
             cornerRadius = radius
         }
         return RippleDrawable(ColorStateList.valueOf(ripple), base, Ui.rounded(-1, radius))

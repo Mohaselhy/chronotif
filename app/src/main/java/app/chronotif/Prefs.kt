@@ -568,11 +568,26 @@ object Prefs {
         get() = sp.getInt("floating_glass_tint", 0).coerceIn(0, 1)
         set(v) = sp.edit().putInt("floating_glass_tint", v.coerceIn(0, 1)).apply()
 
+    /** -1 retains the exact Stage 11A gradient until the new opacity is adjusted. */
+    var floatingGlassOpacity: Int
+        get() = sp.getInt("floating_glass_opacity", -1).coerceIn(-1, 100)
+        set(v) = sp.edit().putInt("floating_glass_opacity", v.coerceIn(-1, 100)).apply()
+
+    var floatingGlassColour: String
+        get() = sp.getString("floating_glass_colour", "auto") ?: "auto"
+        set(v) = sp.edit().putString("floating_glass_colour", v).apply()
+
+    var floatingTextOpacity: Int
+        get() = sp.getInt("floating_text_opacity", 100).coerceIn(0, 100)
+        set(v) = sp.edit().putInt("floating_text_opacity", v.coerceIn(0, 100)).apply()
+
     fun resetFloatingAppearance() {
         sp.edit().putInt("floating_card_shape", 0)
             .putInt("floating_card_font", 15).putInt("floating_action_gap", 16)
             .putString("floating_text_colour", "auto")
-            .putInt("floating_glass_intensity", 50).putInt("floating_glass_tint", 0).apply()
+            .putInt("floating_glass_intensity", 50).putInt("floating_glass_tint", 0)
+            .putInt("floating_glass_opacity", -1).putString("floating_glass_colour", "auto")
+            .putInt("floating_text_opacity", 100).apply()
     }
 
     var floatingCardFont: Int
