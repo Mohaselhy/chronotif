@@ -12,6 +12,8 @@ import app.chronotif.R
 internal class FloatingCardPreview(context: Context) : LinearLayout(context) {
     private val compact = LinearLayout(context).apply { orientation = VERTICAL }
     private val opened = LinearLayout(context).apply { orientation = VERTICAL }
+    private val compactDepth = FloatingCardDepth(compact, true)
+    private val openedDepth = FloatingCardDepth(opened, true)
     private val headline = Ui.text(context, 15f, 0, bold = true).apply {
         setText(R.string.appearance_sample_title)
     }
@@ -75,6 +77,8 @@ internal class FloatingCardPreview(context: Context) : LinearLayout(context) {
                 dp(30).toFloat(), dp(36).toFloat(), v.width, v.height, expanded)
             v.background = if (Prefs.floatingCardShape == 3) FloatingGlass.background(radius, FloatingGlass.text(pal.text), pal.ripple)
                 else Ui.rounded(pal.card, radius)
+            (if (expanded) openedDepth else compactDepth).apply(radius,
+                if (Prefs.floatingCardShape == 3) FloatingGlass.surfaceAlpha() else pal.card ushr 24)
         }
     }
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
