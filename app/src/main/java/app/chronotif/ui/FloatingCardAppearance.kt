@@ -37,6 +37,11 @@ internal object FloatingCardAppearance {
         return (displacement / width * 2f).coerceIn(-1f, 1f) * depth.coerceIn(0, 12) * .5f
     }
 
+    /** Bounded native elevation; allow a soft fade within a small reserved gutter. */
+    fun shadowElevation(depth: Int): Float = depth.coerceIn(0, 12) / 3f
+
+    fun shadowGutter(depth: Int): Int = if (depth > 0) 12 else 0
+
     fun shadowAlpha(depth: Int, surfaceAlpha: Int): Float =
         depth.coerceIn(0, 12) / 12f * surfaceAlpha.coerceIn(0, 255) / 255f
 
