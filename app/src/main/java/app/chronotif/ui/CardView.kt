@@ -247,7 +247,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         ) else classic
         val colour = if (s == Style.RECEDED) pal.cardReceded else pal.card
         val glass = inlineLockDetails && Prefs.floatingCardShape == 3
-        val material = if (glass) "${Prefs.floatingGlassIntensity}:${Prefs.floatingGlassTint}:${cardText(pal.text)}" else ""
+        val material = if (glass) "${Prefs.floatingGlassIntensity}:${Prefs.floatingGlassTint}:${Prefs.floatingGlassColour}:${Prefs.floatingGlassOpacity}:${cardText(pal.text)}" else ""
         if (radius == appliedRadius && colour == appliedColour && material == appliedGlass) return
         appliedRadius = radius
         appliedColour = colour
