@@ -41,5 +41,25 @@ class FloatingCardAppearanceTest {
         assertTrue(FloatingCardAppearance.lightText(0xFFFFFF))
         assertFalse(FloatingCardAppearance.lightText(0x000000))
     }
+    @Test fun trueAlphaIncludesBothEndpoints() {
+        assertEquals(0, FloatingCardAppearance.opacityAlpha(0))
+        assertEquals(89, FloatingCardAppearance.opacityAlpha(35))
+        assertEquals(128, FloatingCardAppearance.opacityAlpha(50))
+        assertEquals(255, FloatingCardAppearance.opacityAlpha(100))
+        assertEquals(0, FloatingCardAppearance.opacityAlpha(-1))
+        assertEquals(255, FloatingCardAppearance.opacityAlpha(110))
+    }
+    @Test fun opacityMigrationAndFontAlpha() {
+        assertEquals(85, FloatingCardAppearance.displayedOpacity(-1, 50))
+        assertEquals(0, FloatingCardAppearance.displayedOpacity(0, 50))
+        assertEquals(0x00ABCDEF, FloatingCardAppearance.withOpacity(0xFFABCDEF.toInt(), 0))
+        assertEquals(0x80ABCDEF.toInt(), FloatingCardAppearance.withOpacity(0xFFABCDEF.toInt(), 50))
+        assertEquals(0xFFABCDEF.toInt(), FloatingCardAppearance.withOpacity(0xFFABCDEF.toInt(), 100))
+    }
+    @Test fun customGradientKeepsRgbIndependentOfAlpha() {
+        assertEquals(0x123456, FloatingCardAppearance.mixRgb(0x123456, 0xFFFFFF, 0))
+        assertEquals(0xFFFFFF, FloatingCardAppearance.mixRgb(0x123456, 0xFFFFFF, 100))
+        assertEquals(0x808080, FloatingCardAppearance.mixRgb(0, 0xFFFFFF, 50))
+    }
     @Test fun pillHasExtraPadding() { assertTrue(FloatingCardAppearance.padding(2) > FloatingCardAppearance.padding(0)) }
 }
