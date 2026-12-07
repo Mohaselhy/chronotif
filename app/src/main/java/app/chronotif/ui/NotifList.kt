@@ -741,7 +741,7 @@ class NotifList(
 
         // A latest message card can be open under the notification's key (focus); closing closes both.
         val wasOpen = expanded.remove(id) or (id.startsWith("${e.key}#") && expanded.remove(e.key))
-        if (floatingLock) prepareFloatingMotion()
+        if (floatingLock) floatingMotion?.stop()
         if (!wasOpen) expanded += id
         else if (replying?.first == id || replying?.first == e.key) replying = null
         render()
@@ -1021,7 +1021,7 @@ class NotifList(
     private fun reconcile(rows: List<Row>) {
         resume?.let(container::removeCallbacks)
         resume = null
-        if (!floatingMotionSuspended && floatingMotion != null && (container.childCount != rows.size ||
+        if (!floatingMotionSuspended && !floatingCollapsed && floatingMotion != null && (container.childCount != rows.size ||
                 rows.indices.any { container.getChildAt(it)?.tag != rows[it].id })) {
             floatingMotion.beforeChange()
         }

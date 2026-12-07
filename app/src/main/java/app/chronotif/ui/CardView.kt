@@ -83,6 +83,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var at = 0L
     private var style: Style? = null
     private var cardExpanded = false
+    private val heightMorph = FloatingHeightMorph(this)
     private var appliedRadius = -1f
     private var appliedColour = 0
     private var appliedGlass = ""
@@ -277,7 +278,10 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     override fun onDetachedFromWindow() {
-        if (inlineLockDetails) depthEffect?.reset()
+        if (inlineLockDetails) {
+            heightMorph.cancel()
+            depthEffect?.reset()
+        }
         super.onDetachedFromWindow()
     }
 
@@ -303,16 +307,38 @@ class CardView(context: Context, private val cb: CardCallbacks,
             top.gravity = Gravity.START or Gravity.CENTER_VERTICAL
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
-        if (!inlineLockDetails || !details.reading || details.visibility != VISIBLE ||
-            expandedCardMaxHeight <= 0) return
-        // The outer window retains its original safe geometry. Use the available
-        // height minus measured non-scrolling content rather than a fixed body cap.
-        val chrome = (measuredHeight - details.measuredHeight).coerceAtLeast(0)
-        val limit = expandedBodyLimit(expandedCardMaxHeight, chrome, dp(48))
-        if (details.updateReadingLimit(limit)) {
-            more.forceLayout()
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (inlineLockDetails && details.reading && details.visibility == VISIBLE &&
+            expandedCardMaxHeight > 0) {
+            // Measure the full reading content before applying the animated height.
+            val chrome = (measuredHeight - details.measuredHeight).coerceAtLeast(0)
+            val limit = expandedBodyLimit(expandedCardMaxHeight, chrome, dp(48))
+            if (details.updateReadingLimit(limit)) {
+                more.forceLayout()
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
         }
+        if (inlineLockDetails && heightMorph.running) {
+            val mode = View.MeasureSpec.getMode(heightMeasureSpec)
+            val natural = measuredHeight
+            val cap = if (mode == View.MeasureSpec.UNSPECIFIED)
+                maxOf(natural, expandedCardMaxHeight, height)
+                else View.MeasureSpec.getSize(heightMeasureSpec)
+            if (mode != View.MeasureSpec.EXACTLY)
+                setMeasuredDimension(measuredWidth, heightMorph.height(natural, cap))
+            else heightMorph.cancel()
+        }
+    }
+
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        if (!inlineLockDetails || !heightMorph.running) {
+            super.dispatchDraw(canvas)
+            return
+        }
+        // Reveal the live text within the growing rounded card, never stretch it.
+        val checkpoint = canvas.save()
+        canvas.clipRect(0, 0, width, height)
+        super.dispatchDraw(canvas)
+        canvas.restoreToCount(checkpoint)
     }
 
     private var current: Content? = null
@@ -326,6 +352,10 @@ class CardView(context: Context, private val cb: CardCallbacks,
         newSince: Long = Long.MAX_VALUE, id: String = e.key, at: Long = e.alertTime,
     ) {
         val keyChanged = this.id != id
+        if (inlineLockDetails) {
+            if (keyChanged || current?.redacted != c.redacted || c.redacted) heightMorph.cancel()
+            else if (cardExpanded != expanded) heightMorph.begin()
+        }
         entry = e
         this.id = id
         this.at = at

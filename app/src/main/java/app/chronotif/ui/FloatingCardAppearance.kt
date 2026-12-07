@@ -48,6 +48,15 @@ internal object FloatingCardAppearance {
     fun shadowAlpha(depth: Int, surfaceAlpha: Int): Float =
         depth.coerceIn(0, 12) / 12f * surfaceAlpha.coerceIn(0, 255) / 255f
 
+    /** Interpolate physical height without overshoot or leaving the safe viewport. */
+    fun morphHeight(start: Int, target: Int, cap: Int, fraction: Float): Int {
+        val limit = cap.coerceAtLeast(1)
+        val a = start.coerceIn(1, limit)
+        val b = target.coerceIn(1, limit)
+        val p = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 1f
+        return kotlin.math.round(a + (b - a) * p).toInt().coerceIn(1, limit)
+    }
+
     /** Avoid moving the row farther outside the bounded lock screen viewport. */
     fun boundedRowOffset(desired: Float, y: Int, height: Int, top: Int, bottom: Int, limit: Float): Float {
         if (!desired.isFinite() || height <= 0 || bottom <= top || limit <= 0f) return 0f

@@ -2,7 +2,6 @@
 package app.chronotif.ui
 
 import android.accessibilityservice.AccessibilityService
-import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.Configuration
 import android.database.ContentObserver
@@ -131,12 +130,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             setBackgroundColor(Color.TRANSPARENT)
         }
         val scroll = CardScroll(context, g.bottom - g.top, g.collapsedHeight, { expanded },
-            { detail -> setExpanded(true, detail) }, { setExpanded(false) }, { folding }).apply {
+            { detail -> setExpanded(true, detail) }, { setExpanded(false) }, { folding },
+            { folding = false; list?.suspendFloatingMotion(false) }).apply {
             setBackgroundColor(Color.TRANSPARENT)
             if (shadowGutter > 0) clipToPadding = false
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            addView(rows, android.widget.FrameLayout.LayoutParams(-1, -2))
+            addView(rows, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         }
         // Give each expanded card the safe window height less its row gap and padding.
         val cardBudget = (g.bottom - g.top - rows.paddingTop - rows.paddingBottom - service.dp(8)).coerceAtLeast(1)
@@ -161,38 +161,38 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private fun setExpanded(value: Boolean, openFront: Boolean = false) {
         if (!allowed()) { hideAll(); return }
         val v = panel ?: return
-        val rows = rowsView ?: return
         val cards = list ?: return
         if (expanded == value || folding) return
-        if (!value && ValueAnimator.areAnimatorsEnabled()) {
-            // Collapse in the old bounded window: one downward movement, then replace
-            // the rows while invisible. No position compensation after shrinking.
-            folding = true
-            cards.suspendFloatingMotion(true)
-            rows.animate().withEndAction(null).cancel()
-            rows.animate().translationY(service.dp(24).toFloat()).alpha(0f)
-                .setDuration(Motion.ms(150L))
-                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
-                .withEndAction {
-                    if (panel !== v || rowsView !== rows) return@withEndAction
-                    if (!allowed()) { hideAll(); return@withEndAction }
-                    // Reset the frozen transforms only after the list is fully invisible.
-                    cards.stopFloatingMotion()
-                    rows.translationY = 0f
-                    applyExpanded(false, false)
-                    if (panel !== v || rowsView !== rows) return@withEndAction
-                    rows.animate().alpha(1f).setDuration(Motion.ms(90L))
-                        .setInterpolator(android.view.animation.DecelerateInterpolator())
-                        .withEndAction {
-                            if (panel === v && rowsView === rows) {
-                                folding = false
-                                cards.suspendFloatingMotion(false)
-                            }
-                        }.start()
-                }.start()
-            return
-        }
+        // Keep the real window bottom fixed. No slide, scale, or position compensation.
+        cards.suspendFloatingMotion(true)
+        cards.stopFloatingMotion()
+        val singleBefore = singlePlainCard()
+        folding = v.beginHeightMorph()
         applyExpanded(value, openFront)
+        // The same single card already interpolates its own physical height.
+        // Do not apply a second easing curve to its surrounding viewport.
+        if (singleBefore != null && singlePlainCard() === singleBefore) {
+            v.cancelHeightMorph()
+            folding = false
+        }
+        if (!folding) cards.suspendFloatingMotion(false)
+    }
+
+    private fun singlePlainCard(): CardView? {
+        val rows = rowsView ?: return null
+        var single: CardView? = null
+        for (i in 0 until rows.childCount) {
+            val row = rows.getChildAt(i)
+            when {
+                row is CardView -> {
+                    if (single != null) return null
+                    single = row
+                }
+                row is StackView -> return null
+                (row.tag as? String)?.startsWith("h:") != true -> return null
+            }
+        }
+        return single
     }
 
     private fun applyExpanded(value: Boolean, openFront: Boolean) {
@@ -201,7 +201,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         val cards = list ?: return
         val rows = rowsView ?: return
         if (expanded == value) return
-        cards.prepareFloatingMotion()
         val frontId = if (value && openFront) {
             (0 until rows.childCount).map { rows.getChildAt(it) }
                 .firstOrNull { it is CardView || it is StackView || it.tag == "p:running" }?.tag
@@ -222,7 +221,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
         v.scrollTo(0, 0)
         v.requestLayout()
-        // Reflow happens once, after the new bounded layout is measured.
+        // The live viewport and card heights ease to their natural measured sizes.
     }
     private fun closePanel() {
         main.removeCallbacks(watchdog)
@@ -279,7 +278,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
     private class CardScroll(ctx: Context, private val maxHeight: Int, private val collapsedHeight: Int,
         private val expanded: () -> Boolean, private val open: (Boolean) -> Unit, private val close: () -> Unit,
-        private val folding: () -> Boolean) : UnboundedHeightScrollView(ctx) {
+        private val folding: () -> Boolean, onMorphFinished: () -> Unit) : UnboundedHeightScrollView(ctx) {
+        private val heightMorph = FloatingHeightMorph(this, onMorphFinished)
+        fun beginHeightMorph(): Boolean = heightMorph.begin()
+        fun cancelHeightMorph() { heightMorph.cancel(); requestLayout() }
         private var x = 0f
         private var y = 0f
         private var atTop = false
@@ -300,10 +302,19 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private val slop = ViewConfiguration.get(ctx).scaledTouchSlop.toFloat()
         override fun onMeasure(w: Int, h: Int) {
             val cap = if (expanded()) maxHeight else collapsedHeight
-            super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(
-                minOf(cap, View.MeasureSpec.getSize(h).takeIf { it > 0 } ?: cap), View.MeasureSpec.AT_MOST))
+            val available = View.MeasureSpec.getSize(h).takeIf { it > 0 } ?: maxHeight
+            super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(minOf(cap, available), View.MeasureSpec.AT_MOST))
+            if (heightMorph.running) {
+                setMeasuredDimension(measuredWidth, heightMorph.height(measuredHeight, minOf(maxHeight, available)))
+            }
         }
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            // Bottom-align short content only. Long content must start at the top
+            // so the normal scroll range and reading gestures remain intact.
+            getChildAt(0)?.let { child ->
+                (child.layoutParams as android.widget.FrameLayout.LayoutParams).gravity =
+                    if (child.measuredHeight <= b - t - paddingTop - paddingBottom) Gravity.BOTTOM else Gravity.TOP
+            }
             super.onLayout(changed, l, t, r, b)
             // If compact media and the Pile are taller than the safe room, keep the
             // front notification and count at the bottom visible, rather than cropping them.
@@ -349,6 +360,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
 
         override fun onDetachedFromWindow() {
+            heightMorph.cancel()
             clearDepthPress()
             super.onDetachedFromWindow()
         }
