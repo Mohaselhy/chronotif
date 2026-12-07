@@ -24,7 +24,7 @@ android {
         targetSdk = 36
         // This is the next stable version. CI adds the nightly suffix and build number to release
         // builds only (see androidComponents below).
-        versionName = "0.3.3"
+        versionName = "0.3.4"
         val baseCode = versionName!!.split('.').map(String::toInt).fold(0) { acc, p -> acc * 100 + p }
         versionCode = baseCode * 10000 + 9999
     }
