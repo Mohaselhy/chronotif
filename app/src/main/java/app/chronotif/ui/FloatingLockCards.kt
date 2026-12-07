@@ -41,6 +41,48 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private var activeGeometry: FloatingCardGeometry.Bounds? = null
     private var rowsView: LinearLayout? = null
     private val source = CardSource.Real
+    private val runningSwipes = app.chronotif.core.RunningSwipeSession()
+    private val ordinaryApps = android.util.LruCache<String, Boolean>(64)
+
+    private fun ordinaryApp(pkg: String): Boolean {
+        ordinaryApps.get(pkg)?.let { return it }
+        val ordinary = runCatching {
+            @Suppress("DEPRECATION")
+            val info = service.packageManager.getApplicationInfo(pkg, 0)
+            info.flags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or
+                android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+        }.getOrDefault(false)
+        ordinaryApps.put(pkg, ordinary)
+        return ordinary
+    }
+
+    override fun canHideRunning(e: app.chronotif.Entry): Boolean {
+        if (e.clearable || e.isSample || e.sbn.user != android.os.Process.myUserHandle()) return false
+        val n = e.n
+        return app.chronotif.core.RunningSwipeSession.eligible(
+            modernAndroid = android.os.Build.VERSION.SDK_INT >= 34,
+            ordinaryRunning = e.kind == app.chronotif.core.Kind.RUNNING,
+            ongoing = e.sbn.isOngoing,
+            noClear = n.flags and android.app.Notification.FLAG_NO_CLEAR != 0,
+            ordinaryApp = ordinaryApp(e.pkg),
+            ordinaryCategory = n.category == null || n.category == android.app.Notification.CATEGORY_SERVICE ||
+                n.category == android.app.Notification.CATEGORY_PROGRESS || n.category == android.app.Notification.CATEGORY_STATUS,
+            fullScreen = n.fullScreenIntent != null,
+        )
+    }
+
+    override fun runningHidden(e: app.chronotif.Entry): Boolean =
+        runningSwipes.isHidden(e.key, e.sbn.postTime) && canHideRunning(e)
+
+    override fun hideRunning(e: app.chronotif.Entry): Boolean {
+        val live = source.get(e.key) ?: return false
+        if (!allowed() || live.sbn.postTime != e.sbn.postTime || !canHideRunning(live)) return false
+        runningSwipes.hide(live.key, live.sbn.postTime)
+        changed()
+        return true
+    }
+
+    fun resetRunningSwipes() { runningSwipes.clear() }
     private val changed: () -> Unit = {
         if (allowed()) {
             val cards = list
