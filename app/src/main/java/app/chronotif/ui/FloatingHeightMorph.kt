@@ -11,6 +11,9 @@ import android.view.animation.PathInterpolator
 internal class FloatingHeightMorph(private val view: View, private val finished: () -> Unit = {}) {
     private var from: Int? = null
     private var fraction = 0f
+    private var target = 0
+    private var limit = 0
+    private var lastHeight = 0
     private var animator: ValueAnimator? = null
     val running: Boolean get() = from != null
 
@@ -37,14 +40,15 @@ internal class FloatingHeightMorph(private val view: View, private val finished:
                 return natural
             }
             val a = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = Motion.ms(220L)
-                interpolator = PathInterpolator(.2f, 0f, 0f, 1f)
+                duration = Motion.ms(180L)
+                interpolator = PathInterpolator(.25f, .1f, .25f, 1f)
             }
             animator = a
             a.addUpdateListener {
                 if (animator === a) {
                     fraction = it.animatedValue as Float
-                    view.requestLayout()
+                    val next = FloatingCardAppearance.morphHeight(start, target, limit, fraction)
+                    if (next != lastHeight) view.requestLayout()
                 }
             }
             a.addListener(object : AnimatorListenerAdapter() {
@@ -56,7 +60,10 @@ internal class FloatingHeightMorph(private val view: View, private val finished:
                 if (animator === a && view.isAttachedToWindow) a.start()
             }
         }
-        return FloatingCardAppearance.morphHeight(start, natural, cap, fraction)
+        target = natural
+        limit = cap
+        lastHeight = FloatingCardAppearance.morphHeight(start, target, limit, fraction)
+        return lastHeight
     }
 
     private fun complete() {
@@ -74,6 +81,9 @@ internal class FloatingHeightMorph(private val view: View, private val finished:
         animator = null
         from = null
         fraction = 0f
+        target = 0
+        limit = 0
+        lastHeight = 0
         old?.cancel()
     }
 }
