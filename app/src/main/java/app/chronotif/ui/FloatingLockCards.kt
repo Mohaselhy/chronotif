@@ -2,7 +2,6 @@
 package app.chronotif.ui
 
 import android.accessibilityservice.AccessibilityService
-import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.Configuration
 import android.database.ContentObserver
@@ -38,7 +37,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private var observing = false
     private var listening = false
     private var expanded = false
-    private var folding = false
     private var activeGeometry: FloatingCardGeometry.Bounds? = null
     private var rowsView: LinearLayout? = null
     private val source = CardSource.Real
@@ -159,29 +157,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
     private fun setExpanded(value: Boolean, openFront: Boolean = false) {
         if (!allowed()) { hideAll(); return }
-        val v = panel ?: return
-        val cards = list ?: return
-        val rows = rowsView ?: return
-        if (expanded == value || folding) return
-        if (!value && ValueAnimator.areAnimatorsEnabled()) {
-            // Let the open list settle downward before compacting the actual window.
-            // Never postpone hideAll() for privacy, screen-off or foreground exclusions.
-            folding = true
-            rows.animate().cancel()
-            rows.animate().translationY(service.dp(18).toFloat()).alpha(.85f)
-                .setDuration(Motion.ms(135))
-                .setInterpolator(android.view.animation.AccelerateInterpolator(1.15f))
-                .withEndAction {
-                    if (panel !== v || rowsView !== rows) return@withEndAction
-                    folding = false
-                    if (!allowed()) { hideAll(); return@withEndAction }
-                    cards.prepareFloatingMotion()
-                    rows.translationY = 0f
-                    rows.alpha = 1f
-                    applyExpanded(false, false)
-                }.start()
-            return
-        }
+        if (panel == null || expanded == value) return
         applyExpanded(value, openFront)
     }
 
@@ -212,11 +188,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
         v.scrollTo(0, 0)
         v.requestLayout()
-        // Reflow and stagger are performed after the new bounded layout is measured.
+        // Reflow happens once, after the new bounded layout is measured.
     }
     private fun closePanel() {
         main.removeCallbacks(watchdog)
-        folding = false
         rowsView?.animate()?.withEndAction(null)?.cancel()
         list?.stopFloatingMotion()
         list = null
