@@ -583,6 +583,15 @@ object Prefs {
         get() = sp.getInt("floating_action_gap", 16).coerceIn(8, 24)
         set(v) = sp.edit().putInt("floating_action_gap", v.coerceIn(8, 24)).apply()
 
+    /** Expanded floating stack only. Off by default; never changes the regular panel. */
+    var floatingBackdropBlur: Int
+        get() = sp.getInt("floating_backdrop_blur", 0).coerceIn(0, 100)
+        set(v) = sp.edit().putInt("floating_backdrop_blur", v.coerceIn(0, 100)).apply()
+
+    var floatingBackdropDim: Int
+        get() = sp.getInt("floating_backdrop_dim", 0).coerceIn(0, 30)
+        set(v) = sp.edit().putInt("floating_backdrop_dim", v.coerceIn(0, 30)).apply()
+
     var floatingCardLift: Int
         get() = sp.getInt("floating_card_lift", 0).coerceIn(0, 12)
         set(v) = sp.edit().putInt("floating_card_lift", v.coerceIn(0, 12)).apply()

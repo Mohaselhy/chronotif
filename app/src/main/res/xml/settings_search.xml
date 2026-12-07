@@ -75,6 +75,10 @@
             <setting title="@string/floating_glass_tint" summary="@string/floating_glass_note" />
             <setting title="@string/floating_appearance_reset" />
         </group>
+        <group heading="@string/floating_backdrop_group" when="custom">
+            <setting title="@string/floating_backdrop_blur" />
+            <setting title="@string/floating_backdrop_dim" />
+        </group>
     </section>
 
     <section name="HANDLE">

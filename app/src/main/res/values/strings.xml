@@ -808,6 +808,14 @@
     <string name="floating_glass_cool">Cool</string>
     <string name="floating_glass_note">Intensity and tint apply only to Liquid Glass. The glass adapts its light or dark surface to the text colour.</string>
     <string name="floating_appearance_reset">Reset floating card appearance</string>
+    <string name="floating_backdrop_group">Expanded lock-screen backdrop</string>
+    <string name="floating_blur_available">Android reports cross-window blur available. Actual overlay support may vary.</string>
+    <string name="floating_blur_unavailable">Android reports cross-window blur unavailable right now. Dim is available as a separate fallback, not blur.</string>
+    <string name="floating_backdrop_blur">Expanded background blur</string>
+    <string name="floating_backdrop_blur_value">Expanded background blur: %1$d%%</string>
+    <string name="floating_backdrop_dim">Expanded background dim</string>
+    <string name="floating_backdrop_dim_value">Expanded background dim: %1$d%%</string>
+    <string name="floating_backdrop_note">Effects apply only while the floating stack is open. Zero disables each effect. The system may blur the clock or wallpaper too. Native lock-screen controls retain their original touch area.</string>
     <string name="floating_card_font">Notification font size</string>
     <string name="floating_card_font_value">Notification font size: %1$d sp</string>
     <string name="floating_action_gap">Action button spacing</string>
