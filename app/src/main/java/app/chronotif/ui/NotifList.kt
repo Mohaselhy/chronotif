@@ -457,7 +457,32 @@ class NotifList(
             if (front != null) compact += front
             else if (media.isEmpty() && runningRow != null) compact += runningRow
 
-            // The front card is the only opener: no extra slivers or count below it.
+            // A single decorative sliver indicates more ordinary notifications/messages.
+            // Existing app/conversation stacks provide their own compact sliver.
+            // Media and the separately hidden running-services section do not count.
+            val visibleCount = s.calls.size + priority.sumOf { it.msgs?.size ?: 1 } +
+                fresh.sumOf { it.msgs?.size ?: 1 } + earlier.sumOf { it.msgs?.size ?: 1 }
+            if (front != null && front.id != "m:access" &&
+                !front.id.startsWith("as:") && !front.id.startsWith("cs:") &&
+                FloatingCardAppearance.pilePeekHeight(visibleCount) > 0) {
+                compact += Row("pile:peek", {
+                    View(ctx).apply {
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        isClickable = false
+                        isFocusable = false
+                    }
+                }) { v ->
+                    v.background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(FloatingGlass.pilePeekColour(FloatingGlass.text(pal.text), pal.sliver1))
+                        val r = dp(4).toFloat()
+                        cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+                    }
+                    v.layoutParams = LinearLayout.LayoutParams(-1, dp(FloatingCardAppearance.pilePeekHeight(visibleCount))).apply {
+                        marginStart = dp(22)
+                        marginEnd = dp(22)
+                    }
+                }
+            }
             reconcile(compact)
         } else reconcile(rows)
     }
@@ -577,7 +602,7 @@ class NotifList(
         entries.forEach { shownUpTo = maxOf(shownUpTo, it.alertTime) }
         rows += Row("as:$stackId", { StackView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight) }) { v ->
             v as StackView
-            v.bind(stack.size)
+            v.bind(stack.size, compactPile = floatingLock && floatingCollapsed)
             v.card.showCount(0)
             v.card.tapOverride = {
                 openStacks += stackId
@@ -633,7 +658,7 @@ class NotifList(
             }
             else -> rows += Row("cs:$stackId", { StackView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight) }) { v ->
                 v as StackView
-                v.bind(msgs.size)
+                v.bind(msgs.size, compactPile = floatingLock && floatingCollapsed)
                 v.card.showCount(msgs.size)
                 v.card.tapOverride = {
                     openStacks += stackId
