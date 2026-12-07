@@ -38,7 +38,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private var listening = false
     private var expanded = false
     private var folding = false
-    private var removalSettling = false
     private var activeGeometry: FloatingCardGeometry.Bounds? = null
     private var rowsView: LinearLayout? = null
     private val source = CardSource.Real
@@ -131,7 +130,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             setBackgroundColor(Color.TRANSPARENT)
         }
         val scroll = CardScroll(context, g.bottom - g.top, g.collapsedHeight, { expanded },
-            { detail -> setExpanded(true, detail) }, { setExpanded(false) }, { folding || removalSettling }).apply {
+            { detail -> setExpanded(true, detail) }, { setExpanded(false) }, { folding }).apply {
             setBackgroundColor(Color.TRANSPARENT)
             if (shadowGutter > 0) clipToPadding = false
             isVerticalScrollBarEnabled = false
@@ -160,7 +159,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
     private fun setExpanded(value: Boolean, openFront: Boolean = false) {
         if (!allowed()) { hideAll(); return }
-        if (panel == null || expanded == value || folding || removalSettling) return
+        if (panel == null || expanded == value || folding) return
         animateStackChange { applyExpanded(value, openFront) }
     }
 
@@ -186,38 +185,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             finished = {
                 if (panel === v) {
                     folding = false
-                    cards.suspendFloatingMotion(false)
-                }
-            }
-        )
-    }
-
-    override fun settleCardRemoval(change: () -> Unit) {
-        if (!allowed()) { hideAll(); return }
-        val v = panel
-        val cards = list
-        if (v == null || cards == null || folding || !expanded ||
-            !android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            change()
-            return
-        }
-        val rows = rowsView ?: run { change(); return }
-        // Keep the existing bounded window stationary while the surviving rows
-        // close the gap. Release its height only once, at the end.
-        if (!removalSettling) cards.suspendFloatingMotion(true)
-        removalSettling = true
-        v.holdRemovalHeight()
-        v.removalMotion.run(rows,
-            change = change,
-            valid = {
-                if (panel !== v) false
-                else if (!allowed()) { hideAll(); false }
-                else true
-            },
-            finished = {
-                if (panel === v) {
-                    v.releaseRemovalHeight()
-                    removalSettling = false
                     cards.suspendFloatingMotion(false)
                 }
             }
@@ -255,7 +222,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private fun closePanel() {
         main.removeCallbacks(watchdog)
         folding = false
-        removalSettling = false
         list?.stopFloatingMotion()
         list = null
         rowsView = null
@@ -309,25 +275,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private val expanded: () -> Boolean, private val open: (Boolean) -> Unit, private val close: () -> Unit,
         private val folding: () -> Boolean) : UnboundedHeightScrollView(ctx) {
         val transition = FloatingStackTransition(this)
-        val removalMotion = FloatingRemovalMotion(this)
-        private var removalHeight: Int? = null
-        private var originalClipChildren = true
-
-        fun holdRemovalHeight() {
-            if (removalHeight == null && height > 0) {
-                removalHeight = height
-                originalClipChildren = clipChildren
-                // Translated surviving rows may occupy the old blank gap, but
-                // the unchanged window itself still clips at its safe bounds.
-                clipChildren = false
-            }
-        }
-
-        fun releaseRemovalHeight() {
-            removalHeight = null
-            clipChildren = originalClipChildren
-            requestLayout()
-        }
         private var x = 0f
         private var y = 0f
         private var atTop = false
@@ -350,21 +297,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             val cap = if (expanded()) maxHeight else collapsedHeight
             val available = View.MeasureSpec.getSize(h).takeIf { it > 0 } ?: maxHeight
             super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(minOf(cap, available), View.MeasureSpec.AT_MOST))
-            val held = removalHeight
-            if (held != null) {
-                // Never exceed the previously occupied safe viewport or the current cap.
-                setMeasuredDimension(measuredWidth, minOf(held, cap, available))
-            }
         }
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            // Short live content stays bottom-aligned within the held window.
-            // Long content retains the normal top gravity and scrolling behavior.
-            getChildAt(0)?.let { child ->
-                val lp = child.layoutParams as android.widget.FrameLayout.LayoutParams
-                lp.gravity = if (removalHeight != null &&
-                    child.measuredHeight <= b - t - paddingTop - paddingBottom)
-                    Gravity.BOTTOM else Gravity.TOP
-            }
             super.onLayout(changed, l, t, r, b)
             // If compact media and the Pile are taller than the safe room, keep the
             // front notification and count at the bottom visible, rather than cropping them.
@@ -410,8 +344,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
 
         override fun onDetachedFromWindow() {
-            removalMotion.cancel()
-            removalHeight = null
             transition.cancel()
             clearDepthPress()
             super.onDetachedFromWindow()
