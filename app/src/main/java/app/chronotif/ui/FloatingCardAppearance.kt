@@ -14,6 +14,23 @@ internal object FloatingCardAppearance {
     /** A bounded translucent surface, never completely transparent. */
     fun glassAlpha(intensity: Int): Int = 244 - intensity.coerceIn(0, 100) * 55 / 100
 
+    /** True alpha, with exact transparent and opaque endpoints. */
+    fun opacityAlpha(percent: Int): Int = (percent.coerceIn(0, 100) * 255 + 50) / 100
+
+    fun withOpacity(colour: Int, percent: Int): Int =
+        (((colour ushr 24) * percent.coerceIn(0, 100) + 50) / 100 shl 24) or (colour and 0xFFFFFF)
+
+    fun displayedOpacity(override: Int, legacyIntensity: Int): Int =
+        if (override >= 0) override.coerceIn(0, 100) else (glassAlpha(legacyIntensity) * 100 + 127) / 255
+
+    /** RGB-only gradient shading. Alpha is applied independently to every stop. */
+    fun mixRgb(rgb: Int, target: Int, percent: Int): Int {
+        val p = percent.coerceIn(0, 100)
+        fun channel(shift: Int) = (((rgb shr shift) and 255) * (100 - p) +
+            ((target shr shift) and 255) * p + 50) / 100
+        return (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+
     /** Use measured content, not character count, for wrapped text and font sizes. */
     fun tallContent(expanded: Boolean, bodyLines: Int, extraLines: Boolean): Boolean =
         expanded || bodyLines >= 3 || extraLines
