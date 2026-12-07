@@ -3,6 +3,10 @@
 package app.chronotif.ui
 
 import android.animation.LayoutTransition
+import android.animation.ValueAnimator
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.view.animation.DecelerateInterpolator
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -55,8 +59,6 @@ class NotifList(
         fun requestActionUnlock(e: Entry, action: android.app.Notification.Action) = guarded { }
         fun requestNotificationUnlock(e: Entry) = guarded { }
         fun animateStackChange(change: () -> Unit) = change()
-        /** Confirmed row removal is synchronous; the host may mask layout settling. */
-        fun settleCardRemoval(change: () -> Unit) = change()
         /**
          * As [guarded], for an [action] that finishes later, such as a copy before a share sheet:
          * the host stays up until the action says it's finished, and closes if it launched something.
@@ -226,7 +228,10 @@ class NotifList(
         }
     }
     internal fun prepareFloatingMotion() { if (!floatingMotionSuspended) floatingMotion?.beforeChange() }
-    internal fun stopFloatingMotion() { floatingMotion?.stop() }
+    internal fun stopFloatingMotion() {
+        floatingMotion?.stop()
+        clearRemovalGaps()
+    }
 
     init {
         if (animates) container.layoutTransition = transition
@@ -1039,20 +1044,118 @@ class NotifList(
     var placed = 0
         private set
 
+    // A removed card is replaced only by empty space, never by a copy of its
+    // notification. The real layout consumes this space in one continuous motion.
+    private class RemovalGap(val id: String, var before: String?, var height: Int) {
+        var animator: ValueAnimator? = null
+    }
+    private val removalGaps = LinkedHashMap<String, RemovalGap>()
+    private var gapSerial = 0
+
+    private fun clearRemovalGaps() {
+        val old = removalGaps.values.toList()
+        removalGaps.clear()
+        old.forEach { it.animator?.cancel() }
+    }
+
+    private fun gapRow(g: RemovalGap) = Row(g.id, {
+        View(ctx).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            isClickable = false
+            isFocusable = false
+            layoutParams = LinearLayout.LayoutParams(-1, g.height)
+            val blank = this
+            post {
+                if (removalGaps[g.id] === g && blank.isAttachedToWindow && g.animator == null) {
+                    val a = ValueAnimator.ofInt(g.height, 0).apply {
+                        duration = Motion.ms(190L)
+                        interpolator = DecelerateInterpolator(1.6f)
+                    }
+                    g.animator = a
+                    a.addUpdateListener {
+                        if (removalGaps[g.id] === g) {
+                            val h = it.animatedValue as Int
+                            if (h != g.height) {
+                                g.height = h
+                                blank.layoutParams = LinearLayout.LayoutParams(-1, h)
+                            }
+                        }
+                    }
+                    a.addListener(object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) {
+                            if (removalGaps[g.id] === g) {
+                                removalGaps.remove(g.id)
+                                if (container.isAttachedToWindow) render()
+                            }
+                        }
+                    })
+                    a.start()
+                }
+            }
+        }
+    }) { v ->
+        if (v.layoutParams.height != g.height)
+            v.layoutParams = LinearLayout.LayoutParams(-1, g.height)
+    }
+
+    private fun withRemovalGaps(rows: List<Row>): List<Row> {
+        if (!floatingLock || floatingCollapsed || floatingMotionSuspended ||
+            !container.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled() || rows.isEmpty()) {
+            clearRemovalGaps()
+            return rows
+        }
+        val old = (0 until container.childCount).map { container.getChildAt(it) }
+        val oldIds = old.mapNotNull { it.tag as? String }.filter { it !in removalGaps }
+        val wanted = rows.map { it.id }.toHashSet()
+        // Only animate pure removal with unchanged survivor order. New arrivals,
+        // regrouping and arbitrary rearrangement use the normal immediate layout.
+        if (oldIds.filter { it in wanted } != rows.map { it.id }) {
+            clearRemovalGaps()
+            return rows
+        }
+        fun nextSurvivor(index: Int): String? {
+            for (i in index + 1 until old.size) {
+                val id = old[i].tag as? String
+                if (id != null && id in wanted) return id
+            }
+            return null
+        }
+        for ((i, v) in old.withIndex()) {
+            val id = v.tag as? String ?: continue
+            val existing = removalGaps[id]
+            if (existing != null) {
+                existing.before = nextSurvivor(i)
+                continue
+            }
+            if (id in wanted) continue
+            val swiped = when (v) {
+                is CardView -> v.swipe.dismissing
+                is StackView -> v.card.swipe.dismissing
+                else -> false
+            }
+            if (!swiped || v.height <= 0) continue
+            val lp = v.layoutParams as? ViewGroup.MarginLayoutParams
+            val h = (v.height + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)).coerceAtLeast(0)
+            if (h == 0) continue
+            val gapId = "removal-gap:${++gapSerial}"
+            removalGaps[gapId] = RemovalGap(gapId, nextSurvivor(i), h)
+        }
+        if (removalGaps.isEmpty()) return rows
+        val result = ArrayList<Row>(rows.size + removalGaps.size)
+        for (row in rows) {
+            removalGaps.values.filter { it.before == row.id }.forEach { result += gapRow(it) }
+            result += row
+        }
+        removalGaps.values.filter { it.before == null }.forEach { result += gapRow(it) }
+        return result
+    }
+
     /** Keyed diff: reuse views by id, insert/move/remove only what changed. */
     private fun reconcile(rows: List<Row>) {
         resume?.let(container::removeCallbacks)
         resume = null
-        val wanted = rows.mapTo(HashSet()) { it.id }
-        // Only disappearance of a real notification row triggers this path.
-        // Single-card expansion, header/count changes and ordinary rebinds do not.
-        val removedCard = floatingLock && !floatingCollapsed &&
-            (0 until container.childCount).any { i ->
-                val v = container.getChildAt(i)
-                (v is CardView || v is StackView) && (v.tag as? String) !in wanted
-            }
-        if (removedCard) host.settleCardRemoval { applyRows(rows, wanted) }
-        else applyRows(rows, wanted)
+        val actual = withRemovalGaps(rows)
+        applyRows(actual, actual.mapTo(HashSet()) { it.id })
     }
 
     private fun applyRows(rows: List<Row>, wanted: Set<String>) {
