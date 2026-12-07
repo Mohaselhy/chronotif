@@ -69,6 +69,14 @@ class FloatingCardAppearanceTest {
         assertEquals(-6f, FloatingCardAppearance.swipeTilt(-500f, 300, 12), 0f)
         assertEquals(1.5f, FloatingCardAppearance.swipeTilt(75f, 300, 6), .001f)
     }
+    @Test fun rowOffsetsStayInsideViewport() {
+        assertEquals(0f, FloatingCardAppearance.boundedRowOffset(40f, 100, 100, 0, 200, 48f), 0f)
+        assertEquals(-20f, FloatingCardAppearance.boundedRowOffset(-60f, 20, 100, 0, 200, 48f), 0f)
+        assertEquals(48f, FloatingCardAppearance.boundedRowOffset(100f, 30, 100, 0, 300, 48f), 0f)
+        assertEquals(0f, FloatingCardAppearance.boundedRowOffset(-10f, -10, 100, 0, 200, 48f), 0f)
+        assertEquals(-8f, FloatingCardAppearance.arrivalOffset(100, 100, 0, 200, 8f), 0f)
+        assertEquals(8f, FloatingCardAppearance.arrivalOffset(0, 100, 0, 200, 8f), 0f)
+    }
     @Test fun pilePeekUsesOneSmallLayerOnlyWhenNeeded() {
         assertEquals(0, FloatingCardAppearance.pilePeekHeight(0))
         assertEquals(0, FloatingCardAppearance.pilePeekHeight(1))
