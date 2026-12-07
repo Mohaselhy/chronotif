@@ -149,4 +149,51 @@ class AppearanceTest {
         val yellow = Appearance.luminance(Appearance.Custom(60, 100, 50).rgb)
         assertEquals(blue, yellow, 0.01)
     }
+
+    // Settings' palette from the Accent colour (ADR 0037).
+
+    private val seeds = listOf(
+        blue, 0x30D158, 0xFF9F0A, 0xFF453A, 0xBF5AF2,
+        // A pale yellow and a near-black, the ends of the colour picker, and a grey.
+        Appearance.Custom(60, 100, 100).rgb, Appearance.Custom(240, 100, 0).rgb, 0x808080,
+    )
+
+    private fun hue(rgb: Int): Double {
+        val (_, a, b) = Appearance.oklab(rgb)
+        return Math.toDegrees(kotlin.math.atan2(b, a))
+    }
+
+    @Test fun `a tone has its luminance whatever the accent`() {
+        for (seed in seeds) for (tone in listOf(10, 20, 30, 40, 50, 60, 80, 90, 95, 99)) {
+            val y = Appearance.luminance(Appearance.tone(seed, tone) and 0xFFFFFF)
+            assertEquals("seed ${seed.toString(16)} tone $tone", Appearance.yFromLstar(tone.toDouble()), y, 0.006)
+        }
+    }
+
+    @Test fun `primary reads on Settings' page in light and dark whatever the accent`() {
+        for (seed in seeds) {
+            val dark = Appearance.contrast(Appearance.tone(seed, 80), Appearance.tone(seed, 10, Appearance.Neutral.NEUTRAL))
+            val light = Appearance.contrast(Appearance.tone(seed, 40), Appearance.tone(seed, 95, Appearance.Neutral.VARIANT))
+            val onPrimary = Appearance.contrast(Appearance.tone(seed, 80), Appearance.tone(seed, 20))
+            assertTrue("dark ${seed.toString(16)}: $dark", dark >= 4.5)
+            assertTrue("light ${seed.toString(16)}: $light", light >= 4.5)
+            assertTrue("on primary ${seed.toString(16)}: $onPrimary", onPrimary >= 4.5)
+        }
+    }
+
+    @Test fun `blue stays blue as it lightens`() {
+        for (tone in listOf(20, 40, 80, 90)) {
+            assertEquals("tone $tone", hue(blue), hue(Appearance.tone(blue, tone)), 3.0)
+        }
+        // Dark mode's primary sits by the website's blue, #8fbcff.
+        val p = Appearance.tone(blue, 80)
+        assertTrue(Integer.toHexString(p), (p shr 16 and 0xFF) in 0x80..0xA8 && (p and 0xFF) == 0xFF)
+    }
+
+    @Test fun `a grey accent makes grey Settings`() {
+        val g = Appearance.tone(0x808080, 90, Appearance.Neutral.VARIANT)
+        assertEquals(g shr 16 and 0xFF, g and 0xFF)
+        val tinted = Appearance.tone(blue, 90, Appearance.Neutral.VARIANT)
+        assertTrue(Integer.toHexString(tinted), (tinted and 0xFF) > (tinted shr 16 and 0xFF))
+    }
 }

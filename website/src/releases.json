@@ -1,8 +1,9 @@
 {
   "next": {
     "version": "0.3.4",
-    "headline": "Every shortcut choice shows again.",
+    "headline": "Settings take the colour you pick for the panel.",
     "notes": [
+      "Settings now take the Accent colour you pick under Settings → Appearance, so they match the panel. Left at From your wallpaper, they keep your phone's colours.",
       "Fixed Do Not Disturb missing from the lock-screen shortcut picker, and the QR scanner and Do Not Disturb missing from the edge handle's gesture pickers."
     ]
   },

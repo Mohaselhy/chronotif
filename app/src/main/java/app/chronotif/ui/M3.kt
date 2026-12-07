@@ -3,6 +3,7 @@
 package app.chronotif.ui
 
 import android.animation.ValueAnimator
+import android.annotation.TargetApi
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -19,10 +20,14 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
 import android.widget.Switch
+import app.chronotif.Prefs
+import app.chronotif.core.Appearance
 
 /**
- * Material 3 colour roles for settings, in light or dark following the system. From Android 12 they
- * come from the wallpaper's tonal palettes, as the system's own settings do; before that, indigo.
+ * Material 3 colour roles for settings, in light or dark following the system. They follow the
+ * Accent colour (ADR 0037): a picked one builds the palettes at Material 3's tones, so each pair
+ * reads the same whatever the colour. From your wallpaper takes the phone's own tonal palettes from
+ * Android 12, as the system's settings do; before that, indigo.
  */
 class M3(context: Context) {
     val dark = context.resources.configuration.uiMode and
@@ -53,38 +58,51 @@ class M3(context: Context) {
     val ripple: Int
 
     init {
-        if (Build.VERSION.SDK_INT >= 31) {
-            fun c(id: Int) = context.getColor(id)
-            val n1900 = c(android.R.color.system_neutral1_900)
-            val n1800 = c(android.R.color.system_neutral1_800)
-            val n250 = c(android.R.color.system_neutral2_50)
-            val n2100 = c(android.R.color.system_neutral2_100)
-            if (dark) {
-                surface = blend(n1900, 0xFF000000.toInt(), 0.4f)
-                item = blend(n1900, n1800, 0.25f)
-                drawer = n1900
-                high = blend(n1900, n1800, 0.6f)
-                highest = n1800
-                primary = c(android.R.color.system_accent1_200)
-                onPrimary = c(android.R.color.system_accent1_800)
-                primaryContainer = c(android.R.color.system_accent1_700)
-                onPrimaryContainer = c(android.R.color.system_accent1_100)
-                text = c(android.R.color.system_neutral1_100)
-                textSecondary = c(android.R.color.system_neutral2_200)
-                outline = c(android.R.color.system_neutral2_400)
+        val seed = if (Prefs.accent == Appearance.Accent.WALLPAPER) null else Ui.accent(context)
+        if (seed != null || Build.VERSION.SDK_INT >= 31) {
+            // Each palette by tone, 0 black to 100 white, as Material 3 names its roles.
+            val a: (Int) -> Int
+            val n1: (Int) -> Int
+            val n2: (Int) -> Int
+            if (seed != null) {
+                a = { Appearance.tone(seed, it) }
+                n1 = { Appearance.tone(seed, it, Appearance.Neutral.NEUTRAL) }
+                n2 = { Appearance.tone(seed, it, Appearance.Neutral.VARIANT) }
             } else {
-                surface = n250
-                item = c(android.R.color.system_neutral1_10)
-                drawer = c(android.R.color.system_neutral1_10)
-                high = blend(n250, n2100, 0.6f)
-                highest = n2100
-                primary = c(android.R.color.system_accent1_600)
-                onPrimary = c(android.R.color.system_accent1_0)
-                primaryContainer = c(android.R.color.system_accent1_100)
-                onPrimaryContainer = c(android.R.color.system_accent1_900)
-                text = n1900
-                textSecondary = c(android.R.color.system_neutral2_700)
-                outline = c(android.R.color.system_neutral2_500)
+                a = { context.getColor(systemAccent(it)) }
+                n1 = { context.getColor(systemNeutral1(it)) }
+                n2 = { context.getColor(systemNeutral2(it)) }
+            }
+            if (dark) {
+                val n10 = n1(10)
+                val n20 = n1(20)
+                surface = blend(n10, 0xFF000000.toInt(), 0.4f)
+                item = blend(n10, n20, 0.25f)
+                drawer = n10
+                high = blend(n10, n20, 0.6f)
+                highest = n20
+                primary = a(80)
+                onPrimary = a(20)
+                primaryContainer = a(30)
+                onPrimaryContainer = a(90)
+                text = n1(90)
+                textSecondary = n2(80)
+                outline = n2(60)
+            } else {
+                val v95 = n2(95)
+                val v90 = n2(90)
+                surface = v95
+                item = n1(99)
+                drawer = n1(99)
+                high = blend(v95, v90, 0.6f)
+                highest = v90
+                primary = a(40)
+                onPrimary = a(100)
+                primaryContainer = a(90)
+                onPrimaryContainer = a(10)
+                text = n1(10)
+                textSecondary = n2(30)
+                outline = n2(50)
             }
         } else if (dark) {
             surface = 0xFF131318.toInt(); item = 0xFF1F1F25.toInt(); drawer = 0xFF1B1B21.toInt()
@@ -111,6 +129,37 @@ class M3(context: Context) {
     fun pressable(color: Int, radius: Float) = pressable(color, FloatArray(8) { radius })
 
     companion object {
+        // The phone's tonal palettes, from Android 12, name each colour by 1000 minus ten times its
+        // tone, with 10 and 50 for tones 99 and 95. Only the tones M3 uses are listed.
+        @TargetApi(31)
+        private fun systemAccent(tone: Int) = when (tone) {
+            100 -> android.R.color.system_accent1_0
+            90 -> android.R.color.system_accent1_100
+            80 -> android.R.color.system_accent1_200
+            40 -> android.R.color.system_accent1_600
+            30 -> android.R.color.system_accent1_700
+            20 -> android.R.color.system_accent1_800
+            else -> android.R.color.system_accent1_900
+        }
+
+        @TargetApi(31)
+        private fun systemNeutral1(tone: Int) = when (tone) {
+            99 -> android.R.color.system_neutral1_10
+            90 -> android.R.color.system_neutral1_100
+            20 -> android.R.color.system_neutral1_800
+            else -> android.R.color.system_neutral1_900
+        }
+
+        @TargetApi(31)
+        private fun systemNeutral2(tone: Int) = when (tone) {
+            95 -> android.R.color.system_neutral2_50
+            90 -> android.R.color.system_neutral2_100
+            80 -> android.R.color.system_neutral2_200
+            60 -> android.R.color.system_neutral2_400
+            50 -> android.R.color.system_neutral2_500
+            else -> android.R.color.system_neutral2_700
+        }
+
         fun blend(a: Int, b: Int, t: Float): Int {
             fun ch(shift: Int) = (((a shr shift) and 0xFF) * (1 - t) + ((b shr shift) and 0xFF) * t).toInt() shl shift
             return ch(24) or ch(16) or ch(8) or ch(0)

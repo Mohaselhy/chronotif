@@ -281,4 +281,109 @@ object Appearance {
 
     /** How dark the Backdrop is, 0 to 1: the dim kept for a blurred or an unblurred one. */
     fun dim(blurs: Boolean, dimBlurred: Int, dimPlain: Int): Float = (if (blurs) dimBlurred else dimPlain) / 100f
+
+    /**
+     * A colour at a Material 3 [tone] (L*, 0 black to 100 white) in [seed]'s hue, for Settings'
+     * palette when it's built from the Accent colour (ADR 0037). The tone fixes the luminance, so
+     * two roles' contrast depends only on their tones, never on the seed: a light or dark accent
+     * gets the same readable pairs. Hue and chroma are OKLCH's, whose hue holds as the tone changes
+     * (in CIELAB, blue drifts to purple as it lightens). [chroma] defaults to the seed's, cut to what
+     * sRGB can show at that tone; [neutral] gives the faintly tinted greys behind and between rows.
+     */
+    fun tone(seed: Int, tone: Int, neutral: Neutral? = null): Int {
+        val (_, a, b) = oklab(seed)
+        val seedChroma = kotlin.math.hypot(a, b)
+        val hue = kotlin.math.atan2(b, a)
+        // A greyish accent makes grey Settings rather than a tint it never had.
+        val chroma = neutral?.let { it.chroma * minOf(1.0, seedChroma / NEUTRAL_FULL_FROM) } ?: seedChroma
+        val target = yFromLstar(tone.toDouble())
+        if (target <= 0.0) return 0xFF000000.toInt()
+        if (target >= 1.0) return 0xFFFFFFFF.toInt()
+        val ca = kotlin.math.cos(hue)
+        val sa = kotlin.math.sin(hue)
+        // The lightness that gives the tone's luminance at chroma c; null when sRGB can't show it.
+        fun at(c: Double): DoubleArray? {
+            var lo = 0.0
+            var hi = 1.0
+            repeat(24) {
+                val mid = (lo + hi) / 2
+                val rgb = linearFromOklab(mid, c * ca, c * sa)
+                if (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] < target) lo = mid else hi = mid
+            }
+            val rgb = linearFromOklab((lo + hi) / 2, c * ca, c * sa)
+            return rgb.takeIf { v -> v.all { it in -GAMUT_SLACK..1 + GAMUT_SLACK } }
+        }
+        val linear = at(chroma) ?: run {
+            // The most chroma sRGB shows at this tone: halve towards it.
+            var lo = 0.0
+            var hi = chroma
+            var best = at(0.0)!!
+            repeat(16) {
+                val mid = (lo + hi) / 2
+                val v = at(mid)
+                if (v != null) { best = v; lo = mid } else hi = mid
+            }
+            best
+        }
+        fun ch(v: Double): Int {
+            val x = v.coerceIn(0.0, 1.0)
+            val e = if (x <= 0.0031308) 12.92 * x else 1.055 * Math.pow(x, 1 / 2.4) - 0.055
+            return (e * 255).roundToInt().coerceIn(0, 255)
+        }
+        return (0xFF shl 24) or (ch(linear[0]) shl 16) or (ch(linear[1]) shl 8) or ch(linear[2])
+    }
+
+    /** How much colour Settings' greys take from the accent, as Material 3's neutral palettes do. */
+    enum class Neutral(val chroma: Double) {
+        /** Surfaces, rows and text. */
+        NEUTRAL(0.012),
+        /** Secondary text, outlines and off switches: a touch more. */
+        VARIANT(0.02),
+    }
+
+    /** An accent at least this vivid (OKLCH chroma) tints the greys fully; a greyer one less. */
+    private const val NEUTRAL_FULL_FROM = 0.08
+
+    /** Rounding at the edge of sRGB, so a colour on it still counts as inside. */
+    private const val GAMUT_SLACK = 0.0005
+
+    /** WCAG relative luminance (CIE Y, 0 to 1) at L* [lstar]. */
+    fun yFromLstar(lstar: Double): Double {
+        val f = (lstar + 16) / 116
+        return if (lstar > 8) f * f * f else lstar / 903.2963
+    }
+
+    /** OKLab L, a and b of an RGB colour. */
+    fun oklab(rgb: Int): Triple<Double, Double, Double> {
+        fun lin(shift: Int): Double {
+            val v = ((rgb shr shift) and 0xFF) / 255.0
+            return if (v <= 0.04045) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+        }
+        val r = lin(16)
+        val g = lin(8)
+        val b = lin(0)
+        val l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+        val m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+        val s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+        return Triple(
+            0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+        )
+    }
+
+    /** Linear sRGB (unclamped, so out-of-gamut shows as below 0 or above 1) from OKLab. */
+    private fun linearFromOklab(lightness: Double, a: Double, b: Double): DoubleArray {
+        val l = lightness + 0.3963377774 * a + 0.2158037573 * b
+        val m = lightness - 0.1055613458 * a - 0.0638541728 * b
+        val s = lightness - 0.0894841775 * a - 1.2914855480 * b
+        val l3 = l * l * l
+        val m3 = m * m * m
+        val s3 = s * s * s
+        return doubleArrayOf(
+            4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3,
+            -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3,
+            -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3,
+        )
+    }
 }

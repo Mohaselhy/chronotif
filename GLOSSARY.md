@@ -41,7 +41,7 @@ The Style where cards are see-through over a strong Backdrop blur, so what's beh
 _Avoid_: Acrylic, transparent mode, Glass (has a rim and no card colour)
 
 **Accent colour**:
-The one colour Chronotif's own highlights take in the Panel, Search and the lock-screen view: counts, Send, links, progress, and the edge handle's New tint when that is left at the accent colour. The wallpaper's colour unless the user picks one of the fixed colours or makes their own with the colour picker.
+The one colour Chronotif's own highlights take in the Panel, Search and the lock-screen view: counts, Send, links, progress, and the edge handle's New tint when that is left at the accent colour. Settings' colours are built from it too. The wallpaper's colour unless the user picks one of the fixed colours or makes their own with the colour picker; then Settings use the phone's own palette.
 _Avoid_: Theme colour, primary colour
 
 **New**:

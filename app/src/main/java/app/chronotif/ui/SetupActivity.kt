@@ -60,8 +60,8 @@ import kotlin.math.abs
  * it from the menu button; on a wide one the drawer stays open beside the page. Settings reopen on
  * the last section, or on General while a permission is missing.
  *
- * The look is Material 3: settings sit in rows joined into rounded groups, in colours taken from
- * the wallpaper ([M3]). General starts with the setup checklist, and Search with its own ([SearchSetup]).
+ * The look is Material 3: settings sit in rows joined into rounded groups, in colours built from
+ * the Accent colour ([M3]). General starts with the setup checklist, and Search with its own ([SearchSetup]).
  */
 @Suppress("SetTextI18n")
 class SetupActivity : Activity() {
@@ -114,6 +114,9 @@ class SetupActivity : Activity() {
         const val NEW_ISSUE = "https://github.com/nagarete/chronotif/issues/new/choose"
         // The Play build leaves this link and the Support sheet out (ADR 0021).
         const val KOFI = "https://ko-fi.com/nagarete"
+
+        /** The page's scroll, kept through a recreate. */
+        private const val SCROLL = "scroll"
     }
 
     private var settled = false
@@ -210,12 +213,19 @@ class SetupActivity : Activity() {
         }
         expanded = wide
         show(current)
+        // Back where it was after a rotation, or a recreate for Settings' new colours.
+        savedInstanceState?.getInt(SCROLL)?.let { y -> page.post { page.scrollTo(0, y) } }
         renderDrawer()
         applyExpanded(animate = false)
-        // A fresh open only: not a rotation or the theme's recreate, not mid-setup or mid-Tutorial.
+        // A fresh open only: not a rotation or a recreate for new colours, not mid-setup or mid-Tutorial.
         if (savedInstanceState == null && !missingPermission() && Tutorial.run == null &&
             SupportAsk.due(System.currentTimeMillis(), Prefs.supportSince, Prefs.supportShown, Prefs.supportTapped)
         ) askSupport(root)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(SCROLL, page.scrollY)
     }
 
     /** The Updates page follows the updater only while Settings is in front, so a download never holds its views. */
@@ -964,6 +974,9 @@ class SetupActivity : Activity() {
             changed()
             // The edge handle's New tint follows the Accent colour unless it has its own.
             applyHandle()
+            // Settings' own colours follow it too (ADR 0037). Let the pick show before the screen
+            // redraws in them.
+            body.postDelayed({ recreate() }, 150)
         }
         views.forEachIndexed { i, v -> v.setOnClickListener { use(fixed[i].first) } }
         picker.setOnClickListener {
