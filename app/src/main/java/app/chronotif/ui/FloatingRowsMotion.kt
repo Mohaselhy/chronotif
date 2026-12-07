@@ -100,19 +100,19 @@ internal class FloatingRowsMotion(private val rows: LinearLayout) {
             child.translationY = dy
             peek?.translationY = dy
             val animator = ObjectAnimator.ofFloat(child, View.TRANSLATION_Y, dy, 0f).apply {
-                duration = Motion.ms(if (prior == null) 170 else 210)
+                duration = Motion.ms(if (prior == null) 170L else 210L)
                 interpolator = easing
             }
             active[child] = animator
             animator.addUpdateListener {
-                if (peek?.parent === rows) peek.translationY = child.translationY
+                if (peek != null && peek.parent === rows) peek.translationY = child.translationY
             }
             animator.addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     if (active[child] === animator) {
                         active.remove(child)
                         child.translationY = 0f
-                        if (peek?.parent === rows) peek.translationY = 0f
+                        if (peek != null && peek.parent === rows) peek.translationY = 0f
                     }
                 }
             })
