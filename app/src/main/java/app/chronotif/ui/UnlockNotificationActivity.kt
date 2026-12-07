@@ -104,7 +104,7 @@ class UnlockNotificationActivity : Activity() {
             finish()
             return
         }
-        if (!CardSource.Real.open(this, live))
+        if (!runCatching { CardSource.Real.open(this, live) }.getOrDefault(false))
             Toast.makeText(this, R.string.notification_action_failed, Toast.LENGTH_SHORT).show()
         finish()
     }
