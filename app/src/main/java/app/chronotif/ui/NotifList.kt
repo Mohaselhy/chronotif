@@ -53,6 +53,7 @@ class NotifList(
         fun guarded(action: () -> Unit)
         /** Request the ordinary unlocked panel, not replay of a notification action. */
         fun requestActionUnlock(e: Entry, action: android.app.Notification.Action) = guarded { }
+        fun requestNotificationUnlock(e: Entry) = guarded { }
         /**
          * As [guarded], for an [action] that finishes later, such as a copy before a share sheet:
          * the host stays up until the action says it's finished, and closes if it launched something.
@@ -205,7 +206,12 @@ class NotifList(
     private val animates = !onLock
     private val floatingMotion = if (floatingLock) FloatingRowsMotion(container) else null
 
-    internal fun prepareFloatingMotion() { floatingMotion?.beforeChange() }
+    private var floatingMotionSuspended = false
+    internal fun suspendFloatingMotion(value: Boolean) {
+        floatingMotionSuspended = value
+        if (value) floatingMotion?.stop()
+    }
+    internal fun prepareFloatingMotion() { if (!floatingMotionSuspended) floatingMotion?.beforeChange() }
     internal fun stopFloatingMotion() { floatingMotion?.stop() }
 
     init {
@@ -714,6 +720,10 @@ class NotifList(
             if (!c.redacted) onToggleExpand(e, e.key)
             return
         }
+        if (floatingLock) {
+            if (source === CardSource.Real) host.requestNotificationUnlock(e)
+            return
+        }
         // A call screen shows over the lock screen, as from the system shade, so going back to the call needs no unlock.
         if (onLock && !floatingLock && e.kind == Kind.CALL) {
             if (source.open(host.context, e)) host.launched()
@@ -731,7 +741,7 @@ class NotifList(
 
         // A latest message card can be open under the notification's key (focus); closing closes both.
         val wasOpen = expanded.remove(id) or (id.startsWith("${e.key}#") && expanded.remove(e.key))
-        if (floatingLock) floatingMotion?.beforeChange()
+        if (floatingLock) prepareFloatingMotion()
         if (!wasOpen) expanded += id
         else if (replying?.first == id || replying?.first == e.key) replying = null
         render()
@@ -1011,7 +1021,7 @@ class NotifList(
     private fun reconcile(rows: List<Row>) {
         resume?.let(container::removeCallbacks)
         resume = null
-        if (floatingMotion != null && (container.childCount != rows.size ||
+        if (!floatingMotionSuspended && floatingMotion != null && (container.childCount != rows.size ||
                 rows.indices.any { container.getChildAt(it)?.tag != rows[it].id })) {
             floatingMotion.beforeChange()
         }
