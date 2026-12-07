@@ -47,7 +47,8 @@ interface CardCallbacks {
 /** One notification, iOS-style: app icon or avatar, title + time, body, optional large icon; expands in place. */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class CardView(context: Context, private val cb: CardCallbacks,
-    private val inlineLockDetails: Boolean = false, private val expandedCardMaxHeight: Int = 0) : LinearLayout(context) {
+    private val inlineLockDetails: Boolean = false, private val expandedCardMaxHeight: Int = 0,
+    private val allowHeightMorph: () -> Boolean = { true }) : LinearLayout(context) {
 
     enum class Style { FULL, RECEDED, COMPACT }
 
@@ -243,6 +244,9 @@ class CardView(context: Context, private val cb: CardCallbacks,
 
     internal fun swipeIdentity(): Pair<String, Entry?> = id to entry
     internal fun setDepthPressed(pressed: Boolean) { depthEffect?.pressed(pressed) }
+    internal fun cancelHeightMorph() {
+        if (heightMorph.running) { heightMorph.cancel(); requestLayout() }
+    }
 
     private fun cardFont(base: Float): Float =
         if (inlineLockDetails) FloatingCardAppearance.font(base, Prefs.floatingCardFont) else base
@@ -353,7 +357,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     ) {
         val keyChanged = this.id != id
         if (inlineLockDetails) {
-            if (keyChanged || current?.redacted != c.redacted || c.redacted) heightMorph.cancel()
+            if (!allowHeightMorph() || keyChanged || current?.redacted != c.redacted || c.redacted) heightMorph.cancel()
             else if (cardExpanded != expanded) heightMorph.begin()
         }
         entry = e
@@ -714,8 +718,8 @@ internal class CardDetailScroll(context: Context) : UnboundedHeightScrollView(co
 /** A collapsed EARLIER stack: the newest card with the rest peeking out underneath. */
 @SuppressLint("ViewConstructor")
 class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetails: Boolean = false,
-    expandedCardMaxHeight: Int = 0) : FrameLayout(context) {
-    val card = CardView(context, cb, inlineLockDetails, expandedCardMaxHeight)
+    expandedCardMaxHeight: Int = 0, allowHeightMorph: () -> Boolean = { true }) : FrameLayout(context) {
+    val card = CardView(context, cb, inlineLockDetails, expandedCardMaxHeight, allowHeightMorph)
     private val pal = Palette(context)
     private val sliver1 = View(context)
     private val sliver2 = View(context)
