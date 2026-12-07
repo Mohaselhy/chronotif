@@ -891,11 +891,13 @@ class SetupActivity : Activity() {
             val floatingPreview = FloatingCardPreview(this)
             group(R.string.floating_appearance_group) {
                 item(null, content = floatingPreview)
-                segmented(R.string.floating_card_shape, floatingShapeLabels().map { getString(it) },
-                    Prefs.floatingCardShape, note = getString(R.string.floating_card_shape_desc)) {
+                tiles(R.string.floating_card_shape, floatingShapeLabels().map { getString(it) to null },
+                    columns = 2, selected = Prefs.floatingCardShape, note = getString(R.string.floating_card_shape_desc)) {
                     Prefs.floatingCardShape = it
                     floatingPreview.refresh()
                 }
+                item(R.string.floating_text_colour, floatingTextColourLabel(),
+                    onClick = { chooseFloatingTextColour(floatingPreview) })
                 slider(R.string.floating_card_font, 10, Prefs.floatingCardFont - 12,
                     label = { getString(R.string.floating_card_font_value, it + 12) }) {
                     Prefs.floatingCardFont = it + 12
@@ -916,7 +918,69 @@ class SetupActivity : Activity() {
      * shrunk to fit a narrow screen rather than wrapping.
      */
     private fun floatingShapeLabels() = listOf(
-        R.string.floating_shape_classic, R.string.floating_shape_rounded, R.string.floating_shape_pill)
+        R.string.floating_shape_classic, R.string.floating_shape_rounded, R.string.floating_shape_pill,
+        R.string.floating_shape_glass)
+
+    private fun floatingTextColourLabel(): String = when (Prefs.floatingTextColour.uppercase(java.util.Locale.ROOT)) {
+        "AUTO" -> getString(R.string.floating_colour_auto)
+        "#FFFFFF" -> getString(R.string.colour_white)
+        "#000000" -> getString(R.string.colour_black)
+        "#BDBDBD" -> getString(R.string.colour_grey)
+        else -> Prefs.floatingTextColour
+    }
+
+    private fun chooseFloatingTextColour(preview: FloatingCardPreview) {
+        val presets = listOf("auto", "#FFFFFF", "#000000", "#BDBDBD", "#A6D5FF", "#B8E8D0", "#EEDCA7", "#E3C5FF")
+        val labels = listOf(getString(R.string.floating_colour_auto), getString(R.string.colour_white),
+            getString(R.string.colour_black), getString(R.string.colour_grey), getString(R.string.colour_blue),
+            getString(R.string.colour_green), getString(R.string.floating_colour_gold), getString(R.string.colour_purple),
+            getString(R.string.floating_colour_hex))
+        val selected = presets.indexOfFirst { it.equals(Prefs.floatingTextColour, ignoreCase = true) }
+            .takeIf { it >= 0 } ?: presets.size
+        fun applyColour(value: String) {
+            Prefs.floatingTextColour = value
+            preview.refresh()
+            changed()
+            StatusBarSwipe.instance?.refresh()
+            reshow()
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle(R.string.floating_text_colour)
+            .setSingleChoiceItems(labels.toTypedArray(), selected) { dialog, which ->
+                dialog.dismiss()
+                if (which < presets.size) applyColour(presets[which])
+                else {
+                    val field = android.widget.EditText(this).apply {
+                        setSingleLine(true)
+                        hint = "#RRGGBB"
+                        setText(Prefs.floatingTextColour.takeIf { FloatingCardAppearance.rgb(it) != null } ?: "#FFFFFF")
+                        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+                        selectAll()
+                    }
+                    val frame = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(24), dp(4), dp(24), dp(4))
+                        addView(field, Ui.lp())
+                    }
+                    val custom = android.app.AlertDialog.Builder(this)
+                        .setTitle(R.string.floating_colour_hex)
+                        .setMessage(R.string.floating_colour_hex_desc)
+                        .setView(frame)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(android.R.string.ok, null).create()
+                    custom.show()
+                    custom.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val raw = field.text.toString().trim()
+                        val hex = (if (raw.startsWith("#")) raw else "#$raw").uppercase(java.util.Locale.ROOT)
+                        if (FloatingCardAppearance.rgb(hex) == null) field.error = getString(R.string.floating_colour_invalid)
+                        else {
+                            custom.dismiss()
+                            applyColour(hex)
+                        }
+                    }
+                }
+            }.setNegativeButton(android.R.string.cancel, null).show()
+    }
 
     private fun accentRow(preview: AppearancePreview) {
         val fixed = accents.filter { it.first != Appearance.Accent.CUSTOM }
@@ -1760,6 +1824,7 @@ class SetupActivity : Activity() {
                                 R.string.appearance_blur -> blurLabel(Prefs.blur)
                                 R.string.appearance_dim -> getString(R.string.appearance_dim, dimNow())
                                 R.string.appearance_opacity -> getString(R.string.appearance_opacity, Prefs.cardOpacity)
+                                R.string.floating_glass_intensity -> getString(R.string.floating_glass_intensity_value, Prefs.floatingGlassIntensity)
                                 R.string.floating_card_font -> getString(R.string.floating_card_font_value, Prefs.floatingCardFont)
                                 R.string.floating_action_gap -> getString(R.string.floating_action_gap_value, Prefs.floatingActionGap)
                                 else -> getString(title)
@@ -1819,6 +1884,7 @@ class SetupActivity : Activity() {
             R.string.appearance_style -> styleName()
             R.string.appearance_card_colour -> picked(cardColours, Prefs.cardColour)
             R.string.floating_card_shape -> getString(floatingShapeLabels()[Prefs.floatingCardShape])
+            R.string.floating_glass_tint -> getString(if (Prefs.floatingGlassTint == 1) R.string.floating_glass_cool else R.string.floating_glass_neutral)
             R.string.appearance_accent -> picked(accents, Prefs.accent)
             R.string.animation_speed -> getString(when (Prefs.animationSpeed) {
                 Prefs.ANIMATION_NORMAL -> R.string.animation_normal
