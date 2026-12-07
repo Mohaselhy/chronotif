@@ -36,7 +36,7 @@ internal object ForegroundAppPicker {
             content.addView(search, LinearLayout.LayoutParams(-1, -2))
             val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
             val scroll = ScrollView(activity).apply {
-                addView(rows, ScrollView.LayoutParams(-1, -2))
+                addView(rows, android.widget.FrameLayout.LayoutParams(-1, -2))
             }
             val height = minOf(activity.dp(380), activity.resources.displayMetrics.heightPixels / 2)
             content.addView(scroll, LinearLayout.LayoutParams(-1, height))
