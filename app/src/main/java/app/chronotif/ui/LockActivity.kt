@@ -112,13 +112,13 @@ class LockActivity : Activity(), NotifList.Host {
         val clock = TextClock(this).apply {
             format12Hour = "h:mm"
             format24Hour = "H:mm"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 76f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, Prefs.lockClockSize.toFloat())
             setTextColor(pal.onScrim)
             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 500, false)
             includeFontPadding = false
             setShadowLayer(dp(8).toFloat(), 0f, 0f, 0x40000000)
         }
-        // The clock stays put over the list; the list scrolls up under it (see LockPile).
+        // The clock stays put over the list, where Clock position rests it; the list scrolls up under it (see LockPile).
         val clockBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -210,7 +210,7 @@ class LockActivity : Activity(), NotifList.Host {
         }
 
         list = NotifList(this, listBox, onLock = true, source = Tutorial.source.takeIf { practice } ?: CardSource.Real)
-        pile = LockPile(stage, scroll, clockRoom, clockBox, listBox, list, backdrop) { openPile() }
+        pile = LockPile(stage, scroll, clockRoom, clockBox, listBox, list, backdrop, Prefs.lockClockPosition) { openPile() }
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)

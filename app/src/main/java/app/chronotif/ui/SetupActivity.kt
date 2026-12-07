@@ -49,6 +49,7 @@ import app.chronotif.StatusBarSwipe
 import app.chronotif.Updater
 import app.chronotif.UsageData
 import app.chronotif.core.Appearance
+import app.chronotif.core.LockClock
 import app.chronotif.core.SettingMatch
 import app.chronotif.core.SupportAsk
 import kotlin.math.abs
@@ -1124,8 +1125,33 @@ class SetupActivity : Activity() {
             // Back from fitting or removing the fit: show which it is now.
             refreshers += { if (current == Section.LOCK && fitted != Prefs.fingerprintTop > 0f) body.post { reshow() } }
         }
+        lockClock()
         lockShortcuts()
     }
+
+    /** Where the lock-screen view's clock rests and how big it is (ADR 0036), over a preview that follows. */
+    private fun lockClock() {
+        val preview = LockClockPreview(this)
+        group(R.string.lock_clock) {
+            item(null, content = FrameLayout(this).apply {
+                addView(preview, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL))
+            })
+            slider(R.string.lock_clock_position, LockClock.POSITION_MAX / LockClock.POSITION_STEP, Prefs.lockClockPosition / LockClock.POSITION_STEP,
+                label = { lockClockPositionLabel(it * LockClock.POSITION_STEP) }) {
+                Prefs.lockClockPosition = it * LockClock.POSITION_STEP
+                preview.refresh()
+            }
+            slider(R.string.lock_clock_size, LockClock.SIZE_MAX - LockClock.SIZE_MIN, Prefs.lockClockSize - LockClock.SIZE_MIN,
+                label = { getString(R.string.lock_clock_size, LockClock.SIZE_MIN + it) }) {
+                Prefs.lockClockSize = LockClock.SIZE_MIN + it
+                preview.refresh()
+            }
+            item(null, getString(R.string.lock_clock_desc))
+        }
+    }
+
+    private fun lockClockPositionLabel(position: Int) =
+        if (position == 0) getString(R.string.lock_clock_position_top) else getString(R.string.lock_clock_position, position)
 
     /** What Fit to your fingerprint sensor says: whether it's fitted, or whether the phone says it has one. */
     private fun fingerprintDesc() = getString(when {
@@ -1752,6 +1778,8 @@ class SetupActivity : Activity() {
                             val title = res("title") ?: error("A setting without a title in settings_search.xml")
                             val label = when (title) {
                                 R.string.header_clock_size -> clockSizeLabel(Prefs.headerClockSize)
+                                R.string.lock_clock_position -> lockClockPositionLabel(Prefs.lockClockPosition)
+                                R.string.lock_clock_size -> getString(R.string.lock_clock_size, Prefs.lockClockSize)
                                 R.string.handle_opacity -> opacityLabel(Prefs.handleOpacity)
                                 R.string.appearance_blur -> blurLabel(Prefs.blur)
                                 R.string.appearance_dim -> getString(R.string.appearance_dim, dimNow())

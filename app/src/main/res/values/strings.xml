@@ -337,6 +337,8 @@
     <string name="settings_keywords_lock_mode">lockscreen keyguard</string>
     <string name="settings_keywords_lock_privacy">private hide privacy</string>
     <string name="settings_keywords_lock_double_tap">screen off turn off gesture wake</string>
+    <string name="settings_keywords_lock_clock_position">time clock middle centre center lower move place</string>
+    <string name="settings_keywords_lock_clock_size">time clock font text big small</string>
     <string name="settings_keywords_fingerprint_fit">fingerprint sensor fod overlap covered bottom unlock</string>
     <string name="settings_keywords_search_setup_widget">home screen bar launcher</string>
     <string name="settings_keywords_search_setup_tile">quick settings</string>
@@ -624,6 +626,11 @@
     <string name="lock_privacy">Hide sensitive content</string>
     <string name="lock_privacy_desc">Always hide content on the lock screen. When off, Chronotif follows the system setting and each app\'s privacy choice. Replies and buttons that don\'t open an app work without unlocking, unless the app asks for it. Opening an app always requires unlocking. Hiding content also hides contacts, events and files in Search while locked.</string>
     <string name="lock_double_tap">Double-tap to sleep</string>
+    <string name="lock_clock">Clock</string>
+    <string name="lock_clock_position">Clock position: %1$d%% down</string>
+    <string name="lock_clock_position_top">Clock position: top</string>
+    <string name="lock_clock_size">Clock size: %1$d</string>
+    <string name="lock_clock_desc">Lower down, the clock moves up when a card, a call or a player needs the room, and goes to the top while album art shows. Changes show the next time the lock screen comes up.</string>
     <string name="lock_double_tap_desc">Double-tap empty space to turn the screen off, as on your phone\'s own lock screen. It goes black at once, and the phone sleeps a few seconds later. When off, a single tap asks to unlock without the short wait for a second tap.</string>
     <string name="lock_shortcuts">Shortcuts</string>
     <string name="lock_shortcuts_desc">Press and hold a button in a bottom corner of the lock screen to use it. The camera opens without unlocking; the QR scanner and apps ask you to unlock first.</string>

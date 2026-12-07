@@ -8,6 +8,7 @@ import app.chronotif.core.AppLevel
 import app.chronotif.core.Appearance
 import app.chronotif.core.Attention
 import app.chronotif.core.Level
+import app.chronotif.core.LockClock
 
 /**
  * What's kept across restarts: the settings (App levels among them), the last-check watermark, when
@@ -598,6 +599,16 @@ object Prefs {
     var lockDoubleTapSleep: Boolean
         get() = sp.getBoolean("lock_double_tap_sleep", true)
         set(v) = sp.edit().putBoolean("lock_double_tap_sleep", v).apply()
+
+    /** How far down the lock-screen view's clock rests, 0 (top) to [LockClock.POSITION_MAX] (ADR 0036). */
+    var lockClockPosition: Int
+        get() = sp.getInt("lock_clock_position", LockClock.POSITION_DEFAULT).coerceIn(0, LockClock.POSITION_MAX)
+        set(v) = sp.edit().putInt("lock_clock_position", v.coerceIn(0, LockClock.POSITION_MAX)).apply()
+
+    /** The lock-screen view's clock size in sp (ADR 0036). */
+    var lockClockSize: Int
+        get() = sp.getInt("lock_clock_size", LockClock.SIZE_DEFAULT).coerceIn(LockClock.SIZE_MIN, LockClock.SIZE_MAX)
+        set(v) = sp.edit().putInt("lock_clock_size", v.coerceIn(LockClock.SIZE_MIN, LockClock.SIZE_MAX)).apply()
 
     /**
      * The Lock-screen shortcuts, left and right. Flashlight and Camera unless changed, older

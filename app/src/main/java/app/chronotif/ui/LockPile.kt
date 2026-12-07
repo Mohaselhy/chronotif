@@ -22,6 +22,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import app.chronotif.R
+import app.chronotif.core.LockClock
 
 /**
  * The lock-screen view's Pile (ADR 0011), drawn from the list itself rather than in place of it.
@@ -29,7 +30,8 @@ import app.chronotif.R
  * card sits at the bottom, everything after it is folded under it, and slivers and a count stand
  * in for what's folded. Scrolling up unfolds the rest under the finger over [UNFOLD_DP], so
  * nothing is rebuilt mid-gesture. The clock stays put until the list reaches it, then is pushed
- * up and fades.
+ * up and fades. It rests where Clock position puts it, or higher when what rests under it needs
+ * the room, and at the top while the artwork shows (ADR 0036).
  *
  * Tapping the Pile's card opens that card in place, and the rest stays folded under it. An opened
  * card too tall for the room under the clock rests scrolled by the difference ([restAt]), so it
@@ -47,6 +49,8 @@ class LockPile(
     private val listBox: LinearLayout,
     private val list: NotifList,
     private val backdrop: ImageView,
+    /** Clock position, 0 (top) to [LockClock.POSITION_MAX]. */
+    private val clockPosition: Int,
     private val open: () -> Unit,
 ) {
     private val ctx = stage.context
@@ -82,6 +86,8 @@ class LockPile(
     /** The part of [big] that shows, in its own (unscaled) coordinates, and its corner radius. */
     private val clip = Rect()
     private var radius = 0f
+    /** How far below the top the clock rests, worked out while the list rests. */
+    private var clockRest = 0
     /** The artwork's size at rest, set while fitting the room. */
     private var artW = 0
     private var artH = 0
@@ -371,6 +377,8 @@ class LockPile(
 
         // Slivers and the count, under the Pile's card (or where Earlier folds), fading as it unfolds.
         val label = countLabel()
+        // Where the count stands with nothing New: the clock clears it too.
+        var countTop = Int.MAX_VALUE
         if (first == null || p >= 1f || (label == null && list.pilePieces < 2)) {
             deco.visibility = View.GONE
         } else {
@@ -384,6 +392,7 @@ class LockPile(
             count.visibility = if (label != null) View.VISIBLE else View.GONE
             if (label != null && count.text != label) count.text = label
             count.translationY = (base + slivers + ctx.dp(10)).toFloat()
+            if (top == null && label != null) countTop = base + slivers + ctx.dp(10)
         }
 
         // The clock stays until the list's top edge reaches it, then is pushed up and fades.
@@ -399,9 +408,17 @@ class LockPile(
             listTop = minOf(listTop, v.top + v.translationY.toInt())
         }
         val edge = listBox.top - sy + if (listTop == Int.MAX_VALUE) listBox.height else listTop
-        val push = minOf(0, edge - clockBox.bottom).toFloat()
-        clockBox.translationY = push
-        clockBox.alpha = (1f + push / maxOf(1, clockBox.height)).coerceIn(0f, 1f)
+        val h = clockBox.height
+        // At rest, Clock position decides where the clock sits, rising to clear what rests under
+        // it. While the artwork shows it stays at the top, so the artwork keeps its room.
+        if (sy == restAt && h > 0) {
+            val clear = ctx.dp(LockClock.CLEARANCE_DP)
+            val wanted = if (list.artRoom > 0) 0 else LockClock.wanted(clockPosition, stage.height, h, clear)
+            clockRest = LockClock.rest(wanted, h, minOf(edge, countTop), clear)
+        }
+        val y = minOf(clockRest, edge - clockBox.bottom)
+        clockBox.translationY = y.toFloat()
+        clockBox.alpha = (1f + (y - clockRest).toFloat() / maxOf(1, h)).coerceIn(0f, 1f)
 
         artwork(sy)
     }

@@ -107,6 +107,10 @@
         <setting title="@string/lock_double_tap" summary="@string/lock_double_tap_desc" keywords="@string/settings_keywords_lock_double_tap" />
         <!-- Its description depends on the phone and the fit; SetupActivity supplies it. -->
         <setting title="@string/fingerprint_fit" keywords="@string/settings_keywords_fingerprint_fit" />
+        <group heading="@string/lock_clock">
+            <setting title="@string/lock_clock_position" summary="@string/lock_clock_desc" keywords="@string/settings_keywords_lock_clock_position" />
+            <setting title="@string/lock_clock_size" keywords="@string/settings_keywords_lock_clock_size" />
+        </group>
         <group heading="@string/lock_shortcuts">
             <setting title="@string/lock_shortcut_left" />
             <setting title="@string/lock_shortcut_right" />

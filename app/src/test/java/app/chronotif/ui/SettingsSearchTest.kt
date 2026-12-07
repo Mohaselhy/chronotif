@@ -89,6 +89,17 @@ class SettingsSearchTest {
         assertEquals("PANEL", Prefs.settingsSection)
     }
 
+    @Test fun `clock position opens the lock screen page with its preview`() {
+        Prefs.lockClockPosition = 40
+        val o = open()
+        o.field.setText("clock middle")
+        all(o.root).first { it.getTag(R.id.search_entry) != null && texts(it).isNotEmpty() }.performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("LOCK", Prefs.settingsSection)
+        assertTrue(texts(o.root).contains(o.activity.getString(R.string.lock_clock_position, 40)))
+        assertTrue(all(o.root).any { it is LockClockPreview && it.isShown && it.height > 0 })
+    }
+
     /** What a page row is set to, read from its views: a switch's On or Off, or the picked option's name. */
     private fun shownValue(activity: SetupActivity, row: View): String? {
         val views = all(row)

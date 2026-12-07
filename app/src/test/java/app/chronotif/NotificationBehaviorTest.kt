@@ -25,6 +25,7 @@ import android.widget.TextClock
 import android.widget.TextView
 import app.chronotif.core.Attention
 import app.chronotif.core.Kind
+import app.chronotif.core.LockClock
 import app.chronotif.ui.LockActivity
 import app.chronotif.ui.MediaPlayerView
 import app.chronotif.ui.dp
@@ -580,6 +581,69 @@ class NotificationBehaviorTest {
             assertFalse("The rest stays folded", shown.contains("Meeting"))
             assertTrue("The clock gives way", activity.clockAlpha() < 1f)
             assertTrue("The stack rests scrolled", activity.scroll().scrollY > 0)
+        }
+    }
+
+    /** Where the big clock's top and bottom are on screen, after any move. */
+    private fun LockActivity.clockSpan(): Pair<Int, Int> {
+        val c = bigClock()
+        val at = IntArray(2).also { c.getLocationOnScreen(it) }
+        return at[1] to at[1] + c.height
+    }
+
+    private fun LockActivity.onScreenTop(text: String): Int {
+        val v = views(window.decorView).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == text }
+        return IntArray(2).also { v.getLocationOnScreen(it) }[1]
+    }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun clockPositionAndSizeMoveAndGrowTheClockWhichRisesToClearThePile() {
+        Prefs.markChecked(1000)
+        plain("Meeting", 1500, 2, "example.calendar")
+        chat(*Array(10) { "message $it" }, from = 2000)
+        val (topAtTop, _) = withLockView { it.clockSpan() }
+        Prefs.lockClockPosition = 100
+        Prefs.lockClockSize = LockClock.SIZE_MAX
+        withLockView { activity ->
+            assertEquals("Clock size sets the clock's size in sp", activity.resources.displayMetrics.scaledDensity * LockClock.SIZE_MAX,
+                activity.bigClock().textSize, 0.5f)
+            val (top, bottom) = activity.clockSpan()
+            assertTrue("Clock position rests it lower", top > topAtTop + activity.dp(200))
+            assertTrue("and clear of the Pile", bottom < activity.onScreenTop("message 9"))
+            assertEquals(1f, activity.clockAlpha())
+
+            activity.tapOn("message 9")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            assertTrue("An opened stack too tall for the room still pushes it up", activity.clockAlpha() < 1f)
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun withNothingNewALoweredClockRestsJustAboveTheEarlierLine() {
+        plain("Old news", 500, 1, "example.news")
+        Prefs.markChecked(1000)
+        Prefs.lockClockPosition = 100
+        withLockView { activity ->
+            val (_, bottom) = activity.clockSpan()
+            val line = activity.onScreenTop("1 earlier")
+            assertTrue("It goes all the way down", bottom > line - activity.dp(80))
+            assertTrue("and stays clear of the line", bottom <= line - activity.dp(LockClock.CLEARANCE_DP) + 1)
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
+    fun aLoweredClockGoesToTheTopWhileArtworkShows() {
+        Prefs.markChecked(1000)
+        plain("Lunch?", 4000, 2, "example.chat")
+        val (topAtTop, _) = withLockView { it.clockSpan() }
+        Prefs.lockClockPosition = 100
+        song("Garden", playing = false)
+        withLockView { activity ->
+            assertNotNull(activity.bigArtwork())
+            assertEquals("The artwork keeps its room", topAtTop, activity.clockSpan().first)
         }
     }
 

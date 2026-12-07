@@ -395,6 +395,8 @@ object UsageData {
         "set_lock_mode" to Prefs.lockMode,
         "set_lock_hide_content" to Prefs.lockHideContent,
         "set_lock_double_tap" to Prefs.lockDoubleTapSleep,
+        "set_lock_clock_position" to Prefs.lockClockPosition,
+        "set_lock_clock_size" to Prefs.lockClockSize,
         "set_lock_shortcut_left" to Prefs.lockShortcutLeft.key,
         "set_lock_shortcut_right" to Prefs.lockShortcutRight.key,
         "set_qr_tile" to Prefs.qrTileAdded,
