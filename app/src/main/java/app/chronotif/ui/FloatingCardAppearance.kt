@@ -48,6 +48,20 @@ internal object FloatingCardAppearance {
     fun shadowAlpha(depth: Int, surfaceAlpha: Int): Float =
         depth.coerceIn(0, 12) / 12f * surfaceAlpha.coerceIn(0, 255) / 255f
 
+    /** Avoid moving the row farther outside the bounded lock screen viewport. */
+    fun boundedRowOffset(desired: Float, y: Int, height: Int, top: Int, bottom: Int, limit: Float): Float {
+        if (!desired.isFinite() || height <= 0 || bottom <= top || limit <= 0f) return 0f
+        val low = maxOf(-limit, minOf(0f, (top - y).toFloat()))
+        val high = minOf(limit, maxOf(0f, (bottom - y - height).toFloat()))
+        return desired.coerceIn(low, high)
+    }
+
+    fun arrivalOffset(y: Int, height: Int, top: Int, bottom: Int, distance: Float): Float {
+        val above = (y - top).coerceAtLeast(0)
+        val below = (bottom - y - height).coerceAtLeast(0)
+        return if (above >= below) -minOf(distance, above.toFloat()) else minOf(distance, below.toFloat())
+    }
+
     /** Use measured content, not character count, for wrapped text and font sizes. */
     fun tallContent(expanded: Boolean, bodyLines: Int, extraLines: Boolean): Boolean =
         expanded || bodyLines >= 3 || extraLines
