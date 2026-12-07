@@ -673,6 +673,7 @@ class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetai
     private val pal = Palette(context)
     private val sliver1 = View(context)
     private val sliver2 = View(context)
+    private var stackDepthKey = 0 to 0
 
     init {
         clipChildren = false
@@ -698,14 +699,18 @@ class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetai
     fun bind(count: Int) {
         if (inlineLockDetails) {
             val depth = Prefs.floatingCardDepth
+            val glassAlpha = if (depth > 0 && Prefs.floatingCardShape == 3) FloatingGlass.surfaceAlpha() else 255
+            val key = if (depth == 0) 0 to 0 else depth to glassAlpha
+            if (stackDepthKey != key) {
+                stackDepthKey = key
             fun shade(colour: Int, amount: Int): Int {
                 if (depth == 0) return colour
-                val alpha = if (Prefs.floatingCardShape == 3)
-                    minOf(colour ushr 24, FloatingGlass.surfaceAlpha()) else colour ushr 24
+                val alpha = minOf(colour ushr 24, glassAlpha)
                 return (alpha shl 24) or FloatingCardAppearance.mixRgb(colour, 0, amount * depth / 12)
             }
             sliver2.background = bottomRounded(shade(pal.sliver2, 32), dp(12).toFloat())
             sliver1.background = bottomRounded(shade(pal.sliver1, 16), dp(14).toFloat())
+            }
         }
         sliver2.visibility = if (count > 2) VISIBLE else GONE
         (sliver1.layoutParams as LayoutParams).bottomMargin = dp(if (count > 2) 7 else 0)
