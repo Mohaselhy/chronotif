@@ -69,6 +69,12 @@ class FloatingCardAppearanceTest {
         assertEquals(-6f, FloatingCardAppearance.swipeTilt(-500f, 300, 12), 0f)
         assertEquals(1.5f, FloatingCardAppearance.swipeTilt(75f, 300, 6), .001f)
     }
+    @Test fun pilePeekUsesOneSmallLayerOnlyWhenNeeded() {
+        assertEquals(0, FloatingCardAppearance.pilePeekHeight(0))
+        assertEquals(0, FloatingCardAppearance.pilePeekHeight(1))
+        assertEquals(4, FloatingCardAppearance.pilePeekHeight(2))
+        assertEquals(4, FloatingCardAppearance.pilePeekHeight(100))
+    }
     @Test fun shadowElevationAndGutterAreBoundedAndOptional() {
         assertEquals(0f, FloatingCardAppearance.shadowElevation(0), 0f)
         assertEquals(2f, FloatingCardAppearance.shadowElevation(6), 0f)
