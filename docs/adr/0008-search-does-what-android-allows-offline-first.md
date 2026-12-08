@@ -8,6 +8,8 @@ Superseded in part by [ADR 0023](0023-search-finds-files-and-hands-off-to-app-se
 
 Superseded in part by [ADR 0026](0026-search-gives-definitions-from-a-downloaded-dictionary.md): Search gives Definitions from a dictionary downloaded on request.
 
+Superseded in part by [ADR 0038](0038-search-offers-the-default-browsers-private-tab.md): under the web row, Search offers the same search in the default browser's private tab.
+
 Supersedes ADR 0007. The user wanted iOS Spotlight's reach, not just apps: quick math, currency and a straight handoff to the browser, opened from anywhere. Chronotif's status-bar swipe needs an accessibility service, which banking apps such as BCA refuse to run alongside, and only the home-screen app can catch a swipe on the home screen. So Search opens from Chronotif's own surfaces, none of which need accessibility: the pull-down in the Panel and lock-screen view, a long-press on the edge handle, a Quick Settings tile, a home-screen search-bar widget, and a long-press shortcut on the app icon that launchers such as Nova can bind to their own swipe-down. It covers everything Android lets an ordinary app do: apps, math, units, time zones, Settings pages, contacts and calendar events (each with its own permission, off by default, hidden while locked), currency, and a last row that hands the query to the browser. Currency downloads the European Central Bank's public daily rates, opt-in and only when a currency query meets saved rates older than the newest the ECB has published. That is the second network use after the updater, and nothing typed is sent.
 
 ## Considered Options

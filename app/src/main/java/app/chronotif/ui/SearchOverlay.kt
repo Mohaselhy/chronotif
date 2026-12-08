@@ -25,6 +25,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import app.chronotif.BrowserTabs
+import app.chronotif.PrivateTab
 import app.chronotif.CalendarEvent
 import app.chronotif.Contact
 import app.chronotif.ClockActions
@@ -51,10 +53,10 @@ import app.chronotif.core.Usage
 import app.chronotif.core.WebQuery
 
 /**
- * Search (ADR 0008, ADR 0023, ADR 0026), laid over the panel, the lock-screen view or its own
+ * Search (ADR 0008, ADR 0023, ADR 0026, ADR 0038), laid over the panel, the lock-screen view or its own
  * window. Before typing: the apps that notified most recently. Typing: an answer (math, units, time
  * in a place, a timer or alarm, a `define …`), apps, contacts or a typed number, Settings pages,
- * calendar events, Files, a bare word's Definition and, last, the web with the hand-off rows. It
+ * calendar events, Files, a bare word's Definition and, last, the web row, the private row and the hand-off rows. It
  * never searches notifications. Opening anything goes through [NotifList.Host.guarded], so on the
  * lock screen it unlocks first; copying an answer, setting a timer or alarm and reading a
  * Definition don't. Contacts, events and Files show while locked, unless the lock screen hides
@@ -102,6 +104,8 @@ class SearchOverlay private constructor(
     private var appKeys: List<AppKey> = emptyList()
     private var contactKeys: List<ContactKey> = emptyList()
     private var eventKeys: List<EventKey> = emptyList()
+    /** The default browser's private tab, under the web row; null when it has none other apps can open. */
+    private var privateTab: PrivateTab? = null
     /** The latest query handed to [lane]; a match for an older one is dropped. */
     @Volatile private var asked = 0
     /** What's on screen now, for "Show more" and Go. */
@@ -247,6 +251,11 @@ class SearchOverlay private constructor(
         val app = context.applicationContext
         // Settings pages are looked up before the first letter, not on it.
         lane.run { runCatching { SettingsPages.prepare(app) } }
+        // The default browser can change between openings, so it's asked once per opening.
+        lane.run({ runCatching { BrowserTabs.private(app) }.getOrNull() }) { tab ->
+            privateTab = tab
+            if (tab != null && shown != null) refreshWhenShown()
+        }
         loadApps()
         PersonalData.contacts(context) { list ->
             if (list.isEmpty()) return@contacts
@@ -386,7 +395,7 @@ class SearchOverlay private constructor(
         val bare = found.definition?.takeIf { found.ask?.explicit == false }
         if (bare != null) results.addView(card(R.string.search_definition, listOf(definitionView(bare))), cardLp())
         if (found.hidePersonal) results.addView(card(null, listOf(unlockRow())), cardLp())
-        results.addView(card(null, listOf(webRow(query)) + handoffRows(query)), cardLp())
+        results.addView(card(null, listOf(webRow(query)) + listOfNotNull(privateRow(query)) + handoffRows(query)), cardLp())
         resultsScroll.scrollTo(0, 0)
     }
 
@@ -673,6 +682,14 @@ class SearchOverlay private constructor(
         if (Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, R.string.search_copied, android.widget.Toast.LENGTH_SHORT).show()
     }
 
+    private fun copyPrivately(text: String) {
+        val clip = android.content.ClipData.newPlainText(text, text)
+        if (Build.VERSION.SDK_INT >= 33) clip.description.extras = android.os.PersistableBundle().apply {
+            putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+        context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+    }
+
     private fun settingsRow(p: SettingsPages.Page): View = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -889,6 +906,40 @@ class SearchOverlay private constructor(
         }
     }
 
+    /**
+     * Under the web row, the same search or address in the default browser's private tab (ADR 0038).
+     * A browser that takes no address opens an empty private tab, and the row says so. It copies
+     * what was typed first, so the browser offers it when its address bar is tapped.
+     */
+    private fun privateRow(query: String): View? {
+        val tab = privateTab ?: return null
+        val browser = apps.firstOrNull { it.mine && it.component.packageName == tab.pkg } ?: return null
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = Ui.pressable(0, 0f, pal.ripple)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            val icon = ImageView(context)
+            Launchables.icon(context, browser) { icon.setImageDrawable(RoundedIcon(it)) }
+            addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
+            val q = query.trim()
+            val label = when {
+                !tab.carriesQuery && tab.incognito -> context.getString(R.string.search_new_incognito_tab, browser.label, q)
+                !tab.carriesQuery -> context.getString(R.string.search_new_private_tab, browser.label, q)
+                WebQuery.isAddress(query) -> context.getString(R.string.search_open_address_private, q)
+                else -> context.getString(R.string.search_web_private, q)
+            }
+            addView(Ui.text(context, 16f, pal.text, lines = 2).apply { text = label }, LinearLayout.LayoutParams(0, -2, 1f))
+            setOnClickListener {
+                launchIf(Usage.Count.SEARCH_WEB, context.getString(R.string.tutorial_browser)) {
+                    // Copied only once unlocked, and marked sensitive so Android 13's copy preview doesn't show it.
+                    if (!tab.carriesQuery) copyPrivately(q)
+                    tab.open(host.context, webUrl(query))
+                }
+            }
+        }
+    }
+
     private fun eventRow(e: CalendarEvent): View {
         val flags = android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY or
             android.text.format.DateUtils.FORMAT_ABBREV_ALL or
@@ -963,9 +1014,14 @@ class SearchOverlay private constructor(
         setOnClickListener { openWeb(query) }
     }
 
-    private fun openWeb(query: String) {
+    /** An address as typed, anything else searched with the chosen engine. */
+    private fun webUrl(query: String): String {
         val engine = WebQuery.Engine.entries.getOrElse(Prefs.searchEngine) { WebQuery.Engine.GOOGLE }
-        val url = if (WebQuery.isAddress(query)) WebQuery.address(query) else WebQuery.search(engine, query)
+        return if (WebQuery.isAddress(query)) WebQuery.address(query) else WebQuery.search(engine, query)
+    }
+
+    private fun openWeb(query: String) {
+        val url = webUrl(query)
         launch(Usage.Count.SEARCH_WEB, context.getString(R.string.tutorial_browser)) {
             runCatching {
                 host.context.startActivity(

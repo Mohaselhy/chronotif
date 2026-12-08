@@ -149,6 +149,7 @@
             <setting title="@string/search_can_number" summary="@string/search_can_number_desc" />
             <setting title="@string/search_can_settings" summary="@string/search_can_settings_desc" />
             <setting title="@string/search_can_web" summary="@string/search_can_web_desc" />
+            <setting title="@string/search_can_tabs" summary="@string/search_can_tabs_desc" keywords="@string/settings_keywords_search_can_tabs" />
             <setting title="@string/search_can_handoff" summary="@string/search_can_handoff_desc" keywords="@string/settings_keywords_search_can_handoff" />
         </group>
     </section>

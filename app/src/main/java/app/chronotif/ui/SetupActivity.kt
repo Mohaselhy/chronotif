@@ -1340,6 +1340,7 @@ class SetupActivity : Activity() {
                 R.string.search_can_number to R.string.search_can_number_desc,
                 R.string.search_can_settings to R.string.search_can_settings_desc,
                 R.string.search_can_web to R.string.search_can_web_desc,
+                R.string.search_can_tabs to R.string.search_can_tabs_desc,
                 R.string.search_can_handoff to R.string.search_can_handoff_desc,
             ).forEach { (title, desc) -> item(title, getString(desc)) }
         }

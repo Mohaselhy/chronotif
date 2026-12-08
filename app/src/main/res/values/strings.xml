@@ -472,6 +472,8 @@
     <string name="search_can_number_desc">Type a number that isn\'t saved to call it, text it or open it in WhatsApp.</string>
     <string name="search_can_handoff">Other apps\' search</string>
     <string name="search_can_handoff_desc">Under the web row, search the Play Store, Maps, YouTube, Spotify or YouTube Music for what you typed, if they\'re installed.</string>
+    <string name="search_can_tabs">Private tabs</string>
+    <string name="search_can_tabs_desc">Under the web row, search in a private tab of your default browser. Chrome and Brave don\'t take a search from other apps, so they open an empty Incognito or private tab and Search copies what you typed, ready to paste.</string>
     <string name="search_can_web">The web</string>
     <string name="search_can_web_desc">Anything else opens in your browser with the engine below.</string>
     <string name="search_can_private">Search never looks through your notifications, and nothing you type leaves the phone unless you tap the web row or hand it to another app. Tapping an answer copies it.</string>
@@ -517,6 +519,10 @@
     <string name="definition_adverb">adverb</string>
     <string name="search_file_no_app">No app on this phone opens that file.</string>
     <string name="search_in_app">Search %1$s</string>
+    <string name="search_new_private_tab">New private tab in %1$s · copies “%2$s”</string>
+    <string name="search_new_incognito_tab">New Incognito tab in %1$s · copies “%2$s”</string>
+    <string name="search_web_private">Search “%1$s” in a private tab</string>
+    <string name="search_open_address_private">Open %1$s in a private tab</string>
     <string name="search_number">Not in your contacts</string>
     <string name="search_message_on">Message %1$s on %2$s</string>
     <string name="search_timer">Timer</string>
@@ -541,6 +547,7 @@
     <string name="search_find_files">Find files</string>
     <string name="settings_keywords_search_find_files">documents pdf downloads photos videos music songs storage all files access</string>
     <string name="settings_keywords_search_definitions">dictionary define meaning words wordnet</string>
+    <string name="settings_keywords_search_can_tabs">browser chrome firefox brave incognito private tab</string>
     <string name="settings_keywords_search_can_handoff">play store maps youtube spotify music</string>
     <string name="search_find_files_desc">Search lists matching files by name: documents, downloads, photos, videos and music, newest first. Chronotif needs All files access to see documents. Files are looked up only on this phone and never kept. They show while it\'s locked, unless the lock screen hides sensitive content.</string>
     <string name="search_find_files_media_desc">Search lists matching photos, videos and music by name, newest first. This version of Chronotif can\'t see documents. Files are looked up only on this phone and never kept. They show while it\'s locked, unless the lock screen hides sensitive content.</string>

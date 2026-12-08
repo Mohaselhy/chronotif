@@ -164,8 +164,12 @@ The Handle action that turns the display off from whatever is on screen, ending 
 _Avoid_: Lock, screen off
 
 **Search**:
-Opened by pulling down at the top of the Panel or the lock-screen view, or from Chronotif's handle, tile, widget or app shortcut. It finds and opens apps, contacts, calendar events and Files, answers quick math and currency, gives Definitions, and hands anything else to the web or to an app's own search (the Play Store, Maps, YouTube, Spotify, YouTube Music). It never searches notifications.
+Opened by pulling down at the top of the Panel or the lock-screen view, or from Chronotif's handle, tile, widget or app shortcut. It finds and opens apps, contacts, calendar events and Files, answers quick math and currency, gives Definitions, and hands anything else to the web, in a normal or a private tab, or to an app's own search (the Play Store, Maps, YouTube, Spotify, YouTube Music). It never searches notifications.
 _Avoid_: Spotlight, App search
+
+**Private row**:
+The row under Search's web row that opens the same search or address in a private (Incognito) tab of the default browser. A browser that won't take a search from other apps, such as Chrome, gets an empty private tab instead, with the search copied to paste (ADR 0038).
+_Avoid_: Incognito row, Tab row
 
 **Files**:
 What Search finds on the phone's storage by name: music, videos and photos, and documents too where Chronotif is allowed every file. Off until turned on in *Settings → Search*.
