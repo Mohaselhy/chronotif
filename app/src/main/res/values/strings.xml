@@ -774,6 +774,7 @@
     <string name="floating_lock_access">Gesture access</string>
     <string name="floating_lock_access_desc">Enable the existing Chronotif accessibility service to use the bounded swipe gesture and floating cards.</string>
     <string name="floating_open_app">Open %1$s after unlocking</string>
+    <string name="floating_no_open_action">This notification has no app-opening action. Use its available buttons or the system notification panel.</string>
     <string name="floating_lock_unlock_first">Unlock your phone first to use this action.</string>
     <string name="floating_lock_trigger">Swipe up for notifications</string>
     <string name="floating_card_lift">Raise notification stack</string>
