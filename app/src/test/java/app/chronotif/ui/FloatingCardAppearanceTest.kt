@@ -86,11 +86,16 @@ class FloatingCardAppearanceTest {
         assertEquals(-8f, FloatingCardAppearance.arrivalOffset(100, 100, 0, 200, 8f), 0f)
         assertEquals(8f, FloatingCardAppearance.arrivalOffset(0, 100, 0, 200, 8f), 0f)
     }
-    @Test fun pilePeekUsesOneSmallLayerOnlyWhenNeeded() {
-        assertEquals(0, FloatingCardAppearance.pilePeekHeight(0))
+    @Test fun pilePeekUsesAtMostTwoProgressivelyNarrowerLayers() {
+        assertEquals(0, FloatingCardAppearance.pileLayers(0))
         assertEquals(0, FloatingCardAppearance.pilePeekHeight(1))
-        assertEquals(4, FloatingCardAppearance.pilePeekHeight(2))
-        assertEquals(4, FloatingCardAppearance.pilePeekHeight(100))
+        assertEquals(1, FloatingCardAppearance.pileLayers(2))
+        assertEquals(6, FloatingCardAppearance.pilePeekHeight(2))
+        assertEquals(2, FloatingCardAppearance.pileLayers(3))
+        assertEquals(11, FloatingCardAppearance.pilePeekHeight(3))
+        assertEquals(11, FloatingCardAppearance.pilePeekHeight(100))
+        assertTrue(FloatingCardAppearance.pileLayerInset(1) > FloatingCardAppearance.pileLayerInset(0))
+        assertTrue(FloatingCardAppearance.pileLayerHeight(1) < FloatingCardAppearance.pileLayerHeight(0))
     }
     @Test fun shadowElevationAndGutterAreBoundedAndOptional() {
         assertEquals(0f, FloatingCardAppearance.shadowElevation(0), 0f)
