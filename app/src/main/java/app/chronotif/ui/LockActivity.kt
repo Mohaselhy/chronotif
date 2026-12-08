@@ -92,7 +92,8 @@ class LockActivity : Activity(), NotifList.Host {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setShowWhenLocked(true)
+        // The custom build must never cover the real keyguard; tutorial still works unlocked.
+        setShowWhenLocked(!BuildConfig.CUSTOM)
         Ui.edgeToEdge(window)
         if (!practice) useKeyguardTimeout()
         val pal = Palette(this)
