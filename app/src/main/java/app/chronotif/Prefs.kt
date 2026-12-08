@@ -531,6 +531,11 @@ object Prefs {
         get() = sp.getBoolean("floating_lock_cards", true)
         set(v) = sp.edit().putBoolean("floating_lock_cards", v).apply()
 
+    /** Experimental lower-z-order window. Off retains the tested Stage 11X behavior. */
+    var floatingOrdinaryOverlay: Boolean
+        get() = sp.getBoolean("floating_ordinary_overlay", false)
+        set(v) = sp.edit().putBoolean("floating_ordinary_overlay", v).apply()
+
     /** Package-based floating-card exclusions, independent of notification-source filtering. */
     var floatingForegroundExclusions: Boolean
         get() = sp.getBoolean("floating_foreground_exclusions", true)

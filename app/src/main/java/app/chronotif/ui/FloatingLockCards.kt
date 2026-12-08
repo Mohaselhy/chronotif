@@ -30,6 +30,13 @@ import kotlin.math.abs
 internal class FloatingLockCards(private val service: AccessibilityService) : NotifList.Host {
     override val context: Context = ContextThemeWrapper(service, R.style.Theme_Chronotif_Lock)
     private val wm = service.getSystemService(WindowManager::class.java)
+    // Use the matching window context for application overlays, not the accessibility token.
+    private val ordinaryWm by lazy {
+        service.createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+            .getSystemService(WindowManager::class.java)
+    }
+    private var attachedWm: WindowManager? = null
+    private var attachedOrdinary = false
     private val main = Handler(Looper.getMainLooper())
     private var panel: CardScroll? = null
     private var list: NotifList? = null
@@ -89,7 +96,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             listening = true
         }
         if (!allowed()) { hideAll(); return }
-        if (panel != null && geometry() == activeGeometry) return
+        if (panel != null && geometry() == activeGeometry && attachedOrdinary == Prefs.floatingOrdinaryOverlay) return
         if (panel != null) closePanel()
         try {
             if (!observing) {
@@ -101,8 +108,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             showStack()
         } catch (_: RuntimeException) { hideAll() }
     }
-    private fun params(w: Int, h: Int, y: Int, name: String) =
-        WindowManager.LayoutParams(w, h, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+    private fun params(w: Int, h: Int, y: Int, name: String, ordinary: Boolean) =
+        WindowManager.LayoutParams(w, h,
+            if (ordinary) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -144,11 +153,15 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         try {
             cards.render()
             if (rows.childCount == 0) return
-            val p = params(g.width, -2, 0, "Chronotif floating notification stack")
+            val ordinary = Prefs.floatingOrdinaryOverlay
+            val manager = if (ordinary) ordinaryWm else wm
+            val p = params(g.width, -2, 0, "Chronotif floating notification stack", ordinary)
             // Wrap content; the stack grows upward, never through the reserved sensor area.
             p.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             p.y = g.screenHeight - g.bottom
-            wm.addView(scroll, p)
+            manager.addView(scroll, p)
+            attachedWm = manager
+            attachedOrdinary = ordinary
             panel = scroll
             activeGeometry = g
             rowsView = rows
@@ -229,7 +242,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         val old = panel
         panel = null
         activeGeometry = null
-        old?.let { runCatching { wm.removeViewImmediate(it) } }
+        val manager = attachedWm
+        attachedWm = null
+        attachedOrdinary = false
+        old?.let { runCatching { (manager ?: wm).removeViewImmediate(it) } }
     }
     fun hideAll() = closePanel()
     fun destroy() {

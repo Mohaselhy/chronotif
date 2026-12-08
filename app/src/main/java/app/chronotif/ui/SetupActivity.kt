@@ -1191,6 +1191,10 @@ class SetupActivity : Activity() {
                     Prefs.floatingLockCards = it
                     StatusBarSwipe.instance?.refresh()
                 }
+                toggle(R.string.floating_ordinary_overlay, R.string.floating_ordinary_overlay_desc, { Prefs.floatingOrdinaryOverlay }) {
+                    Prefs.floatingOrdinaryOverlay = it
+                    StatusBarSwipe.instance?.refresh()
+                }
                 toggle(R.string.floating_foreground_enabled, R.string.floating_foreground_desc, { Prefs.floatingForegroundExclusions }) {
                     Prefs.floatingForegroundExclusions = it
                     StatusBarSwipe.instance?.refresh()
