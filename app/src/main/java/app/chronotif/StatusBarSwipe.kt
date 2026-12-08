@@ -250,11 +250,13 @@ class StatusBarSwipe : AccessibilityService() {
             (name.startsWith("com.android.keyguard.") || name.startsWith("com.android.systemui.keyguard.")) &&
             getSystemService(KeyguardManager::class.java).isKeyguardLocked
         val cls = if (name.startsWith(".")) pkg + name else name
-        val activity = pkg != "com.android.systemui" && runCatching {
+        val trackForeground = Prefs.floatingForegroundExclusions && Prefs.floatingForegroundApps.isNotEmpty()
+        val activity = trackForeground && pkg != "com.android.systemui" && runCatching {
             packageManager.getActivityInfo(ComponentName(pkg, cls), 0)
         }.isSuccess
         val before = foregroundSuppressed()
-        foreground.observe(pkg, activity, keyguard)
+        if (trackForeground) foreground.observe(pkg, activity, keyguard)
+        else foreground.reset()
         if (before != foregroundSuppressed() || shadeBefore != nativeShade.open) refresh()
     }
 
@@ -274,6 +276,7 @@ class StatusBarSwipe : AccessibilityService() {
     /** Re-evaluates whether the strip should be shown. Called again from setup when settings change. */
     fun refresh() {
         configureForegroundEvents()
+        if (!Prefs.floatingForegroundExclusions || Prefs.floatingForegroundApps.isEmpty()) foreground.reset()
         if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) nativeShade.reset()
         floatingCards.refresh(ownUiShown == 0 && !foregroundSuppressed() && !nativeShade.open)
         // A pull keeps its strip until the finger lifts, though the panel it brings in is showing.
@@ -379,6 +382,8 @@ class StatusBarSwipe : AccessibilityService() {
         if (instance === this) instance = null
         foregroundEventsEnabled = false
         foreground.reset()
+        nativeShade.reset()
+        shadeTitles = null
         floatingCards.destroy()
         hide()
         if (receiverRegistered) {
