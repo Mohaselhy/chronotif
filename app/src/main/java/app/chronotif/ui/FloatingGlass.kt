@@ -8,11 +8,14 @@ import app.chronotif.Prefs
 
 /** Lightweight glass-inspired material. No wallpaper capture, live blur, or overlay changes. */
 internal object FloatingGlass {
-    private fun customRgb(): Int? = FloatingCardAppearance.rgb(Prefs.floatingGlassColour)
+    fun backgroundRgb(): Int? = FloatingCardAppearance.rgb(Prefs.floatingBackgroundColour)
+    private fun customRgb(): Int? = backgroundRgb() ?: FloatingCardAppearance.rgb(Prefs.floatingGlassColour)
+
+    fun solidColour(fallback: Int): Int = FloatingCardAppearance.surfaceColour(fallback, backgroundRgb())
 
     fun text(default: Int): Int {
         val selected = FloatingCardAppearance.rgb(Prefs.floatingTextColour)
-        val glassRgb = if (Prefs.floatingCardShape == 3) customRgb() else null
+        val glassRgb = if (Prefs.floatingCardShape == 3) customRgb() else backgroundRgb()
         val base = if (selected != null) selected or 0xFF000000.toInt()
             else if (glassRgb != null) {
                 if (FloatingCardAppearance.lightText(glassRgb)) 0xFF17191C.toInt() else 0xFFFFFFFF.toInt()
@@ -48,6 +51,11 @@ internal object FloatingGlass {
     /** The collapsed pile hint follows the selected glass material, without adding opacity. */
     fun pilePeekColour(fg: Int, fallback: Int, layer: Int = 0): Int {
         val strength = if (layer == 0) 100 else 80
+        backgroundRgb()?.let { rgb ->
+            val alpha = if (Prefs.floatingCardShape == 3) surfaceAlpha() else fallback ushr 24
+            val tint = FloatingCardAppearance.customRearRgb(rgb, layer)
+            return FloatingCardAppearance.withOpacity((alpha shl 24) or tint, strength)
+        }
         if (Prefs.floatingCardShape != 3) {
             val colour = if (layer == 0)
                 (fallback and 0xFF000000.toInt()) or FloatingCardAppearance.mixRgb(fallback, 0xFFFFFF, 15)
