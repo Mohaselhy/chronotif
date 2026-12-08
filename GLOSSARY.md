@@ -21,7 +21,7 @@ One of the starting points for Appearance, each setting the Backdrop, card opaci
 _Avoid_: Preset, theme, Look (the edge handle's group)
 
 **Backdrop**:
-What the Panel and Search lay over the screen behind them: a blur and a dim. The lock-screen view has none; it sits on the wallpaper. Where the phone offers no blur (before Android 12, or with blur turned off, as Battery saver does), the dim kept for no blur is used.
+What the Panel and Search lay over the screen behind them: a blur and a dim. The lock-screen view has none; it sits on the wallpaper, and Search opened from it lays only the dim kept for no blur. Where the phone offers no blur (before Android 12, or with blur turned off, as Battery saver does), the dim kept for no blur is used.
 _Avoid_: Scrim, background
 
 **Stock**:

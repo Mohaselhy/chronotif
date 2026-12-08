@@ -148,7 +148,9 @@ class SearchOverlay private constructor(
     private val back = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { close() } else null
 
     init {
-        setBackgroundColor(if (Build.VERSION.SDK_INT >= 31) 0x80000000.toInt() else 0xE6000000.toInt())
+        // The Backdrop's dim as set under Appearance (ADR 0041): the one kept for a blur over a
+        // blurred window, else the one kept for none, as over the lock-screen view's sharp wallpaper.
+        setBackgroundColor((Backdrop.dim(pal.overBlur) * 255).toInt() shl 24)
         isClickable = true
         isFocusable = true
         isFocusableInTouchMode = true

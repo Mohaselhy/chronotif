@@ -34,7 +34,7 @@ fun View.dp(v: Int): Int = context.dp(v)
  * [overBlur] is whether a blur lies behind the cards: the Panel and Search when the phone
  * blurs, never the lock-screen view, which sits on the bare wallpaper (ADR 0011).
  */
-class Palette(context: Context, overBlur: Boolean = !Ui.isLockView(context) && Backdrop.blurs(context)) {
+class Palette(context: Context, val overBlur: Boolean = !Ui.isLockView(context) && Backdrop.blurs(context)) {
     private val density = context.resources.displayMetrics.density
     val dark = context.resources.configuration.uiMode and
         Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES

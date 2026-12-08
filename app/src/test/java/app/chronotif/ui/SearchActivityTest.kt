@@ -51,6 +51,22 @@ class SearchActivityTest {
         controller.destroy()
     }
 
+    // ADR 0041: Search lays the Backdrop's dim over the screen, as the Panel does.
+    @Test fun theBackgroundIsTheDimSetUnderAppearance() {
+        Prefs.blur = 0
+        Prefs.dimBlurred = 10
+        Prefs.dimPlain = 40
+        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            val search = overlays(controller.get().window.decorView as ViewGroup).single()
+            assertEquals("With Blur at 0%, the dim kept for no blur",
+                (0.4f * 255).toInt(), (search.background as android.graphics.drawable.ColorDrawable).color ushr 24)
+        } finally {
+            controller.destroy()
+        }
+    }
+
     private fun texts(v: android.view.View): List<String> = when (v) {
         is android.widget.EditText -> emptyList()
         is android.widget.TextView -> listOf(v.text.toString())

@@ -585,6 +585,10 @@
     <string name="search_engine_duckduckgo">DuckDuckGo</string>
     <string name="search_engine_bing">Bing</string>
     <string name="search_engine_brave">Brave</string>
+    <string name="search_look">Look</string>
+    <string name="search_look_desc">Search\'s bar, results and background look as the panel does: they follow the blur, dim, card opacity, card colour and Accent colour set under Appearance.</string>
+    <string name="search_look_open">Open Appearance</string>
+    <string name="settings_keywords_search_look">colour color background bar transparency transparent opacity blur dim appearance theme</string>
     <string name="search_engine_desc">Anything Search can\'t answer goes to your default browser with this engine. Chronotif itself sends nothing you type.</string>
     <string name="settings_wifi">Wi-Fi</string>
     <string name="settings_bluetooth">Bluetooth</string>
@@ -793,5 +797,5 @@
     <string name="appearance_sample_app2">Calendar</string>
     <string name="appearance_sample_title2">Team meeting</string>
     <string name="appearance_sample_body2">Tomorrow, 10:00</string>
-    <string name="settings_keywords_appearance">look theme colour color blur transparency transparent opacity frosted glass liquid stock hyperos background customise customize</string>
+    <string name="settings_keywords_appearance">look theme colour color blur transparency transparent opacity frosted glass liquid stock hyperos background customise customize search bar</string>
 </resources>

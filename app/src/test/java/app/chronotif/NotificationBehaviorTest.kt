@@ -2486,6 +2486,19 @@ class NotificationBehaviorTest {
     // --- Search over the lock screen ---
 
     @Test
+    fun searchOverTheLockScreenTakesTheDimKeptForNoBlur() {
+        // The lock-screen view keeps the wallpaper sharp, so a blur's light dim would leave it busy (ADR 0041).
+        Prefs.blur = 100
+        Prefs.dimBlurred = 10
+        Prefs.dimPlain = 60
+        withLockView { activity ->
+            val search = app.chronotif.ui.SearchOverlay.show(activity.window.decorView, activity)!!
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals((0.6f * 255).toInt(), (search.background as android.graphics.drawable.ColorDrawable).color ushr 24)
+        }
+    }
+
+    @Test
     fun currencyRatesWaitForAnUnlockOnTheLockScreen() {
         Prefs.currencyRates = false
         withLockView { activity ->

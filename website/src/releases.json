@@ -8,6 +8,7 @@
       "Fixed a chat staying in the system shade after you swiped away each of its messages in Chronotif.",
       "Sleep from the edge handle now locks the phone at once when the status-bar swipe is on, so the fingerprint sensor unlocks it straight away. On some phones, such as TCL's, it needed a press of the power button first.",
       "Settings → Search → Suggestions hides the row of apps Search shows before you type, for a Search that opens with just the field.",
+      "Search's background now follows the Dim slider under Settings → Appearance, as the panel does, instead of a fixed dark layer. Settings → Search → Look takes you there.",
       "Fixed Do Not Disturb missing from the lock-screen shortcut picker, and the QR scanner and Do Not Disturb missing from the edge handle's gesture pickers."
     ]
   },

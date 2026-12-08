@@ -1314,6 +1314,13 @@ class SetupActivity : Activity() {
             tiles(R.string.search_engine, engines.map { getString(it) to null }, columns = 2, selected = Prefs.searchEngine,
                 note = getString(R.string.search_engine_desc)) { Prefs.searchEngine = it }
         }
+        // Search's look is the Panel's, set under Appearance (ADR 0041); this says where.
+        group {
+            item(R.string.search_look, getString(R.string.search_look_desc), content = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(button(getString(R.string.search_look_open), filled = false) { select(Section.APPEARANCE) })
+            })
+        }
         group(R.string.search_finds) {
             permissionToggle(R.string.search_find_contacts, R.string.search_find_contacts_desc,
                 android.Manifest.permission.READ_CONTACTS, { Prefs.searchContacts }) { Prefs.searchContacts = it }

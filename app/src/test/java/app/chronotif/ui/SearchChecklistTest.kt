@@ -185,6 +185,14 @@ class SearchChecklistTest {
         assertFalse(sw.isChecked)
     }
 
+    @Test fun `the Look row says Search follows Appearance and opens it`() {
+        val a = openSearch()
+        assertTrue(texts(a.root()).contains(a.getString(R.string.search_look_desc)))
+        a.tap(a.getString(R.string.search_look_open))
+        assertEquals("APPEARANCE", Prefs.settingsSection)
+        assertTrue(texts(a.root()).contains(a.getString(R.string.appearance_backdrop)))
+    }
+
     /** The title of the settings row a switch sits in. */
     private fun rowTitle(sw: M3Switch): String? =
         all(sw.parent as View).filterIsInstance<TextView>().firstOrNull()?.text?.toString()
