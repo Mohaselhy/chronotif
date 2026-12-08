@@ -1,20 +1,21 @@
 {
-  "next": {
-    "version": "0.3.4",
-    "headline": "Settings take the colour you pick for the panel.",
-    "notes": [
-      "Long Settings sections are split into tabs: Edge handle, Appearance, Lock screen, Panel and Search show a row of chips under the search bar, such as Gestures, Look, Colour and Placement, and each chip shows only its own settings, so there's less to scroll. App levels is now a tab of Panel, with its app list right there instead of a separate screen. Each section remembers the tab you last used, and a search result opens the right one.",
-      "Settings now take the Accent colour you pick under Settings → Appearance, so they match the panel. Left at From your wallpaper, they keep your phone's colours.",
-      "Search offers a private tab under Search the web: Search “newjeans” in a private tab opens Firefox in private browsing. Chrome and Brave don't take a search from other apps, so with either as your default browser the row opens an empty Incognito or private tab and copies your search, ready to paste in the address bar.",
-      "Fixed a chat staying in the system shade after you swiped away each of its messages in Chronotif.",
-      "Sleep from the edge handle now locks the phone at once when the status-bar swipe is on, so the fingerprint sensor unlocks it straight away. On some phones, such as TCL's, it needed a press of the power button first.",
-      "Settings → Search → Suggestions hides the row of apps Search shows before you type, for a Search that opens with just the field.",
-      "Search's background now follows the Dim slider under Settings → Appearance, as the panel does, instead of a fixed dark layer. Settings → Search → Look takes you there.",
-      "Fixed Back closing Search while the keyboard was up. Back now hides the keyboard first, so you can scroll the results, and closes Search after that.",
-      "Fixed Do Not Disturb missing from the lock-screen shortcut picker, and the QR scanner and Do Not Disturb missing from the edge handle's gesture pickers."
-    ]
-  },
   "stable": [
+    {
+      "version": "0.3.4",
+      "date": "2026-12-08",
+      "headline": "Settings split into tabs and take the colour you pick, and Search opens private tabs.",
+      "notes": [
+        "Long Settings sections are split into tabs: Edge handle, Appearance, Lock screen, Panel and Search show a row of chips under the search bar, such as Gestures, Look, Colour and Placement, and each chip shows only its own settings, so there's less to scroll. App levels is now a tab of Panel, with its app list right there instead of a separate screen. Each section remembers the tab you last used, and a search result opens the right one.",
+        "Settings now take the Accent colour you pick under Settings → Appearance, so they match the panel. Left at From your wallpaper, they keep your phone's colours.",
+        "Search offers a private tab under Search the web: Search “newjeans” in a private tab opens Firefox in private browsing. Chrome and Brave don't take a search from other apps, so with either as your default browser the row opens an empty Incognito or private tab and copies your search, ready to paste in the address bar.",
+        "Fixed a chat staying in the system shade after you swiped away each of its messages in Chronotif.",
+        "Sleep from the edge handle now locks the phone at once when the status-bar swipe is on, so the fingerprint sensor unlocks it straight away. On some phones, such as TCL's, it needed a press of the power button first.",
+        "Settings → Search → Suggestions hides the row of apps Search shows before you type, for a Search that opens with just the field.",
+        "Search's background now follows the Dim slider under Settings → Appearance, as the panel does, instead of a fixed dark layer. Settings → Search → Look takes you there.",
+        "Fixed Back closing Search while the keyboard was up. Back now hides the keyboard first, so you can scroll the results, and closes Search after that.",
+        "Fixed Do Not Disturb missing from the lock-screen shortcut picker, and the QR scanner and Do Not Disturb missing from the edge handle's gesture pickers."
+      ]
+    },
     {
       "version": "0.3.3",
       "date": "2026-12-07",
@@ -26,8 +27,8 @@
         "Search tells you what English words mean: type a word, or define serendipity. Turn on Definitions under Settings → Search to download the dictionary once (about 6 MB). Words are looked up on the phone, so nothing you type is sent, and it works on the lock screen and offline.",
         "Set how see-through the edge handle is under Settings → Edge handle → Opacity, so it doesn't cover what you're reading. Touch it and it shows in full, then fades back. New installs start at 25%.",
         "The Button handle is now just the ring and dot, without the square behind it.",
-        "Change the look under the new Settings \u2192 Appearance: eight styles from Classic to Frosted, Soft, Deep and Smoked, or your own blur, dim and card opacity, plus Tinted or pure black cards and an accent colour of your own from a colour picker. A preview shows each change as you make it.",
-        "Two new styles under Settings \u2192 Appearance: Glass, see-through cards with a bright rim like HyperOS 4's notifications, and Stock, which follows your phone's own notifications. Glass is also a Card finish you can pick with any style.",
+        "Change the look under the new Settings → Appearance: eight styles from Classic to Frosted, Soft, Deep and Smoked, or your own blur, dim and card opacity, plus Tinted or pure black cards and an accent colour of your own from a colour picker. A preview shows each change as you make it.",
+        "Two new styles under Settings → Appearance: Glass, see-through cards with a bright rim like HyperOS 4's notifications, and Stock, which follows your phone's own notifications. Glass is also a Card finish you can pick with any style.",
         "Fixed Chronotif's own update notice not showing in the panel or on the lock screen. When an update is ready, it now shows with your other notifications.",
         "Fixed the lock screen staying stock for the whole of a phone or WhatsApp call. Chronotif now shows during calls, with the call at the top: tap it to go back to the call without unlocking. It still stays away while a call is ringing.",
         "Under the web row, search the Play Store, Maps, YouTube, Spotify or YouTube Music for what you typed, if they're installed.",
