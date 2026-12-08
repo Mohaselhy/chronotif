@@ -1082,7 +1082,8 @@ class NotifList(
                             val h = it.animatedValue as Int
                             if (h != g.height) {
                                 g.height = h
-                                blank.layoutParams = LinearLayout.LayoutParams(-1, h)
+                                // Reuse the gap's existing parameters: only its height changes.
+                                blank.layoutParams = blank.layoutParams.apply { height = h }
                             }
                         }
                     }
