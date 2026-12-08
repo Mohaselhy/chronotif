@@ -255,7 +255,10 @@ class StatusBarSwipe : AccessibilityService() {
         if (shadeTraceActive && pkg == "com.android.systemui") {
             sampleShadeTrace()
             if (name.length <= 160 && name.all { it.isLetterOrDigit() || it == '.' || it == '_' || it == '$' }) {
-                appendShadeTrace("SystemUI class=$name")
+                appendShadeTrace("SystemUI class=$name windowId=${event.windowId} " +
+                    "changeTypes=0x${event.contentChangeTypes.toString(16)} " +
+                    "paneAppeared=${event.contentChangeTypes and AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_APPEARED != 0} " +
+                    "paneDisappeared=${event.contentChangeTypes and AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED != 0}")
             }
         }
 
