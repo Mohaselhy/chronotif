@@ -57,7 +57,7 @@ A stack with one message is a plain card. A stack with more is collapsed: the la
 
 - Tapping a message card opens the chat.
 - Its chevron shows the app's buttons; Reply and Mark as read act on the whole conversation.
-- Swiping one message card hides only that message in Chronotif, because Android can't remove one message from a notification. The chat stays in the system shade.
+- Swiping one message card hides only that message in Chronotif, because Android can't remove one message from a notification. The chat stays in the system shade. Swiping away its last message card, so that nothing of the chat is left in Chronotif, clears the chat from the system shade too.
 - Swiping New's collapsed stack, or tapping ×, clears the whole conversation, which removes its stacks from both sections.
 - Clearing in Earlier never takes New messages with it (ADR 0019). Swiping the Earlier stack of a conversation that also has messages in New, or tapping its ×, hides just those checked messages; the New stack stays, and so does the chat in the system shade. Once what Earlier shows is all that's left of the conversation, clearing it clears the conversation.
 - A conversation is New only while one of its New messages still shows. Swiping away its only New message leaves nothing New, even with checked messages left in Earlier: the edge handle and the tile stop counting it, and it doesn't bring up the lock-screen view.
@@ -271,6 +271,7 @@ A run lives only in memory. Leaving the tutorial screen, the Panel, the lock-scr
 - With a work profile, a work app shows in *App levels* as a separate row marked (work).
 - Receive several messages in one conversation. New shows a collapsed stack with the count on the Avatar; tapping it shows one card per message. Messages from before the last check sit in the conversation's own Earlier stack.
 - Swipe one message card away. Only that message disappears; the chat stays in the system shade. Swipe the collapsed stack and the conversation is cleared everywhere.
+- Open a chat's stack and swipe away each of its message cards. After the last one, the chat is gone from the system shade too.
 - Check a chat, then receive one new message in it. Swipe that New message away: the edge handle goes unlit, the older messages stay in Earlier, and locking and waking the phone (on *When something is new*) shows the stock lock screen.
 - With a chat split between New and Earlier, tap Earlier's Clear. The checked messages go, the New one stays, and the chat stays in the system shade. Do the same by swiping the chat's Earlier stack.
 - Open a Conversation stack and tap its title. It collapses, as Show less does.

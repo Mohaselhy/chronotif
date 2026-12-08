@@ -834,6 +834,23 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun swipingAwayEveryMessageCardClearsTheConversationInAndroid() {
+        val e = post(notification(listOf("one" to 1100L, "two" to 1200L)), 1200)
+        withClearingPanelList { list, container, dismissed ->
+            (container.context as Activity).setContentView(container)
+            list.render()
+            views(container).filterIsInstance<app.chronotif.ui.StackView>().single().card.performClick()
+            fun messageCard(text: String) = views(container).filterIsInstance<app.chronotif.ui.CardView>()
+                .first { card -> texts(card).any { it.endsWith(text) } && texts(card).none { it.endsWith(if (text == "one") "two" else "one") } }
+            messageCard("one").onSwiped()
+            assertTrue("One message left: the chat stays in the system shade", dismissed.isEmpty())
+            list.render()
+            messageCard("two").onSwiped()
+            assertEquals("Nothing left in Chronotif: the chat is cleared in Android too", listOf(e.key), dismissed)
+        }
+    }
+
+    @Test
     fun swipingAMessageCardHidesOnlyThatMessage() {
         val e = post(notification(listOf("one" to 1100L, "two" to 1200L)), 1200)
         val c = Content.of(context, e, false)

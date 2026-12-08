@@ -508,8 +508,25 @@ class NotifList(
      */
     private fun clear(pieces: List<Piece>) {
         for (p in pieces) if (!p.whole) p.msgs?.forEach { source.hideMessage(p.e.key, it.id) }
-        val whole = pieces.filter { it.whole }.map { it.e }
-        if (whole.isNotEmpty()) dismissAll(whole)
+        val whole = pieces.filter { it.whole }.map { it.e } +
+            pieces.filter { !it.whole }.map { it.e }.distinctBy { it.key }.filter(::nothingLeft)
+        if (whole.isNotEmpty()) dismissAll(whole.distinctBy { it.key })
+    }
+
+    /** Hides one message card; once that leaves the conversation nothing to show, clears it. */
+    private fun hideMessage(e: Entry, messageId: String) {
+        source.hideMessage(e.key, messageId)
+        if (nothingLeft(e)) dismissAll(listOf(e))
+    }
+
+    /**
+     * Whether every message [e] shows has been hidden. Chronotif then shows nothing of it, so it's
+     * cleared in Android too: otherwise the chat would stay in the system shade with no card left
+     * to clear it from.
+     */
+    private fun nothingLeft(e: Entry): Boolean {
+        val ids = Content.incomingIds(e.n)
+        return ids.isNotEmpty() && source.hiddenMessages(e.key).containsAll(ids)
     }
 
     /**
@@ -629,7 +646,7 @@ class NotifList(
             CardView(ctx, this).apply {
                 // Android can't drop one message from a notification, so only Chronotif hides it.
                 swipeAllowed = { true }
-                onSwiped = { source.hideMessage(e.key, m.id) }
+                onSwiped = { hideMessage(e, m.id) }
             }
         }
         return Row.drawn("m:$stackId#${m.id}", make, look, ::drawMessage)
