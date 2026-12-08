@@ -88,6 +88,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var appliedRadius = -1f
     private var appliedColour = 0
     private var appliedGlass = ""
+    internal val pileRadius: Float get() = appliedRadius
+    internal val pileColour: Int get() = appliedColour
     private var depthEffect: FloatingCardDepth? = FloatingCardDepth(this, inlineLockDetails)
     private var replyIndex = -1
 
