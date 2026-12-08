@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Status-bar swipe: only places a touch area over the status bar. The custom build may subscribe to activity-change events in code when exclusions are selected;
-     window-content retrieval remains disabled. -->
+     The custom diagnostic requires the platform window-retrieval capability; it reads window geometry/type only, never nodes or text. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:canRetrieveWindowContent="false"
+    android:canRetrieveWindowContent="true"
     android:description="@string/status_swipe_service_desc"
     android:notificationTimeout="0" />
