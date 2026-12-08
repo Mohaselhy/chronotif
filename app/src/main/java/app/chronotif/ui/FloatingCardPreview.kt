@@ -67,7 +67,7 @@ internal class FloatingCardPreview(context: Context) : LinearLayout(context) {
             v.setTextSize(TypedValue.COMPLEX_UNIT_SP, FloatingCardAppearance.font(14f, Prefs.floatingCardFont).coerceAtMost(18f))
             v.minimumHeight = dp(40)
             v.setPadding(dp(6), dp(6), dp(6), dp(6))
-            v.background = Ui.rounded(if (glass) FloatingGlass.chip(fg) else pal.chip, dp(20).toFloat())
+            v.background = Ui.rounded(if (glass || FloatingGlass.backgroundRgb() != null) FloatingGlass.chip(fg) else pal.chip, dp(20).toFloat())
         }
         left.layoutParams = (left.layoutParams as LayoutParams).apply { marginEnd = dp(Prefs.floatingActionGap) }
         paint()
@@ -79,9 +79,9 @@ internal class FloatingCardPreview(context: Context) : LinearLayout(context) {
             val radius = FloatingCardAppearance.radius(Prefs.floatingCardShape, dp(22).toFloat(),
                 dp(30).toFloat(), dp(36).toFloat(), v.width, v.height, expanded)
             v.background = if (Prefs.floatingCardShape == 3) FloatingGlass.background(radius, FloatingGlass.text(pal.text), pal.ripple)
-                else Ui.rounded(pal.card, radius)
+                else Ui.rounded(FloatingGlass.solidColour(pal.card), radius)
             (if (expanded) openedDepth else compactDepth).apply(radius,
-                if (Prefs.floatingCardShape == 3) FloatingGlass.surfaceAlpha() else pal.card ushr 24)
+                if (Prefs.floatingCardShape == 3) FloatingGlass.surfaceAlpha() else FloatingGlass.solidColour(pal.card) ushr 24)
         }
     }
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

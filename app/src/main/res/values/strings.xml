@@ -805,6 +805,8 @@
     <string name="floating_colour_invalid">Enter six hexadecimal digits.</string>
     <string name="floating_glass_intensity">Glass opacity</string>
     <string name="floating_glass_intensity_value">Glass opacity: %1$d%%</string>
+    <string name="floating_background_colour">Card background colour</string>
+    <string name="floating_background_colour_desc">Applies to all floating card shapes, independent of light or dark mode. Automatic keeps the original colours. A custom colour takes priority over Glass colour. Use Card opacity for solid shapes and Glass opacity for Liquid Glass.</string>
     <string name="floating_glass_colour">Glass colour</string>
     <string name="floating_text_opacity">Notification font opacity</string>
     <string name="floating_text_opacity_value">Notification font opacity: %1$d%%</string>

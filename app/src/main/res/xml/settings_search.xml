@@ -72,6 +72,7 @@
             <setting title="@string/floating_card_font" />
             <setting title="@string/floating_action_gap" />
             <setting title="@string/floating_glass_intensity" />
+            <setting title="@string/floating_background_colour" />
             <setting title="@string/floating_glass_colour" />
             <setting title="@string/floating_text_opacity" />
             <setting title="@string/floating_glass_tint" summary="@string/floating_glass_note" />
