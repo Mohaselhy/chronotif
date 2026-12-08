@@ -87,8 +87,8 @@ class StatusBarSwipe : AccessibilityService() {
 
     private fun configureForegroundEvents() {
         if (!BuildConfig.CUSTOM) return
-        val wanted = Prefs.enabled && Prefs.floatingLockCards &&
-            Prefs.floatingForegroundExclusions && Prefs.floatingForegroundApps.isNotEmpty()
+        // Observe return-to-keyguard events even when app exclusions are off.
+        val wanted = Prefs.enabled && Prefs.floatingLockCards
         if (wanted == foregroundEventsEnabled) return
         val info = serviceInfo ?: return
         info.eventTypes = if (wanted) AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED else 0
@@ -192,17 +192,28 @@ class StatusBarSwipe : AccessibilityService() {
         if (!foregroundEventsEnabled || event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         val name = event.className?.toString() ?: return
-        // Read only event package/class metadata. Ignore dialogs, IMEs and shade changes.
+        // Read package/class metadata only. Never infer that the shade is open
+        // from a generic SystemUI window.
         val keyguard = pkg == "com.android.systemui" &&
             (name.startsWith("com.android.keyguard.") || name.startsWith("com.android.systemui.keyguard.")) &&
             getSystemService(KeyguardManager::class.java).isKeyguardLocked
         val cls = if (name.startsWith(".")) pkg + name else name
-        val activity = pkg != "com.android.systemui" && runCatching {
+        val trackForeground = Prefs.floatingForegroundExclusions && Prefs.floatingForegroundApps.isNotEmpty()
+        val activity = trackForeground && pkg != "com.android.systemui" && runCatching {
             packageManager.getActivityInfo(ComponentName(pkg, cls), 0)
         }.isSuccess
         val before = foregroundSuppressed()
-        foreground.observe(pkg, activity, keyguard)
-        if (before != foregroundSuppressed()) refresh()
+        if (trackForeground) foreground.observe(pkg, activity, keyguard)
+        else foreground.reset()
+        // Positive return signal only. Do not restore over a generic SystemUI
+        // dialog or credential entry screen.
+        val returnedToLock = keyguard && name.substringAfterLast('.') in setOf(
+            "KeyguardStatusView", "KeyguardClockSwitch", "KeyguardHostView",
+            "KeyguardStatusBarView", "KeyguardRootView")
+        if (returnedToLock) {
+            refresh()
+            floatingCards.recheckWake { refresh() }
+        } else if (before != foregroundSuppressed()) refresh()
     }
 
     /**
@@ -221,6 +232,7 @@ class StatusBarSwipe : AccessibilityService() {
     /** Re-evaluates whether the strip should be shown. Called again from setup when settings change. */
     fun refresh() {
         configureForegroundEvents()
+        if (!Prefs.floatingForegroundExclusions || Prefs.floatingForegroundApps.isEmpty()) foreground.reset()
         floatingCards.refresh(ownUiShown == 0 && !foregroundSuppressed())
         // A pull keeps its strip until the finger lifts, though the panel it brings in is showing.
         if (view?.pulling == true) return
