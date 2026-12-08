@@ -771,6 +771,12 @@
     <string name="floating_foreground_search">Search apps</string>
     <string name="floating_lock_cards">Floating lock notifications</string>
     <string name="floating_lock_cards_desc">Optional media above the front notification. Tap or swipe up on the front notification to unfold the original stack. Swipe down at the top of the expanded list to fold it. Cards stop above the fingerprint area; system notification privacy still applies.</string>
+    <string name="shade_trace_start">Start notification panel diagnostic</string>
+    <string name="shade_trace_desc">Records system window class names and lock state for up to 90 seconds, only when started. No notification text or screen content is collected.</string>
+    <string name="shade_trace_copy">Copy notification panel diagnostic</string>
+    <string name="shade_trace_started">Diagnostic started. Lock the phone and open and close the native notification panel twice.</string>
+    <string name="shade_trace_copied">Diagnostic copied</string>
+    <string name="shade_trace_unavailable">No diagnostic available. Check gesture access and start a recording first.</string>
     <string name="floating_lock_access">Gesture access</string>
     <string name="floating_lock_access_desc">Enable the existing Chronotif accessibility service to use the bounded swipe gesture and floating cards.</string>
     <string name="floating_open_app">Open %1$s after unlocking</string>
