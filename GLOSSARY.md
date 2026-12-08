@@ -172,15 +172,15 @@ The row under Search's web row that opens the same search or address in a privat
 _Avoid_: Incognito row, Tab row
 
 **Suggestions**:
-The row of up to four apps Search shows before anything is typed: the apps that notified most recently, newest first. On unless turned off in *Settings → Search*.
+The row of up to four apps Search shows before anything is typed: the apps that notified most recently, newest first. On unless turned off in *Settings → Search → General*.
 _Avoid_: Suggestion bar, Recent apps, Siri Suggestions
 
 **Files**:
-What Search finds on the phone's storage by name: music, videos and photos, and documents too where Chronotif is allowed every file. Off until turned on in *Settings → Search*.
+What Search finds on the phone's storage by name: music, videos and photos, and documents too where Chronotif is allowed every file. Off until turned on in *Settings → Search → Finds*.
 _Avoid_: Media search, Documents
 
 **Definition**:
-What Search shows for an English word: its pronunciation and meanings, from a dictionary kept on the phone. Off until turned on in *Settings → Search*.
+What Search shows for an English word: its pronunciation and meanings, from a dictionary kept on the phone. Off until turned on in *Settings → Search → Finds*.
 _Avoid_: Dictionary, Word lookup, Look Up
 
 **Stable**:
@@ -226,3 +226,11 @@ _Avoid_: Donate, Tip, Premium, Pro (nothing is paid for)
 **Support sheet**:
 The sheet that now and then slides up over Settings, never over the Panel or the lock screen, asking whether Chronotif is worth supporting and leading to the Support section. Closing it costs nothing.
 _Avoid_: Donation popup, Nag, Toast
+
+**Section**:
+One of the entries in Settings' side drawer, such as Panel, Edge handle or Lock screen, each opening its own page.
+_Avoid_: Page, category, screen
+
+**Tab**:
+One part of a Section with a lot in it, chosen from the row under Settings' search bar, such as the Edge handle's Gestures or Look. Choosing one swaps what the Section shows.
+_Avoid_: Sub-page, sub-section, chip

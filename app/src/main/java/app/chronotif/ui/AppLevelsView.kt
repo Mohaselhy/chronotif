@@ -9,8 +9,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -21,7 +19,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.BaseAdapter
@@ -41,114 +38,73 @@ import app.chronotif.core.Level
 import java.util.concurrent.Executors
 
 /**
- * Settings → Panel → App levels (ADR 0031): the Priority time limit, then every app, the ones given
- * a level first, searchable. An app's page sets its level and its seen channels' own levels. It's a
- * page of its own, not a Settings section, so the long app list recycles its rows and loads labels
- * and icons off the main thread.
+ * Settings → Panel → App levels (ADR 0031), the Panel's Tab that lists apps: the Priority time
+ * limit, then every app, the ones given a level first, searchable. An app's page sets its level and
+ * its seen channels' own levels, in the same place, and Back returns to the list. The list is a
+ * ListView, not a Settings page's ScrollView, so a phone with hundreds of apps recycles their rows,
+ * and labels and icons load off the main thread. Settings puts the page's top (its title and any
+ * notice) above the list with [setTop].
  */
-class AppLevelsActivity : Activity() {
+class AppLevelsView(
+    private val host: Activity,
+    private val c: M3,
+    /** Told when an app's page opens (true) or closes, so Back can return to the list. */
+    private val onPage: (Boolean) -> Unit,
+) : FrameLayout(host) {
 
     /** One app in one profile: a launcher entry, or an app that only ever posted notifications. */
     private class App(val appId: String, val label: String, val pkg: String, val user: android.os.UserHandle, val work: Boolean)
 
-    private val c by lazy { M3(this) }
     private val source = CardSource.Real
-    private lateinit var root: FrameLayout
+    private val topSlot = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
+    private val search = searchField()
     private lateinit var list: ListView
-    private lateinit var search: EditText
     private var apps: List<App> = emptyList()
     private var shown: List<Any> = emptyList()
+    private var loaded = false
     /** The app whose page is open, or null on the list. */
     private var open: App? = null
 
-    override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(base)
-        // Light or dark as Settings is.
-        val night = when (Prefs.settingsTheme) {
-            Prefs.THEME_LIGHT -> android.content.res.Configuration.UI_MODE_NIGHT_NO
-            Prefs.THEME_DARK -> android.content.res.Configuration.UI_MODE_NIGHT_YES
-            else -> return
+    /** On an app's page rather than the list. */
+    val onApp get() = open != null
+
+
+    /** [v] above the list's own header: the page's title and anything Settings shows on every Panel Tab. */
+    fun setTop(v: View) {
+        (v.parent as? ViewGroup)?.removeView(v)
+        topSlot.removeAllViews()
+        topSlot.addView(v, Ui.lp())
+    }
+
+    /** Shows the list, reading the apps the first time and their levels each time. */
+    fun refresh() {
+        if (!loaded) {
+            loaded = true
+            load()
         }
-        applyOverrideConfiguration(android.content.res.Configuration().apply {
-            uiMode = (base.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or night
-        })
+        filter()
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        Ui.edgeToEdge(window)
-        window.decorView.setBackgroundColor(c.surface)
-        val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-            android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (c.dark) 0 else light, light)
-        root = FrameLayout(this)
-        root.setOnApplyWindowInsetsListener { v, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
-        setContentView(root)
-        search = searchField()
-        list = ListView(this).apply {
-            divider = null
-            selector = ColorDrawable(0)
-            isVerticalScrollBarEnabled = false
-            clipToPadding = false
-            setPadding(dp(16), 0, dp(16), dp(32))
-            addHeaderView(header(), null, false)
-            adapter = rows
-            setOnItemClickListener { _, _, i, _ -> (shown.getOrNull(i - headerViewsCount) as? App)?.let(::showApp) }
-        }
-        showList()
-        load()
-    }
-
-    /** Back from an app's page returns to the list; on the list, Android's own Back leaves. */
-    private val backToList = if (Build.VERSION.SDK_INT >= 33) android.window.OnBackInvokedCallback { back() } else null
-
-    private fun back() {
-        if (open != null) showList() else finish()
-    }
-
-    private fun updateBack(onPage: Boolean) {
-        if (Build.VERSION.SDK_INT < 33) return
-        val cb = backToList ?: return
-        if (onPage) onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb)
-        else onBackInvokedDispatcher.unregisterOnBackInvokedCallback(cb)
-    }
-
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        // Before Android 13, Back arrives as a key.
-        if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK && open != null) {
-            if (event.action == android.view.KeyEvent.ACTION_UP && !event.isCanceled) back()
-            return true
-        }
-        return super.dispatchKeyEvent(event)
-    }
-
-    override fun onPause() {
-        super.onPause()
-        // Levels change what the panel shows; the next open builds it afresh.
-        Panel.drop()
+    /** Room at the bottom for the keyboard, as Settings' pages leave. */
+    fun setBottomInset(px: Int) {
+        list.setPadding(list.paddingLeft, list.paddingTop, list.paddingRight, dp(32) + px)
     }
 
     // --- The list
 
-    private fun showList() {
-        if (open != null) updateBack(false)
+    /** Back to the list from an app's page. */
+    fun showList() {
+        val wasOpen = open != null
         open = null
-        root.removeAllViews()
-        root.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(topBar(getString(R.string.app_levels)), Ui.lp(h = dp(64)))
-            addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
-        }, FrameLayout.LayoutParams(-1, -1))
+        removeAllViews()
+        addView(list, LayoutParams(-1, -1))
         filter()
+        if (wasOpen) onPage(false)
     }
 
     /** Launcher entries in every profile, and apps that posted without one, read off the main thread. */
     private fun load() {
-        val ctx = applicationContext
+        val ctx = host.applicationContext
         // Copied here: both change on the main thread whenever a notification posts.
         val known = SeenChannels.apps.toList() + Prefs.appLevels.keys
         io.execute {
@@ -181,7 +137,7 @@ class AppLevelsActivity : Activity() {
             val all = byId.values.sortedBy { AppMatch.fold(it.label) }
             main.post {
                 gone.forEach(SeenChannels::forget)
-                if (isDestroyed) return@post
+                if (host.isDestroyed) return@post
                 apps = all
                 filter()
             }
@@ -220,7 +176,7 @@ class AppLevelsActivity : Activity() {
     }
 
     /** An app: its icon, its name, and its level when it isn't Normal. */
-    private inner class AppRow : LinearLayout(this@AppLevelsActivity) {
+    private inner class AppRow : LinearLayout(host) {
         val icon = ImageView(context)
         val name = text("", 16f, weight = 500).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         val level = text("", 13.5f, secondary = true)
@@ -256,30 +212,32 @@ class AppLevelsActivity : Activity() {
     }
 
     /** The time limit, a note on what levels do, and the search field, above the apps. */
-    private fun header(): View = LinearLayout(this).apply {
+    private fun header(): View = LinearLayout(host).apply {
         orientation = LinearLayout.VERTICAL
         val group = SettingGroup(context, c)
         group.addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(14), dp(18), dp(14))
+            // Settings' search finds it by this, as it does a page's titled rows.
+            tag = R.string.priority_limit
             addView(text(getString(R.string.priority_limit), 16f, weight = 500))
             addView(text(getString(R.string.priority_limit_desc), 13.5f, secondary = true), gap(3))
             addView(limitChoices(), gap(12))
         }, Ui.lp())
-        addView(group, gap(8))
+        addView(group, gap(16))
         addView(text(getString(R.string.app_levels_note), 13f, secondary = true).apply { setPadding(dp(4), 0, dp(4), 0) }, gap(12))
         addView(searchBar(), LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(20); bottomMargin = dp(4) })
     }
 
     /** 4 hours, 24 hours, 3 days, Never: one picked, as Settings' other segmented rows. */
     private fun limitChoices(): View {
-        val row = LinearLayout(this).apply {
+        val row = LinearLayout(host).apply {
             orientation = LinearLayout.HORIZONTAL
             dividerDrawable = GradientDrawable().apply { setSize(dp(2), 0) }
             showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
         }
         val labels = listOf(R.string.priority_limit_4h, R.string.priority_limit_24h, R.string.priority_limit_3d, R.string.priority_limit_never)
-        val check = getDrawable(R.drawable.ic_check)!!.mutate()
+        val check = host.getDrawable(R.drawable.ic_check)!!.mutate()
         val views = labels.map { l ->
             text(getString(l), 14f, weight = 500).apply {
                 gravity = Gravity.CENTER
@@ -317,10 +275,10 @@ class AppLevelsActivity : Activity() {
     // --- An app's page
 
     private fun showApp(a: App) {
-        if (open == null) updateBack(true)
+        val wasOpen = open != null
         open = a
         hideKeyboard()
-        val body = LinearLayout(this).apply {
+        val body = LinearLayout(host).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), 0, dp(16), dp(32))
         }
@@ -328,7 +286,7 @@ class AppLevelsActivity : Activity() {
             body.removeAllViews()
             val level = source.appLevel(a.appId)
             body.addView(heading(getString(R.string.app_level_this_app)))
-            val group = SettingGroup(this, c)
+            val group = SettingGroup(host, c)
             for (l in Level.entries) {
                 group.addView(choiceRow(getString(levelLabel(l)), getString(levelDescription(l)), l == level) {
                     if (l != level) source.setAppLevel(a.appId, l)
@@ -340,7 +298,7 @@ class AppLevelsActivity : Activity() {
             body.addView(heading(getString(R.string.app_level_channels)))
             if (channels.isNotEmpty()) {
                 val excluded = level == Level.EXCLUDED
-                val chGroup = SettingGroup(this, c)
+                val chGroup = SettingGroup(host, c)
                 for (ch in channels) {
                     val own = source.channelLevel(a.appId, ch.id)
                     val trailing = own?.let { getString(levelLabel(it)) } ?: getString(R.string.level_same_as_app)
@@ -355,16 +313,17 @@ class AppLevelsActivity : Activity() {
             body.addView(text(getString(note), 13f, secondary = true).apply { setPadding(dp(4), 0, dp(4), 0) }, gap(12))
         }
         render()
-        root.removeAllViews()
+        removeAllViews()
         val title = if (a.work) getString(R.string.app_levels_work, a.label) else a.label
-        root.addView(LinearLayout(this).apply {
+        addView(LinearLayout(host).apply {
             orientation = LinearLayout.VERTICAL
             addView(topBar(title), Ui.lp(h = dp(64)))
             addView(ScrollView(context).apply {
                 isVerticalScrollBarEnabled = false
                 addView(body)
             }, LinearLayout.LayoutParams(-1, 0, 1f))
-        }, FrameLayout.LayoutParams(-1, -1))
+        }, LayoutParams(-1, -1))
+        if (!wasOpen) onPage(true)
     }
 
     private fun pickChannelLevel(a: App, ch: SeenChannels.Channel, own: Level?, app: Level, done: () -> Unit) {
@@ -372,7 +331,7 @@ class AppLevelsActivity : Activity() {
         val labels = options.map { l ->
             if (l == null) getString(R.string.level_same_as_app_named, getString(levelLabel(app))) else getString(levelLabel(l))
         }
-        android.app.AlertDialog.Builder(this)
+        android.app.AlertDialog.Builder(host)
             .setTitle(ch.name)
             .setSingleChoiceItems(labels.toTypedArray(), options.indexOf(own)) { d, i ->
                 d.dismiss()
@@ -385,7 +344,7 @@ class AppLevelsActivity : Activity() {
 
     // --- Pieces
 
-    private fun topBar(title: String) = LinearLayout(this).apply {
+    private fun topBar(title: String) = LinearLayout(host).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(8), 0, dp(16), 0)
@@ -395,7 +354,7 @@ class AppLevelsActivity : Activity() {
             scaleType = ImageView.ScaleType.CENTER
             background = Ui.pressable(0, dp(24).toFloat(), c.ripple)
             contentDescription = getString(R.string.close)
-            setOnClickListener { back() }
+            setOnClickListener { showList() }
         }, LinearLayout.LayoutParams(dp(48), dp(48)))
         addView(text(title, 22f).apply {
             maxLines = 1
@@ -409,7 +368,7 @@ class AppLevelsActivity : Activity() {
     }
 
     /** A row picked from a set: its name, what it does, and a check when it's the one set. */
-    private fun choiceRow(title: String, desc: String, on: Boolean, onClick: () -> Unit) = LinearLayout(this).apply {
+    private fun choiceRow(title: String, desc: String, on: Boolean, onClick: () -> Unit) = LinearLayout(host).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(18), dp(14), dp(18), dp(14))
@@ -429,7 +388,7 @@ class AppLevelsActivity : Activity() {
     }
 
     /** A row with a value beside its name, greyed when [enabled] is false. */
-    private fun valueRow(title: String, value: String, enabled: Boolean, onClick: () -> Unit) = LinearLayout(this).apply {
+    private fun valueRow(title: String, value: String, enabled: Boolean, onClick: () -> Unit) = LinearLayout(host).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(18), dp(14), dp(18), dp(14))
@@ -440,7 +399,7 @@ class AppLevelsActivity : Activity() {
         if (enabled) setOnClickListener { onClick() }
     }
 
-    private fun searchField() = EditText(this).apply {
+    private fun searchField() = EditText(host).apply {
         background = null
         hint = getString(R.string.app_levels_search)
         setHintTextColor(c.textSecondary)
@@ -456,7 +415,7 @@ class AppLevelsActivity : Activity() {
         })
     }
 
-    private fun searchBar() = LinearLayout(this).apply {
+    private fun searchBar() = LinearLayout(host).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         background = Ui.rounded(c.high, dp(26).toFloat())
@@ -468,15 +427,15 @@ class AppLevelsActivity : Activity() {
         addView(search, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(16) })
         setOnClickListener {
             search.requestFocus()
-            getSystemService(InputMethodManager::class.java).showSoftInput(search, 0)
+            host.getSystemService(InputMethodManager::class.java).showSoftInput(search, 0)
         }
     }
 
     private fun hideKeyboard() {
-        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(search.windowToken, 0)
+        host.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(search.windowToken, 0)
     }
 
-    private fun text(s: CharSequence, sp: Float, weight: Int = 400, secondary: Boolean = false) = TextView(this).apply {
+    private fun text(s: CharSequence, sp: Float, weight: Int = 400, secondary: Boolean = false) = TextView(host).apply {
         text = s
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
         if (weight != 400) typeface = Typeface.create(Typeface.DEFAULT, weight, false)
@@ -489,7 +448,7 @@ class AppLevelsActivity : Activity() {
     /** [a]'s icon, badged for a work profile, loaded off the main thread and kept for the next bind. */
     private fun iconOf(a: App, done: (Drawable) -> Unit) {
         icons.get(a.appId)?.let { return done(it) }
-        val ctx = applicationContext
+        val ctx = host.applicationContext
         io.execute {
             val pm = ctx.packageManager
             val d = runCatching {
@@ -503,6 +462,29 @@ class AppLevelsActivity : Activity() {
             }
         }
     }
+
+    // After every property above, which the list and its adapter use.
+    init {
+        val head = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(topSlot, Ui.lp())
+            addView(header(), Ui.lp())
+        }
+        list = ListView(host).apply {
+            divider = null
+            selector = ColorDrawable(0)
+            isVerticalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(dp(16), 0, dp(16), dp(32))
+            addHeaderView(head, null, false)
+            adapter = rows
+            setOnItemClickListener { _, _, i, _ -> (shown.getOrNull(i - headerViewsCount) as? App)?.let(::showApp) }
+        }
+        showList()
+    }
+
+    private fun getString(id: Int) = host.getString(id)
+    private fun getString(id: Int, vararg args: Any) = host.getString(id, *args)
 
     private companion object {
         /** UIDs per Android user; an appId keeps only the user's number. */

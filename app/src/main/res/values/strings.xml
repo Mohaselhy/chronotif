@@ -99,6 +99,10 @@
     <string name="enabled_desc">Turn off to hide the edge handle, status-bar swipe and lock-screen view without changing their settings. You can still open the panel from the Quick Settings tile.</string>
     <string name="setup_permissions">Permissions</string>
     <string name="setup_general">General</string>
+    <!-- The Tabs of a settings section with a lot in it, chosen from the row under the search bar. -->
+    <string name="settings_tab_general">General</string>
+    <string name="settings_tab_finds">Finds</string>
+    <string name="settings_tab_can_do">Can do</string>
     <string name="setup_about">Privacy and about</string>
     <string name="setup_tips">Tips</string>
     <string name="setup_tutorial">Tutorial</string>
@@ -334,6 +338,7 @@
     <string name="animation_relaxed">Relaxed</string>
     <string name="settings_keywords_animation_speed">animation motion slow fast transition</string>
     <string name="settings_keywords_app_levels" translatable="false">priority quiet excluded exclude hide mute silence important pin top favourite channel block</string>
+    <string name="settings_keywords_priority_limit" translatable="false">priority time limit how long stays expire hours days</string>
     <string name="settings_keywords_lock_mode">lockscreen keyguard</string>
     <string name="settings_keywords_lock_privacy">private hide privacy</string>
     <string name="settings_keywords_lock_double_tap">screen off turn off gesture wake</string>

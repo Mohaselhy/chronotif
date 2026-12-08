@@ -385,6 +385,14 @@ object Prefs {
         get() = sp.getString("settings_section_name", null)
         set(v) = sp.edit().putString("settings_section_name", v).apply()
 
+    /**
+     * The Tab last open in a settings section, by the name of its title's string resource, so a
+     * Tab added or moved later doesn't land on the wrong one.
+     */
+    fun settingsTab(section: String): String? = sp.getString("settings_tab_$section", null)
+
+    fun setSettingsTab(section: String, tab: String) = sp.edit().putString("settings_tab_$section", tab).apply()
+
     /** Settings in light or dark: one of the THEME_ constants. */
     var settingsTheme: Int
         get() = sp.getInt("settings_theme", THEME_SYSTEM)

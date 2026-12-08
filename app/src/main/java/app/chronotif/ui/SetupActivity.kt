@@ -57,25 +57,36 @@ import kotlin.math.abs
 /**
  * Setup and settings, not needed in daily use. Each section is its own page, and a drawer lists the
  * sections in groups. On a narrow screen the page has the full width and the drawer slides in over
- * it from the menu button; on a wide one the drawer stays open beside the page. Settings reopen on
- * the last section, or on General while a permission is missing.
+ * it from the menu button; on a wide one the drawer stays open beside the page. A section with a
+ * lot in it splits into Tabs, picked from a row of chips under the search bar, each showing only
+ * its own settings. Settings reopen on the last section and its last Tab, or on General while a
+ * permission is missing.
  *
  * The look is Material 3: settings sit in rows joined into rounded groups, in colours built from
- * the Accent colour ([M3]). General starts with the setup checklist, and Search with its own ([SearchSetup]).
+ * the Accent colour ([M3]). General starts with the setup checklist, and Search's General Tab with its own ([SearchSetup]).
  */
 @Suppress("SetTextI18n")
 class SetupActivity : Activity() {
 
-    private enum class Section(val title: Int, val icon: Int) {
+    /**
+     * A drawer entry and its page. A section with a lot in it splits into [tabs], each a string
+     * naming the Tab; the row under the search bar picks one, and only its settings show.
+     */
+    private enum class Section(val title: Int, val icon: Int, val tabs: List<Int> = emptyList()) {
         GENERAL(R.string.setup_general, R.drawable.ic_section_general),
         TUTORIAL(R.string.setup_tutorial, R.drawable.ic_section_tutorial),
         TIPS(R.string.setup_tips, R.drawable.ic_section_tips),
-        PANEL(R.string.setup_panel, R.drawable.ic_section_panel),
-        APPEARANCE(R.string.setup_appearance, R.drawable.ic_section_appearance),
-        HANDLE(R.string.handle_enabled, R.drawable.ic_section_handle),
+        PANEL(R.string.setup_panel, R.drawable.ic_section_panel,
+            listOf(R.string.settings_tab_general, R.string.header_title, R.string.app_levels)),
+        APPEARANCE(R.string.setup_appearance, R.drawable.ic_section_appearance,
+            listOf(R.string.appearance_style, R.string.appearance_backdrop, R.string.appearance_cards)),
+        HANDLE(R.string.handle_enabled, R.drawable.ic_section_handle,
+            listOf(R.string.handle_gestures, R.string.handle_look, R.string.handle_colours, R.string.handle_placement)),
         SWIPE(R.string.status_swipe_title, R.drawable.ic_section_swipe),
-        LOCK(R.string.setup_lock, R.drawable.ic_lock),
-        SEARCH(R.string.setup_search, R.drawable.ic_search),
+        LOCK(R.string.setup_lock, R.drawable.ic_lock,
+            listOf(R.string.settings_tab_general, R.string.lock_clock, R.string.lock_shortcuts)),
+        SEARCH(R.string.setup_search, R.drawable.ic_search,
+            listOf(R.string.settings_tab_general, R.string.settings_tab_finds, R.string.settings_tab_can_do)),
         UPDATES(R.string.setup_updates, R.drawable.ic_section_updates),
         ABOUT(R.string.setup_about, R.drawable.ic_section_about),
         FEEDBACK(R.string.setup_feedback, R.drawable.ic_section_feedback),
@@ -85,6 +96,12 @@ class SetupActivity : Activity() {
     /** The open section's page content. */
     private lateinit var body: LinearLayout
     private lateinit var page: ScrollView
+    /** The open section's Tabs, under the search bar; gone for a section without them. */
+    private lateinit var tabScroll: android.widget.HorizontalScrollView
+    private lateinit var tabRow: LinearLayout
+    /** Panel's App levels Tab, in place of [page]: a list that recycles its rows. Made when first opened. */
+    private var appLevels: AppLevelsView? = null
+    private lateinit var pageHolder: FrameLayout
     /** Where the setting helpers add their rows: a [SettingGroup], or [body] between groups. */
     private lateinit var target: LinearLayout
     /** The sections, full height: over the page on a narrow screen, beside it on a wide one. */
@@ -96,6 +113,9 @@ class SetupActivity : Activity() {
     private var wide = false
     private var expanded = false
     private var current = Section.GENERAL
+    /** The open Tab of [current], or 0 for a section without Tabs. */
+    private var tab = 0
+    private var imeInset = 0
     private val refreshers = ArrayList<() -> Unit>()
     private val isXiaomi = Build.MANUFACTURER.equals("xiaomi", true) ||
         Build.BRAND.lowercase() in setOf("xiaomi", "redmi", "poco")
@@ -163,7 +183,9 @@ class SetupActivity : Activity() {
                 addView(searchBar(), Ui.lp(h = dp(56)).apply {
                     setMargins(dp(12), dp(8), dp(12), dp(4))
                 })
-                addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
+                addView(tabBar(), Ui.lp())
+                pageHolder = FrameLayout(context).apply { addView(page, FrameLayout.LayoutParams(-1, -1)) }
+                addView(pageHolder, LinearLayout.LayoutParams(-1, 0, 1f))
             }, FrameLayout.LayoutParams(-1, -1))
             addView(searchLayer(), FrameLayout.LayoutParams(-1, -1))
         }
@@ -204,6 +226,8 @@ class SetupActivity : Activity() {
             val ime = maxOf(0, insets.getInsets(WindowInsets.Type.ime()).bottom - bars.bottom)
             searchLayer.setPadding(0, 0, 0, ime)
             page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, ime)
+            imeInset = ime
+            appLevels?.setBottomInset(ime)
             insets
         }
         setContentView(root)
@@ -274,7 +298,7 @@ class SetupActivity : Activity() {
         updateBack()
     }
 
-    private fun backCloses() = supportSheet != null || searching || (!wide && expanded)
+    private fun backCloses() = supportSheet != null || searching || (!wide && expanded) || appLevels?.onApp == true
 
     /** Back stays in settings: it closes something, or it's the first of the two that leave. */
     private fun backStays() = backCloses() || !leaveArmed
@@ -284,6 +308,7 @@ class SetupActivity : Activity() {
             supportSheet != null -> closeSupportSheet()
             searching -> closeSearch()
             !wide && expanded -> expand(false)
+            appLevels?.onApp == true -> appLevels?.showList()
             else -> armLeave()
         }
     }
@@ -554,12 +579,16 @@ class SetupActivity : Activity() {
         Appearance.Accent.PURPLE to R.string.colour_purple,
         Appearance.Accent.CUSTOM to R.string.accent_custom,
     )
+    private val priorityLimits = listOf(R.string.priority_limit_4h, R.string.priority_limit_24h, R.string.priority_limit_3d, R.string.priority_limit_never)
     private val lockModes = listOf(R.string.lock_off, R.string.lock_new, R.string.lock_any)
     private val dateAligns = listOf(R.string.header_align_top, R.string.header_align_center, R.string.header_align_bottom)
 
     // --- Pages ---
 
-    private fun show(s: Section) {
+    /** Builds section [s]'s page, showing [t] if it has Tabs: the one picked, else the one last open. */
+    private fun show(s: Section, t: Int = savedTab(s)) {
+        tab = t
+        renderTabs(s)
         body.removeAllViews()
         refreshers.clear()
         pendingPermission.clear()
@@ -570,7 +599,35 @@ class SetupActivity : Activity() {
         build(s)
         refreshers.forEach { it() }
         reshapeGroups()
+        if (s == Section.PANEL && tab == R.string.app_levels) showAppLevels() else showPage()
         page.scrollTo(0, 0)
+    }
+
+    /** The App levels list in place of the page, with the page's title and notice above it. */
+    private fun showAppLevels() {
+        // Kept once made, so coming back to the Tab doesn't read every app again.
+        val list = appLevels ?: AppLevelsView(this, c) { updateBack() }.also { appLevels = it }
+        list.setBottomInset(imeInset)
+        if (list.parent == null) pageHolder.addView(list, FrameLayout.LayoutParams(-1, -1))
+        // Its own rows have the page's side margins already.
+        body.setPadding(0, 0, 0, 0)
+        list.setTop(body)
+        list.showList()
+        list.refresh()
+        page.visibility = View.GONE
+    }
+
+    private fun showPage() {
+        if (body.parent !== page) {
+            (body.parent as? ViewGroup)?.removeView(body)
+            body.setPadding(dp(16), 0, dp(16), dp(32))
+            page.addView(body)
+        }
+        appLevels?.let {
+            if (it.onApp) it.showList()
+            pageHolder.removeView(it)
+        }
+        page.visibility = View.VISIBLE
     }
 
     private fun build(s: Section) {
@@ -591,6 +648,61 @@ class SetupActivity : Activity() {
         }
     }
 
+    /** The Tab of [s] last open, or its first; 0 for a section without Tabs. */
+    private fun savedTab(s: Section): Int {
+        val name = Prefs.settingsTab(s.name)
+        return s.tabs.firstOrNull { resources.getResourceEntryName(it) == name } ?: s.tabs.firstOrNull() ?: 0
+    }
+
+    private fun selectTab(t: Int) {
+        if (t == tab) return
+        Prefs.setSettingsTab(current.name, resources.getResourceEntryName(t))
+        show(current, t)
+    }
+
+    /**
+     * The Tab row: fixed under the search bar so it stays in reach while a Tab scrolls. Changed by
+     * a tap only, since a sideways swipe would fight the pages' sliders.
+     */
+    private fun tabBar(): View {
+        tabRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(4), dp(16), dp(8))
+        }
+        tabScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(tabRow)
+            visibility = View.GONE
+        }
+        return tabScroll
+    }
+
+    /** The chips for [s]'s Tabs, the open one filled in the accent colour. */
+    private fun renderTabs(s: Section) {
+        tabRow.removeAllViews()
+        tabScroll.visibility = if (s.tabs.isEmpty()) View.GONE else View.VISIBLE
+        var picked: View? = null
+        s.tabs.forEachIndexed { i, t ->
+            val on = t == tab
+            val chip = text(getString(t), 14f, weight = if (on) 600 else 500).apply {
+                gravity = Gravity.CENTER
+                minHeight = dp(40)
+                maxLines = 1
+                setPadding(dp(18), 0, dp(18), 0)
+                setTextColor(if (on) c.onPrimary else c.text)
+                background = c.pressable(if (on) c.primary else c.high, dp(20).toFloat())
+                isSelected = on
+                setTag(R.id.settings_tab, t)
+                setOnClickListener { selectTab(t) }
+            }
+            tabRow.addView(chip, Ui.lp(-2).apply { if (i > 0) marginStart = dp(8) })
+            if (on) picked = chip
+        }
+        // The open Tab in view, for a row wider than the screen.
+        picked?.let { v -> tabScroll.post { tabScroll.requestChildRectangleOnScreen(tabRow, android.graphics.Rect(v.left, 0, v.right, v.height), false) } }
+    }
+
     private fun reshapeGroups() {
         for (i in 0 until body.childCount) (body.getChildAt(i) as? SettingGroup)?.reshape()
     }
@@ -598,7 +710,7 @@ class SetupActivity : Activity() {
     /** Builds [current] again where it was scrolled to, after a change its previews show. */
     private fun reshow() {
         val y = page.scrollY
-        show(current)
+        show(current, tab)
         page.post { page.scrollTo(0, y) }
         renderDrawer()
     }
@@ -823,8 +935,18 @@ class SetupActivity : Activity() {
     }
 
     private fun panel() {
+        // On every Tab while it applies: Back failing over the home screen isn't one Tab's matter.
         sidebarNotice()
-        header()
+        if (tab == R.string.header_title) {
+            header()
+            return
+        }
+        // The list itself is [AppLevelsView], put in place of the page by [show]. Back from Android's
+        // settings or the Panel, where a card's Preview sets levels, it shows them as they are now.
+        if (tab == R.string.app_levels) {
+            refreshers += { appLevels?.refresh() }
+            return
+        }
         group {
             item(null, getString(R.string.tile_hint), content = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -847,7 +969,6 @@ class SetupActivity : Activity() {
                 Prefs.animationSpeed = it
             }
         }
-        appLevels()
     }
 
     /**
@@ -884,7 +1005,7 @@ class SetupActivity : Activity() {
                 addView(button(getString(R.string.open_panel), filled = false) { Panel.open(context) })
             })
         }
-        group {
+        if (tab == R.string.appearance_style) group {
             tiles(R.string.appearance_style,
                 styles.map { (style, name) -> getString(name) to { AppearancePreview.thumbnail(this, style) } },
                 columns = 4, selected = styles.indexOfFirst { it.first == Prefs.style },
@@ -894,7 +1015,7 @@ class SetupActivity : Activity() {
             }
         }
         val offered = Backdrop.offered(this)
-        group(R.string.appearance_backdrop) {
+        if (tab == R.string.appearance_backdrop) group(R.string.appearance_backdrop) {
             slider(R.string.appearance_blur, 100 / Appearance.BLUR_STEP, Prefs.blur / Appearance.BLUR_STEP,
                 label = { blurLabel(it * Appearance.BLUR_STEP) }, onDone = ::reshow) {
                 Prefs.blur = it * Appearance.BLUR_STEP
@@ -910,7 +1031,7 @@ class SetupActivity : Activity() {
             }
             item(null, getString(if (blurs) R.string.appearance_dim_blurred else R.string.appearance_dim_plain))
         }
-        group(R.string.appearance_cards) {
+        if (tab == R.string.appearance_cards) group(R.string.appearance_cards) {
             val glass = Prefs.finish == Appearance.Finish.GLASS
             segmented(R.string.appearance_finish, finishes.map { getString(it.second) },
                 finishes.indexOfFirst { it.first == Prefs.finish }, note = getString(R.string.appearance_finish_desc)) {
@@ -1026,27 +1147,30 @@ class SetupActivity : Activity() {
 
     private fun styleName() = getString(styles.firstOrNull { it.first == Prefs.style }?.second ?: R.string.style_custom)
 
-    /** Priority, Normal, Quiet or Excluded, by app or channel, on a page of its own (ADR 0031). */
-    private fun appLevels() {
-        group {
-            item(R.string.app_levels, getString(R.string.app_levels_desc)) {
-                startActivity(Intent(this, AppLevelsActivity::class.java))
-            }
+    private fun handle() {
+        when (tab) {
+            R.string.handle_gestures -> handleGestures()
+            R.string.handle_look -> handleLook()
+            R.string.handle_colours -> handleColours()
+            R.string.handle_placement -> handlePlacement()
         }
     }
 
-    private fun handle() {
+    /** The handle's switch, then what each Handle gesture does (ADR 0022). */
+    private fun handleGestures() {
         group {
             toggle(R.string.handle_enabled, R.string.handle_enabled_desc, { Prefs.handleEnabled }) {
                 Prefs.handleEnabled = it
                 applyHandle()
             }
         }
-        // What each Handle gesture does (ADR 0022).
         group(R.string.handle_gestures) {
             app.chronotif.core.HandleGesture.entries.forEach { gestureRow(it) }
         }
         footnote(getString(R.string.handle_gestures_desc))
+    }
+
+    private fun handleLook() {
         group(R.string.handle_look) {
             segmented(R.string.handle_side, listOf(getString(R.string.side_left), getString(R.string.side_right)),
                 if (Prefs.handleRight) 1 else 0) {
@@ -1072,6 +1196,9 @@ class SetupActivity : Activity() {
                 applyHandle()
             }
         }
+    }
+
+    private fun handleColours() {
         group(R.string.handle_colours) {
             swatches(R.string.handle_colour, usualColours.map { EdgeHandle.idleColour(it.first) },
                 usualColours.map { it.second }, usualColours.indexOfFirst { it.first == Prefs.handleColour }) {
@@ -1085,6 +1212,9 @@ class SetupActivity : Activity() {
                 applyHandle()
             }
         }
+    }
+
+    private fun handlePlacement() {
         group(R.string.handle_placement) {
             slider(R.string.handle_position, 100, (Prefs.handleY * 100).toInt()) {
                 Prefs.handleY = it / 100f
@@ -1120,6 +1250,15 @@ class SetupActivity : Activity() {
     }
 
     private fun lock() {
+        when (tab) {
+            R.string.lock_clock -> lockClock()
+            R.string.lock_shortcuts -> lockShortcuts()
+            else -> lockGeneral()
+        }
+    }
+
+    /** When the lock-screen view shows, what it hides, Double-tap to sleep and the fingerprint fit. */
+    private fun lockGeneral() {
         group {
             tiles(R.string.lock_mode, lockModes.map { getString(it) to null },
                 columns = 3, selected = Prefs.lockMode) { Prefs.lockMode = it }
@@ -1138,8 +1277,6 @@ class SetupActivity : Activity() {
             // Back from fitting or removing the fit: show which it is now.
             refreshers += { if (current == Section.LOCK && fitted != Prefs.fingerprintTop > 0f) body.post { reshow() } }
         }
-        lockClock()
-        lockShortcuts()
     }
 
     /** Where the lock-screen view's clock rests and how big it is (ADR 0036), over a preview that follows. */
@@ -1303,6 +1440,15 @@ class SetupActivity : Activity() {
     }
 
     private fun search() {
+        when (tab) {
+            R.string.settings_tab_finds -> searchFinds()
+            R.string.settings_tab_can_do -> searchCanDo()
+            else -> searchGeneral()
+        }
+    }
+
+    /** The checklist, how Search opens and where it sends the web, and where its look is set. */
+    private fun searchGeneral() {
         searchChecklist()
         group {
             toggle(R.string.search_pull_down, R.string.search_pull_down_desc, { Prefs.pullDownSearch }) {
@@ -1321,7 +1467,10 @@ class SetupActivity : Activity() {
                 addView(button(getString(R.string.search_look_open), filled = false) { select(Section.APPEARANCE) })
             })
         }
-        group(R.string.search_finds) {
+    }
+
+    private fun searchFinds() {
+        group {
             permissionToggle(R.string.search_find_contacts, R.string.search_find_contacts_desc,
                 android.Manifest.permission.READ_CONTACTS, { Prefs.searchContacts }) { Prefs.searchContacts = it }
             permissionToggle(R.string.search_calls, R.string.search_calls_desc,
@@ -1334,8 +1483,11 @@ class SetupActivity : Activity() {
                 android.Manifest.permission.READ_CALENDAR, { Prefs.searchCalendar }) { Prefs.searchCalendar = it }
             filesToggle()
         }
-        // The settings first; what Search can do is reference, below them.
-        group(R.string.search_can_do) {
+    }
+
+    /** What Search can do, as reference: no settings, so it's a Tab of its own after them. */
+    private fun searchCanDo() {
+        group {
             listOf(
                 R.string.search_can_apps to R.string.search_can_apps_desc,
                 R.string.search_can_math to R.string.search_can_math_desc,
@@ -1573,9 +1725,13 @@ class SetupActivity : Activity() {
 
     // --- Search ---
 
-    /** One searchable setting: a row on a section's page, or the page itself (no [title] row). */
+    /**
+     * One searchable setting: a row on a section's page, or the page itself (no [title] row), on
+     * its [tab], or 0 for a row every Tab shows.
+     */
     private class Entry(
         val section: Section,
+        val tab: Int,
         val title: Int?,
         val label: String,
         val path: String,
@@ -1784,6 +1940,7 @@ class SetupActivity : Activity() {
             var section = Section.GENERAL
             var sectionStart = 0
             var sectionKeywords: String? = null
+            var tab = 0
             var heading: Int? = null
             var groupShown = true
             while (p.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
@@ -1793,6 +1950,14 @@ class SetupActivity : Activity() {
                             section = Section.valueOf(p.getAttributeValue(null, "name"))
                             sectionStart = out.size
                             sectionKeywords = res("keywords")?.let(::getString)
+                        }
+                        "tab" -> {
+                            tab = res("title")?.takeIf { it in section.tabs } ?: error("A tab its section lacks in settings_search.xml")
+                            res("keywords")?.let { keywords ->
+                                val name = getString(tab)
+                                val other = listOfNotNull(getString(section.title), res("summary")?.let(::getString), getString(keywords))
+                                out += Entry(section, tab, null, name, getString(section.title), SettingMatch.Doc(name, other.joinToString(" ")))
+                            }
                         }
                         "group" -> {
                             heading = res("heading")
@@ -1817,12 +1982,16 @@ class SetupActivity : Activity() {
                             }
                             val sectionName = getString(section.title)
                             val headingName = heading?.let(::getString)
-                            val path = if (headingName != null) "$sectionName › $headingName" else sectionName
-                            val other = listOfNotNull(sectionName, headingName, desc, res("keywords")?.let(::getString)).joinToString(" ")
-                            out += Entry(section, title, label, path, SettingMatch.Doc(label, other))
+                            // Where to find it: the Tab when the section has them, else the group.
+                            val place = if (tab != 0) getString(tab) else headingName
+                            val path = if (place != null) "$sectionName › $place" else sectionName
+                            val other = listOfNotNull(sectionName, place, headingName, desc, res("keywords")?.let(::getString))
+                                .distinct().joinToString(" ")
+                            out += Entry(section, tab, title, label, path, SettingMatch.Doc(label, other))
                         }
                     }
                     org.xmlpull.v1.XmlPullParser.END_TAG -> when (p.name) {
+                        "tab" -> tab = 0
                         "group" -> {
                             heading = null
                             groupShown = true
@@ -1831,7 +2000,7 @@ class SetupActivity : Activity() {
                         "section" -> {
                             val name = getString(section.title)
                             if (out.subList(sectionStart, out.size).none { it.label == name }) {
-                                out.add(sectionStart, Entry(section, null, name, getString(R.string.settings_search_page),
+                                out.add(sectionStart, Entry(section, 0, null, name, getString(R.string.settings_search_page),
                                     SettingMatch.Doc(name, sectionKeywords ?: "")))
                             }
                         }
@@ -1862,6 +2031,7 @@ class SetupActivity : Activity() {
             R.string.header_short_names -> onOff(Prefs.headerShortNames)
             R.string.header_settings -> onOff(Prefs.headerSettings)
             R.string.swipe_to_clear -> onOff(Prefs.swipeToClear)
+            R.string.priority_limit -> priorityLimits.getOrNull(Prefs.PRIORITY_LIMITS.indexOf(Prefs.priorityLimitHours))?.let(::getString)
             R.string.appearance_style -> styleName()
             R.string.appearance_finish -> picked(finishes, Prefs.finish)
             R.string.appearance_card_colour -> picked(cardColours, Prefs.cardColour)
@@ -1898,9 +2068,11 @@ class SetupActivity : Activity() {
         }
     }
 
-    /** Every search result's section, title and value, for a test to hold the index to the pages. */
-    internal fun searchIndex(): List<Triple<String, Int?, String?>> =
-        buildIndex().map { Triple(it.section.name, it.title, valueOf(it)) }
+    /** A search result as a test holds it to the pages: its section, Tab (0 on every Tab), title and value. */
+    internal data class IndexRow(val section: String, val tab: Int, val title: Int?, val value: String?)
+
+    internal fun searchIndex(): List<IndexRow> =
+        buildIndex().map { IndexRow(it.section.name, it.tab, it.title, valueOf(it)) }
 
     /** Result rows, made once and reused, so typing only rebinds them. */
     private class ResultRow(val view: LinearLayout, val icon: ImageView, val label: TextView, val path: TextView, val value: TextView)
@@ -1986,12 +2158,13 @@ class SetupActivity : Activity() {
         }
     }
 
-    /** Opens a result's page, scrolled to its row, which flashes so the eye finds it. */
+    /** Opens a result's page and Tab, scrolled to its row, which flashes so the eye finds it. */
     private fun pick(e: Entry) {
         closeSearch()
-        if (e.section != current) {
+        if (e.section != current || (e.tab != 0 && e.tab != tab)) {
             current = e.section
             Prefs.settingsSection = e.section.name
+            if (e.tab != 0) Prefs.setSettingsTab(e.section.name, resources.getResourceEntryName(e.tab))
             show(e.section)
             renderDrawer()
         }
@@ -2054,6 +2227,8 @@ class SetupActivity : Activity() {
      * add their rows to it.
      */
     private fun group(heading: Int? = null, block: () -> Unit): SettingGroup {
+        // The open Tab's chip already names it.
+        @Suppress("NAME_SHADOWING") val heading = heading?.takeIf { it != tab }
         if (heading != null) body.addView(text(getString(heading), 14f, weight = 600).apply {
             setTextColor(c.primary)
             setPadding(dp(16), 0, dp(16), 0)

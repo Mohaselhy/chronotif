@@ -71,10 +71,6 @@
             android:excludeFromRecents="true" />
 
         <activity
-            android:name=".ui.AppLevelsActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Chronotif.Setup" />
-        <activity
             android:name=".ui.SetupActivity"
             android:exported="true">
             <intent-filter>

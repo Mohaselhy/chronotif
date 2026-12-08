@@ -269,6 +269,7 @@ object Tutorial {
     /** Settings → Edge handle, offered by a step while no gesture does its [action]. */
     private fun gestures(action: HandleAction) = Extra(R.string.tutorial_gestures, null, { handleGesture(action) == null }) { ctx ->
         Prefs.settingsSection = "HANDLE"
+        Prefs.setSettingsTab("HANDLE", "handle_gestures")
         ctx.startActivity(android.content.Intent(ctx, app.chronotif.ui.SetupActivity::class.java)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
@@ -325,6 +326,7 @@ object Tutorial {
         }, triedNow = { ctx -> SearchSetup.left(ctx) == 0 },
             extras = listOf(Extra(R.string.tutorial_more_open, null, { true }) { ctx ->
                 Prefs.settingsSection = "SEARCH"
+                Prefs.setSettingsTab("SEARCH", "settings_tab_general")
                 ctx.startActivity(android.content.Intent(ctx, app.chronotif.ui.SetupActivity::class.java)
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             })),

@@ -48,14 +48,21 @@ class SearchChecklistTest {
 
     private fun SetupActivity.root() = window.decorView
 
-    /** Settings, moved to the Search page from the drawer. */
-    private fun openSearch(): SetupActivity {
+    /** Settings, moved to the Search page from the drawer, on its General Tab unless [tab] is given. */
+    private fun openSearch(tab: Int? = null): SetupActivity {
         val activity = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
         val name = activity.getString(R.string.setup_search)
         all(activity.root()).filterIsInstance<TextView>()
             .first { it.text.toString() == name && (it.parent as View).isClickable }
             .let { (it.parent as View).performClick() }
+        if (tab != null) activity.openTab(tab)
         return activity
+    }
+
+    /** Taps a Tab's chip in the row under the search bar. */
+    private fun SetupActivity.openTab(tab: Int) {
+        all(root()).first { it.getTag(R.id.settings_tab) == tab }.performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
     }
 
     private fun SetupActivity.tap(label: String) =
@@ -117,13 +124,14 @@ class SearchChecklistTest {
         val left = a.resources.getQuantityString(R.plurals.setup_steps_left, 5, 5)
         assertTrue(texts(a.root()).contains(left))
         assertTrue(texts(a.root()).contains(a.getString(R.string.search_setup_on)))
-        // The switch below follows: its row is the one whose title isn't inside the checklist.
+        // The switch on the Finds Tab follows.
+        a.openTab(R.string.settings_tab_finds)
         val switches = all(a.root()).filterIsInstance<M3Switch>()
         assertTrue("The Find contacts switch is on", switches.any { it.isChecked && rowTitle(it) == a.getString(R.string.search_find_contacts) })
     }
 
-    @Test fun `a switch below still asks for its permission`() {
-        val a = openSearch()
+    @Test fun `a switch on the Finds Tab still asks for its permission`() {
+        val a = openSearch(R.string.settings_tab_finds)
         val sw = all(a.root()).filterIsInstance<M3Switch>().first { rowTitle(it) == a.getString(R.string.search_calls) }
         generateSequence(sw.parent as View) { it.parent as? View }.first { it.isClickable }.performClick()
         a.grantLast(Manifest.permission.CALL_PHONE)
@@ -133,7 +141,7 @@ class SearchChecklistTest {
     }
 
     @Test fun `Find files opens Android's All files access page, and isn't done until it's allowed`() {
-        val a = openSearch()
+        val a = openSearch(R.string.settings_tab_finds)
         assertTrue("This build finds documents", app.chronotif.Files.allFilesBuild(a))
         val sw = all(a.root()).filterIsInstance<M3Switch>().first { rowTitle(it) == a.getString(R.string.search_find_files) }
         generateSequence(sw.parent as View) { it.parent as? View }.first { it.isClickable }.performClick()
@@ -148,6 +156,7 @@ class SearchChecklistTest {
         val a = openSearch()
         a.tap(a.getString(R.string.turn_on))
         assertTrue(Prefs.currencyRates)
+        a.openTab(R.string.settings_tab_finds)
         val sw = all(a.root()).filterIsInstance<M3Switch>().first { rowTitle(it) == a.getString(R.string.search_currency_rates) }
         assertTrue(sw.isChecked)
     }
@@ -164,7 +173,7 @@ class SearchChecklistTest {
     @Test fun `turning Definitions off asks first, and Cancel leaves it on`() {
         Prefs.definitions = true
         app.chronotif.DictionaryFixture.install(context)
-        val a = openSearch()
+        val a = openSearch(R.string.settings_tab_finds)
         val sw = all(a.root()).filterIsInstance<M3Switch>().first { rowTitle(it) == a.getString(R.string.search_definitions) }
         assertTrue(sw.isChecked)
         // The row holds the switch: a tap on it is a tap on the switch.

@@ -2,8 +2,9 @@
 <!--
     What Settings' search finds (SetupActivity): every row a page shows with a title, in the order
     the page shows them, under its section and group heading. A section's page is found by its
-    name too, with its keywords. "when" marks a row a page only shows sometimes. SettingsSearchTest
-    builds every page and checks this list against it.
+    name too, with its keywords. A section with Tabs puts each Tab's rows in a "tab"; rows outside
+    any tab show on every Tab. "when" marks a row a page only shows sometimes. SettingsSearchTest
+    builds every page and Tab and checks this list against it.
 -->
 <settings>
     <section name="GENERAL">
@@ -41,59 +42,80 @@
 
     <section name="PANEL">
         <setting title="@string/sidebar_back_title" summary="@string/sidebar_back_body" keywords="@string/settings_keywords_sidebar_back" when="sidebar_blocks_back" />
-        <group heading="@string/header_title">
-            <setting title="@string/header_clock" />
-            <setting title="@string/header_clock_size" keywords="@string/settings_keywords_header_clock_size" />
-            <setting title="@string/header_date_position" />
-            <setting title="@string/header_date_align" />
-            <setting title="@string/header_weekday" />
-            <setting title="@string/header_year" />
-            <setting title="@string/header_short_names" />
-            <setting title="@string/header_settings" />
-        </group>
-        <setting title="@string/swipe_to_clear" summary="@string/swipe_to_clear_desc" keywords="@string/settings_keywords_swipe_to_clear" />
-        <setting title="@string/animation_speed" summary="@string/animation_speed_desc" keywords="@string/settings_keywords_animation_speed" />
-        <setting title="@string/app_levels" summary="@string/app_levels_desc" keywords="@string/settings_keywords_app_levels" />
+        <tab title="@string/settings_tab_general">
+            <setting title="@string/swipe_to_clear" summary="@string/swipe_to_clear_desc" keywords="@string/settings_keywords_swipe_to_clear" />
+            <setting title="@string/animation_speed" summary="@string/animation_speed_desc" keywords="@string/settings_keywords_animation_speed" />
+        </tab>
+        <tab title="@string/header_title">
+            <group heading="@string/header_title">
+                <setting title="@string/header_clock" />
+                <setting title="@string/header_clock_size" keywords="@string/settings_keywords_header_clock_size" />
+                <setting title="@string/header_date_position" />
+                <setting title="@string/header_date_align" />
+                <setting title="@string/header_weekday" />
+                <setting title="@string/header_year" />
+                <setting title="@string/header_short_names" />
+                <setting title="@string/header_settings" />
+            </group>
+        </tab>
+        <!-- A Tab with keywords is found by its name too, as a section's page is. -->
+        <tab title="@string/app_levels" summary="@string/app_levels_desc" keywords="@string/settings_keywords_app_levels">
+            <setting title="@string/priority_limit" summary="@string/priority_limit_desc" keywords="@string/settings_keywords_priority_limit" />
+        </tab>
     </section>
 
     <section name="APPEARANCE" keywords="@string/settings_keywords_appearance">
-        <setting title="@string/appearance_style" summary="@string/appearance_style_desc" keywords="@string/settings_keywords_appearance" />
-        <group heading="@string/appearance_backdrop">
-            <setting title="@string/appearance_blur" />
-            <setting title="@string/appearance_dim" />
-        </group>
-        <group heading="@string/appearance_cards">
-            <setting title="@string/appearance_finish" summary="@string/appearance_finish_desc" keywords="@string/settings_keywords_finish" />
-            <setting title="@string/appearance_opacity" />
-            <setting title="@string/appearance_card_colour" summary="@string/appearance_card_colour_desc" />
-            <setting title="@string/appearance_accent" />
-        </group>
+        <tab title="@string/appearance_style">
+            <setting title="@string/appearance_style" summary="@string/appearance_style_desc" keywords="@string/settings_keywords_appearance" />
+        </tab>
+        <tab title="@string/appearance_backdrop">
+            <group heading="@string/appearance_backdrop">
+                <setting title="@string/appearance_blur" />
+                <setting title="@string/appearance_dim" />
+            </group>
+        </tab>
+        <tab title="@string/appearance_cards">
+            <group heading="@string/appearance_cards">
+                <setting title="@string/appearance_finish" summary="@string/appearance_finish_desc" keywords="@string/settings_keywords_finish" />
+                <setting title="@string/appearance_opacity" />
+                <setting title="@string/appearance_card_colour" summary="@string/appearance_card_colour_desc" />
+                <setting title="@string/appearance_accent" />
+            </group>
+        </tab>
     </section>
 
     <section name="HANDLE">
-        <setting title="@string/handle_enabled" summary="@string/handle_enabled_desc" keywords="@string/settings_keywords_handle_enabled" />
-        <group heading="@string/handle_gestures">
-            <setting title="@string/handle_gesture_tap" keywords="@string/settings_keywords_handle_gesture" />
-            <setting title="@string/handle_gesture_double_tap" keywords="@string/settings_keywords_handle_gesture" />
-            <setting title="@string/handle_gesture_hold" keywords="@string/settings_keywords_handle_gesture" />
-            <setting title="@string/handle_gesture_swipe_down" keywords="@string/settings_keywords_handle_gesture" />
-            <setting title="@string/handle_gesture_swipe_up" keywords="@string/settings_keywords_handle_gesture" />
-            <setting title="@string/handle_gesture_swipe_inward" keywords="@string/settings_keywords_handle_gesture" />
-        </group>
-        <group heading="@string/handle_look">
-            <setting title="@string/handle_side" />
-            <setting title="@string/handle_shape" />
-            <setting title="@string/handle_fill" summary="@string/fill_count_desc" keywords="@string/settings_keywords_handle_fill" />
-            <setting title="@string/handle_opacity" keywords="@string/settings_keywords_handle_opacity" />
-        </group>
-        <group heading="@string/handle_colours">
-            <setting title="@string/handle_colour" keywords="@string/settings_keywords_handle_colour" />
-            <setting title="@string/handle_new_colour" keywords="@string/settings_keywords_handle_new_colour" />
-        </group>
-        <group heading="@string/handle_placement">
-            <setting title="@string/handle_position" keywords="@string/settings_keywords_handle_position" />
-            <setting title="@string/handle_landscape" />
-        </group>
+        <tab title="@string/handle_gestures">
+            <setting title="@string/handle_enabled" summary="@string/handle_enabled_desc" keywords="@string/settings_keywords_handle_enabled" />
+            <group heading="@string/handle_gestures">
+                <setting title="@string/handle_gesture_tap" keywords="@string/settings_keywords_handle_gesture" />
+                <setting title="@string/handle_gesture_double_tap" keywords="@string/settings_keywords_handle_gesture" />
+                <setting title="@string/handle_gesture_hold" keywords="@string/settings_keywords_handle_gesture" />
+                <setting title="@string/handle_gesture_swipe_down" keywords="@string/settings_keywords_handle_gesture" />
+                <setting title="@string/handle_gesture_swipe_up" keywords="@string/settings_keywords_handle_gesture" />
+                <setting title="@string/handle_gesture_swipe_inward" keywords="@string/settings_keywords_handle_gesture" />
+            </group>
+        </tab>
+        <tab title="@string/handle_look">
+            <group heading="@string/handle_look">
+                <setting title="@string/handle_side" />
+                <setting title="@string/handle_shape" />
+                <setting title="@string/handle_fill" summary="@string/fill_count_desc" keywords="@string/settings_keywords_handle_fill" />
+                <setting title="@string/handle_opacity" keywords="@string/settings_keywords_handle_opacity" />
+            </group>
+        </tab>
+        <tab title="@string/handle_colours">
+            <group heading="@string/handle_colours">
+                <setting title="@string/handle_colour" keywords="@string/settings_keywords_handle_colour" />
+                <setting title="@string/handle_new_colour" keywords="@string/settings_keywords_handle_new_colour" />
+            </group>
+        </tab>
+        <tab title="@string/handle_placement">
+            <group heading="@string/handle_placement">
+                <setting title="@string/handle_position" keywords="@string/settings_keywords_handle_position" />
+                <setting title="@string/handle_landscape" />
+            </group>
+        </tab>
     </section>
 
     <section name="SWIPE">
@@ -102,58 +124,70 @@
     </section>
 
     <section name="LOCK">
-        <setting title="@string/lock_mode" keywords="@string/settings_keywords_lock_mode" />
-        <setting title="@string/lock_privacy" summary="@string/lock_privacy_desc" keywords="@string/settings_keywords_lock_privacy" />
-        <setting title="@string/lock_double_tap" summary="@string/lock_double_tap_desc" keywords="@string/settings_keywords_lock_double_tap" />
-        <!-- Its description depends on the phone and the fit; SetupActivity supplies it. -->
-        <setting title="@string/fingerprint_fit" keywords="@string/settings_keywords_fingerprint_fit" />
-        <group heading="@string/lock_clock">
-            <setting title="@string/lock_clock_position" summary="@string/lock_clock_desc" keywords="@string/settings_keywords_lock_clock_position" />
-            <setting title="@string/lock_clock_size" keywords="@string/settings_keywords_lock_clock_size" />
-        </group>
-        <group heading="@string/lock_shortcuts">
-            <setting title="@string/lock_shortcut_left" />
-            <setting title="@string/lock_shortcut_right" />
-            <setting title="@string/lock_shortcut_haptics_off" summary="@string/lock_shortcut_haptics_off_desc" when="haptics_off" />
-            <setting title="@string/qr_scanner" summary="@string/qr_needs_lens" when="lens_missing" />
-        </group>
+        <tab title="@string/settings_tab_general">
+            <setting title="@string/lock_mode" keywords="@string/settings_keywords_lock_mode" />
+            <setting title="@string/lock_privacy" summary="@string/lock_privacy_desc" keywords="@string/settings_keywords_lock_privacy" />
+            <setting title="@string/lock_double_tap" summary="@string/lock_double_tap_desc" keywords="@string/settings_keywords_lock_double_tap" />
+            <!-- Its description depends on the phone and the fit; SetupActivity supplies it. -->
+            <setting title="@string/fingerprint_fit" keywords="@string/settings_keywords_fingerprint_fit" />
+        </tab>
+        <tab title="@string/lock_clock">
+            <group heading="@string/lock_clock">
+                <setting title="@string/lock_clock_position" summary="@string/lock_clock_desc" keywords="@string/settings_keywords_lock_clock_position" />
+                <setting title="@string/lock_clock_size" keywords="@string/settings_keywords_lock_clock_size" />
+            </group>
+        </tab>
+        <tab title="@string/lock_shortcuts">
+            <group heading="@string/lock_shortcuts">
+                <setting title="@string/lock_shortcut_left" />
+                <setting title="@string/lock_shortcut_right" />
+                <setting title="@string/lock_shortcut_haptics_off" summary="@string/lock_shortcut_haptics_off_desc" when="haptics_off" />
+                <setting title="@string/qr_scanner" summary="@string/qr_needs_lens" when="lens_missing" />
+            </group>
+        </tab>
     </section>
 
     <section name="SEARCH">
-        <group heading="@string/search_setup">
-            <setting title="@string/search_setup_widget" summary="@string/search_setup_widget_desc" keywords="@string/settings_keywords_search_setup_widget" />
-            <setting title="@string/search_setup_tile" summary="@string/search_setup_tile_desc" keywords="@string/settings_keywords_search_setup_tile" />
-        </group>
-        <setting title="@string/search_pull_down" summary="@string/search_pull_down_desc" />
-        <setting title="@string/search_suggestions_switch" summary="@string/search_suggestions_switch_desc" keywords="@string/settings_keywords_search_suggestions" />
-        <setting title="@string/search_engine" summary="@string/search_engine_desc" keywords="@string/settings_keywords_search_engine" />
-        <setting title="@string/search_look" summary="@string/search_look_desc" keywords="@string/settings_keywords_search_look" />
-        <group heading="@string/search_finds">
-            <setting title="@string/search_find_contacts" summary="@string/search_find_contacts_desc" />
-            <setting title="@string/search_calls" summary="@string/search_calls_desc" />
-            <setting title="@string/search_currency_rates" summary="@string/search_currency_rates_desc" />
-            <setting title="@string/search_definitions" summary="@string/search_definitions_desc" keywords="@string/settings_keywords_search_definitions" />
-            <setting title="@string/search_find_calendar" summary="@string/search_find_calendar_desc" />
-            <setting title="@string/search_find_files" summary="@string/search_find_files_desc" keywords="@string/settings_keywords_search_find_files" />
-        </group>
-        <group heading="@string/search_can_do">
-            <setting title="@string/search_can_apps" summary="@string/search_can_apps_desc" />
-            <setting title="@string/search_can_math" summary="@string/search_can_math_desc" />
-            <setting title="@string/search_can_units" summary="@string/search_can_units_desc" />
-            <setting title="@string/search_can_time" summary="@string/search_can_time_desc" />
-            <setting title="@string/search_can_currency" summary="@string/search_can_currency_desc" />
-            <setting title="@string/search_can_definitions" summary="@string/search_can_definitions_desc" />
+        <tab title="@string/settings_tab_general">
+            <group heading="@string/search_setup">
+                <setting title="@string/search_setup_widget" summary="@string/search_setup_widget_desc" keywords="@string/settings_keywords_search_setup_widget" />
+                <setting title="@string/search_setup_tile" summary="@string/search_setup_tile_desc" keywords="@string/settings_keywords_search_setup_tile" />
+            </group>
+            <setting title="@string/search_pull_down" summary="@string/search_pull_down_desc" />
+            <setting title="@string/search_suggestions_switch" summary="@string/search_suggestions_switch_desc" keywords="@string/settings_keywords_search_suggestions" />
+            <setting title="@string/search_engine" summary="@string/search_engine_desc" keywords="@string/settings_keywords_search_engine" />
+            <setting title="@string/search_look" summary="@string/search_look_desc" keywords="@string/settings_keywords_search_look" />
+        </tab>
+        <tab title="@string/settings_tab_finds">
+            <group heading="@string/search_finds">
+                <setting title="@string/search_find_contacts" summary="@string/search_find_contacts_desc" />
+                <setting title="@string/search_calls" summary="@string/search_calls_desc" />
+                <setting title="@string/search_currency_rates" summary="@string/search_currency_rates_desc" />
+                <setting title="@string/search_definitions" summary="@string/search_definitions_desc" keywords="@string/settings_keywords_search_definitions" />
+                <setting title="@string/search_find_calendar" summary="@string/search_find_calendar_desc" />
+                <setting title="@string/search_find_files" summary="@string/search_find_files_desc" keywords="@string/settings_keywords_search_find_files" />
+            </group>
+        </tab>
+        <tab title="@string/settings_tab_can_do">
+            <group heading="@string/search_can_do">
+                <setting title="@string/search_can_apps" summary="@string/search_can_apps_desc" />
+                <setting title="@string/search_can_math" summary="@string/search_can_math_desc" />
+                <setting title="@string/search_can_units" summary="@string/search_can_units_desc" />
+                <setting title="@string/search_can_time" summary="@string/search_can_time_desc" />
+                <setting title="@string/search_can_currency" summary="@string/search_can_currency_desc" />
+                <setting title="@string/search_can_definitions" summary="@string/search_can_definitions_desc" />
 
-            <setting title="@string/search_can_contacts" summary="@string/search_can_contacts_desc" />
-            <setting title="@string/search_can_calendar" summary="@string/search_can_calendar_desc" />
-            <setting title="@string/search_can_files" summary="@string/search_can_files_desc" />
-            <setting title="@string/search_can_clock" summary="@string/search_can_clock_desc" />
-            <setting title="@string/search_can_number" summary="@string/search_can_number_desc" />
-            <setting title="@string/search_can_settings" summary="@string/search_can_settings_desc" />
-            <setting title="@string/search_can_web" summary="@string/search_can_web_desc" />
-            <setting title="@string/search_can_tabs" summary="@string/search_can_tabs_desc" keywords="@string/settings_keywords_search_can_tabs" />
-            <setting title="@string/search_can_handoff" summary="@string/search_can_handoff_desc" keywords="@string/settings_keywords_search_can_handoff" />
-        </group>
+                <setting title="@string/search_can_contacts" summary="@string/search_can_contacts_desc" />
+                <setting title="@string/search_can_calendar" summary="@string/search_can_calendar_desc" />
+                <setting title="@string/search_can_files" summary="@string/search_can_files_desc" />
+                <setting title="@string/search_can_clock" summary="@string/search_can_clock_desc" />
+                <setting title="@string/search_can_number" summary="@string/search_can_number_desc" />
+                <setting title="@string/search_can_settings" summary="@string/search_can_settings_desc" />
+                <setting title="@string/search_can_web" summary="@string/search_can_web_desc" />
+                <setting title="@string/search_can_tabs" summary="@string/search_can_tabs_desc" keywords="@string/settings_keywords_search_can_tabs" />
+                <setting title="@string/search_can_handoff" summary="@string/search_can_handoff_desc" keywords="@string/settings_keywords_search_can_handoff" />
+            </group>
+        </tab>
     </section>
 
     <section name="UPDATES">
