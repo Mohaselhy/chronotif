@@ -891,6 +891,14 @@ class SetupActivity : Activity() {
             val floatingPreview = FloatingCardPreview(this)
             group(R.string.floating_appearance_group) {
                 item(null, content = floatingPreview)
+                toggle(R.string.floating_samsung_style, R.string.floating_samsung_style_desc, { Prefs.floatingSamsungStyle }) {
+                    Prefs.floatingSamsungStyle = it
+                    floatingPreview.refresh()
+                    changed()
+                    StatusBarSwipe.instance?.refresh()
+                    reshow()
+                }
+                if (!Prefs.floatingSamsungStyle) {
                 tiles(R.string.floating_card_shape, floatingShapeLabels().map { getString(it) to null },
                     columns = 2, selected = Prefs.floatingCardShape, note = getString(R.string.floating_card_shape_desc)) {
                     Prefs.floatingCardShape = it
@@ -936,6 +944,7 @@ class SetupActivity : Activity() {
                     floatingPreview.refresh()
                 }
                 item(null, getString(R.string.floating_card_depth_desc))
+                }
                 item(R.string.floating_appearance_reset, onClick = {
                     Prefs.resetFloatingAppearance()
                     changed()
@@ -962,6 +971,7 @@ class SetupActivity : Activity() {
         "#FFFFFF" -> getString(R.string.colour_white)
         "#000000" -> getString(R.string.colour_black)
         "#BDBDBD" -> getString(R.string.colour_grey)
+        "#2F2F2F" -> getString(R.string.floating_samsung_dark)
         else -> value
     }
 
@@ -971,11 +981,13 @@ class SetupActivity : Activity() {
             glass -> Prefs.floatingGlassColour
             else -> Prefs.floatingTextColour
         }
-        val presets = listOf("auto", "#FFFFFF", "#000000", "#BDBDBD", "#A6D5FF", "#B8E8D0", "#EEDCA7", "#E3C5FF")
+        val presets = listOf("auto", "#FFFFFF", "#000000", "#BDBDBD", "#A6D5FF", "#B8E8D0", "#EEDCA7", "#E3C5FF") +
+            if (background) listOf("#2F2F2F") else emptyList()
         val labels = listOf(getString(R.string.floating_colour_auto), getString(R.string.colour_white),
             getString(R.string.colour_black), getString(R.string.colour_grey), getString(R.string.colour_blue),
             getString(R.string.colour_green), getString(R.string.floating_colour_gold), getString(R.string.colour_purple),
-            getString(R.string.floating_colour_hex))
+            ) + (if (background) listOf(getString(R.string.floating_samsung_dark)) else emptyList()) +
+            listOf(getString(R.string.floating_colour_hex))
         val selected = presets.indexOfFirst { it.equals(current, ignoreCase = true) }
             .takeIf { it >= 0 } ?: presets.size
         fun applyColour(value: String) {

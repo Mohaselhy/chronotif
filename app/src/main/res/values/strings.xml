@@ -791,6 +791,9 @@
     <string name="notification_action_still_locked">Device is still locked. Try after unlocking.</string>
     <string name="floating_action_system_only">Use the Samsung system notification panel for this action.</string>
     <string name="floating_appearance_group">Floating card appearance</string>
+    <string name="floating_samsung_style">Samsung One UI style</string>
+    <string name="floating_samsung_style_desc">Match the reference Samsung dark cards: 94.5 percent of screen width, dark grey background, light text and pill corners. Turn off to restore your saved appearance. Does not change lock-screen privacy or gestures.</string>
+    <string name="floating_samsung_dark">Samsung Dark (#2F2F2F)</string>
     <string name="floating_card_shape">Card shape</string>
     <string name="floating_card_shape_desc">Pill adapts to card height. Liquid Glass uses a translucent layered gradient without an outline.</string>
     <string name="floating_shape_classic">Classic</string>

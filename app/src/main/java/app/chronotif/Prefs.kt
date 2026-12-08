@@ -551,18 +551,23 @@ object Prefs {
         set(v) = sp.edit().putBoolean("floating_lock_sync_dismiss", v).apply()
 
     /** Appearance of floating notification cards only. */
+    /** Screenshot-matched preset. Stored custom appearance remains untouched. */
+    var floatingSamsungStyle: Boolean
+        get() = sp.getBoolean("floating_samsung_style", false)
+        set(v) = sp.edit().putBoolean("floating_samsung_style", v).apply()
+
     var floatingCardShape: Int
-        get() = sp.getInt("floating_card_shape", 0).coerceIn(0, 3)
+        get() = if (floatingSamsungStyle) 2 else sp.getInt("floating_card_shape", 0).coerceIn(0, 3)
         set(v) = sp.edit().putInt("floating_card_shape", v.coerceIn(0, 3)).apply()
 
     /** Automatic or a custom RGB background shared by all floating card shapes. */
     var floatingBackgroundColour: String
-        get() = sp.getString("floating_background_colour", "auto") ?: "auto"
+        get() = if (floatingSamsungStyle) "#2F2F2F" else sp.getString("floating_background_colour", "auto") ?: "auto"
         set(v) = sp.edit().putString("floating_background_colour", v).apply()
 
     /** Automatic or an opaque #RRGGBB colour, local to floating notification text. */
     var floatingTextColour: String
-        get() = sp.getString("floating_text_colour", "auto") ?: "auto"
+        get() = if (floatingSamsungStyle) "#E5E5E5" else sp.getString("floating_text_colour", "auto") ?: "auto"
         set(v) = sp.edit().putString("floating_text_colour", v).apply()
 
     var floatingGlassIntensity: Int
@@ -583,16 +588,16 @@ object Prefs {
         set(v) = sp.edit().putString("floating_glass_colour", v).apply()
 
     var floatingTextOpacity: Int
-        get() = sp.getInt("floating_text_opacity", 100).coerceIn(0, 100)
+        get() = if (floatingSamsungStyle) 100 else sp.getInt("floating_text_opacity", 100).coerceIn(0, 100)
         set(v) = sp.edit().putInt("floating_text_opacity", v.coerceIn(0, 100)).apply()
 
     /** Off by default; a bounded visual effect for floating cards only. */
     var floatingCardDepth: Int
-        get() = sp.getInt("floating_card_depth", 0).coerceIn(0, 12)
+        get() = if (floatingSamsungStyle) 0 else sp.getInt("floating_card_depth", 0).coerceIn(0, 12)
         set(v) = sp.edit().putInt("floating_card_depth", v.coerceIn(0, 12)).apply()
 
     fun resetFloatingAppearance() {
-        sp.edit().putInt("floating_card_shape", 0)
+        sp.edit().putBoolean("floating_samsung_style", false).putInt("floating_card_shape", 0)
             .putInt("floating_card_font", 15).putInt("floating_action_gap", 16)
             .putString("floating_text_colour", "auto").putString("floating_background_colour", "auto")
             .putInt("floating_glass_intensity", 50).putInt("floating_glass_tint", 0)
