@@ -25,6 +25,9 @@ internal class FloatingStackTransition(private val view: View) {
     private var pendingObserver: ViewTreeObserver? = null
     private var cascadeAnimator: ValueAnimator? = null
     private var movingRows = emptyList<CascadeRow>()
+    // Measured compact anchor, relative to the fixed bottom of the safe window.
+    private var compactAnchorTag: Any? = null
+    private var compactAnchorInset: Float? = null
 
     fun run(valid: () -> Boolean, change: () -> Unit, finished: () -> Unit, opening: Boolean? = null) {
         cancel()
@@ -44,6 +47,8 @@ internal class FloatingStackTransition(private val view: View) {
             val oldY = front?.let(::screenY)
             view.alpha = 1f
             if (opening) {
+                compactAnchorTag = oldTag
+                compactAnchorInset = oldY?.let { screenY(view) + view.height - it }
                 change()
                 if (!current()) return
                 // Apply translations before the first new layout is drawn. Do not
@@ -60,12 +65,23 @@ internal class FloatingStackTransition(private val view: View) {
                 view.requestLayout()
             } else {
                 val bottom = screenY(view) + view.height
-                val target = (bottom - (front?.height ?: 0) - view.dp(12)).toFloat()
-                cascade(old, front, target, false, token) {
+                val anchor = old.firstOrNull { it.tag == compactAnchorTag } ?: front
+                val fallback = (anchor?.height ?: 0) + view.dp(12).toFloat()
+                val target = FloatingCascadeTiming.collapseTarget(bottom, compactAnchorInset, fallback)
+                    .coerceIn(screenY(view), bottom)
+                cascade(old, anchor, target, false, token) {
                     if (current()) {
+                        // Do not restore the expanded positions before the compact
+                        // layout replaces them. That produces a visible second drop.
                         change()
-                        if (current()) finished()
-                    }
+                        if (current()) {
+                            beforeDraw {
+                                resetRows()
+                                if (current()) finished()
+                            }
+                            view.requestLayout()
+                        } else resetRows()
+                    } else resetRows()
                 }
             }
             return
@@ -199,8 +215,10 @@ internal class FloatingStackTransition(private val view: View) {
             override fun onAnimationEnd(a: Animator) {
                 if (generation != token || cascadeAnimator !== animation) return
                 cascadeAnimator = null
-                resetRows()
-                if (view.isAttachedToWindow) finished()
+                // Closing retains its terminal transforms until the compact
+                // layout's pre-draw. Opening still finishes exactly as in 13D.
+                if (opening) resetRows()
+                if (view.isAttachedToWindow) finished() else resetRows()
             }
         })
         animation.start()
@@ -228,6 +246,9 @@ internal class FloatingStackTransition(private val view: View) {
 
 /** Delays are capped so a crowded viewport never makes the transition excessively long. */
 internal object FloatingCascadeTiming {
+    fun collapseTarget(bottom: Float, compactInset: Float?, fallback: Float): Float =
+        bottom - (compactInset ?: fallback).coerceAtLeast(0f)
+
     fun opacity(travel: Float, anchor: Boolean): Float =
         if (anchor) 1f else 1f - .65f * travel.coerceIn(0f, 1f)
 

@@ -5,6 +5,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
+    @Test fun collapseTargetsMeasuredCompactPositionRatherThanExpandedHeight() {
+        assertEquals(840f, FloatingCascadeTiming.collapseTarget(1000f, 160f, 350f), .001f)
+        assertEquals(650f, FloatingCascadeTiming.collapseTarget(1000f, null, 350f), .001f)
+    }
+
     @Test fun frontCardRemainsOpaqueAndOtherRowsNeverDisappearCompletely() {
         for (step in 0..10) {
             val travel = step / 10f
