@@ -3,6 +3,10 @@
 package app.chronotif.ui
 
 import android.animation.LayoutTransition
+import android.animation.ValueAnimator
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.view.animation.DecelerateInterpolator
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -20,6 +24,7 @@ import app.chronotif.Apps
 import app.chronotif.Content
 import app.chronotif.Entry
 import app.chronotif.LockPolicy
+import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.SeenChannels
 import app.chronotif.Viewable
@@ -39,6 +44,8 @@ class NotifList(
     /** Whose notifications these are, and where what the user does with them goes. */
     val source: CardSource = CardSource.Real,
     private val mediaDismiss: (Context, Entry) -> Boolean = source::dismissMedia,
+    private val floatingLock: Boolean = false,
+    private val expandedCardMaxHeight: Int = 0,
 ) : CardCallbacks {
 
     interface Host {
@@ -48,6 +55,10 @@ class NotifList(
         fun launched()
         /** Run [action] now, or after the user unlocks (lock screen). */
         fun guarded(action: () -> Unit)
+        /** Request native authentication for an explicit notification action, or hand off to SystemUI. */
+        fun requestActionUnlock(e: Entry, action: android.app.Notification.Action, index: Int) = guarded { }
+        fun requestNotificationUnlock(e: Entry) = guarded { }
+        fun animateStackChange(change: () -> Unit) = change()
         /**
          * As [guarded], for an [action] that finishes later, such as a copy before a share sheet:
          * the host stays up until the action says it's finished, and closes if it launched something.
@@ -95,6 +106,9 @@ class NotifList(
     private val pendingDismiss = HashSet<String>()
     private var replying: Pair<String, Int>? = null
     private var runningRevealed = false
+
+    /** Floating lock cards start with one real card and open into the original list. */
+    var floatingCollapsed: Boolean = floatingLock
 
     /**
      * Lock screen only: room between the clock and New. The lock-screen view sizes it so that,
@@ -195,6 +209,29 @@ class NotifList(
      * cards are to fold them, and a card caught mid-animation would throw it off.
      */
     private val animates = !onLock
+    private val floatingMotion = if (floatingLock) FloatingRowsMotion(container) else null
+
+    private var floatingMotionSuspended = false
+    internal fun suspendFloatingMotion(value: Boolean) {
+        floatingMotionSuspended = value
+        if (value) floatingMotion?.stop()
+    }
+
+    internal fun cancelFloatingCardMorphs() {
+        // Only called once the list is invisible; never snap a visible card to
+        // its final height just because the user starts folding the whole pile.
+        for (i in 0 until container.childCount) {
+            when (val row = container.getChildAt(i)) {
+                is CardView -> row.cancelHeightMorph()
+                is StackView -> row.card.cancelHeightMorph()
+            }
+        }
+    }
+    internal fun prepareFloatingMotion() { if (!floatingMotionSuspended) floatingMotion?.beforeChange() }
+    internal fun stopFloatingMotion() {
+        floatingMotion?.stop()
+        clearRemovalGaps()
+    }
 
     init {
         if (animates) container.layoutTransition = transition
@@ -212,6 +249,7 @@ class NotifList(
 
     /** A conversation focuses its latest message card: see [messageCard]. */
     fun focus(key: String, replyIndex: Int) {
+        if (source.get(key)?.kind == Kind.RUNNING) runningRevealed = true
         expanded += key
         if (replyIndex >= 0) replying = key to replyIndex
         openStacks += newStackId(key)
@@ -265,7 +303,7 @@ class NotifList(
                     it.content = contentOf(e, r)
                 }
             }
-            rows += Row.drawn("c:${e.key}", { CardView(ctx, this) }, look, ::drawCard)
+            rows += Row.drawn("c:${e.key}", { CardView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { !floatingMotionSuspended }) }, look, ::drawCard)
         }
 
         fun player(e: Entry) {
@@ -289,13 +327,15 @@ class NotifList(
         // Live state first, like the system shade: calls, then media players.
         s.calls.forEach { card(it, CardView.Style.FULL) }
         featuredId = null
-        if (onLock && s.calls.isEmpty() && s.media.isNotEmpty() && !redacted(s.media[0])) {
+        if (onLock && !floatingLock && s.calls.isEmpty() && s.media.isNotEmpty() && !redacted(s.media[0])) {
             featuredId = "mp:${s.media[0].key}"
             rows += Row("art", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, artRoom) }
         }
-        s.media.forEach { player(it) }
+        // This preference affects only the floating lock list, folded and expanded.
+        // Do not dismiss a notification, stop playback or change the regular panel.
+        if (!floatingLock || Prefs.floatingLockMedia) s.media.forEach { player(it) }
         // On the lock screen, the clock's room: the rest of the list unfolds from the Pile below it.
-        if (onLock) rows += Row("sp", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, gap) }
+        if (onLock && !floatingLock) rows += Row("sp", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, gap) }
 
         // A conversation that lists its messages is split by message: those since its split (the
         // check; for a Priority app its last open or the time limit; for a pinned chat, none) stack
@@ -428,7 +468,41 @@ class NotifList(
         }
 
         parsed.keys.retainAll(all.mapTo(HashSet()) { it.key })
-        reconcile(rows)
+        if (floatingLock && floatingCollapsed) {
+            // Keep the original priority/new Pile card and media above it. The window
+            // wraps only these rows; the native keyguard remains responsible for the sensor.
+            val notifications = rows.filter { r ->
+                listOf("c:", "m:", "as:", "cs:").any { r.id.startsWith(it) }
+            }
+            val media = rows.filter { it.id.startsWith("mp:") }
+            val runningRow = rows.firstOrNull { it.id == "p:running" }
+            val front = notifications.firstOrNull { it.id in pileIds } ?: notifications.firstOrNull()
+            val compact = ArrayList<Row>()
+            media.firstOrNull()?.let { compact += it }
+            if (front != null) compact += front
+            else if (media.isEmpty() && runningRow != null) compact += runningRow
+
+            // A shared decorative rear-layer row for ordinary notifications,
+            // including grouped cards. Media and hidden running work do not count.
+            val visibleCount = s.calls.size + priority.sumOf { it.msgs?.size ?: 1 } +
+                fresh.sumOf { it.msgs?.size ?: 1 } + earlier.sumOf { it.msgs?.size ?: 1 }
+            val layers = FloatingCardAppearance.pileLayers(visibleCount)
+            if (front != null && front.id != "m:access" && layers > 0) {
+                compact += Row("pile:peek", {
+                    View(ctx).apply {
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        isClickable = false
+                        isFocusable = false
+                    }
+                }) { v ->
+                    // Reserve exactly the same space as before; FloatingPileRows
+                    // draws actual rounded rear silhouettes around the front card.
+                    v.layoutParams = LinearLayout.LayoutParams(-1, dp(FloatingCardAppearance.pilePeekHeight(visibleCount)))
+                    container.invalidate()
+                }
+            }
+            reconcile(compact)
+        } else reconcile(rows)
     }
 
     /** A card's [Content] as last worked out: see [contentOf]. */
@@ -506,24 +580,28 @@ class NotifList(
      * The Earlier part of a conversation also in New hides just its messages, so clearing Earlier
      * never takes New messages with it (ADR 0019).
      */
+    private fun syncLockDismiss() = floatingLock && Prefs.floatingLockSyncDismiss
+
+    /** Individual card/stack swipe, as opposed to clearing an entire section. */
+    private fun clearSwiped(pieces: List<Piece>) {
+        if (syncLockDismiss()) dismissAll(pieces.map { it.e }.distinctBy { it.key })
+        else clear(pieces)
+    }
+
     private fun clear(pieces: List<Piece>) {
         for (p in pieces) if (!p.whole) p.msgs?.forEach { source.hideMessage(p.e.key, it.id) }
         val whole = pieces.filter { it.whole }.map { it.e } +
-            pieces.filter { !it.whole }.map { it.e }.distinctBy { it.key }.filter(::nothingLeft)
+            (if (floatingLock) emptyList() else pieces.filter { !it.whole }.map { it.e }.distinctBy { it.key }.filter(::nothingLeft))
         if (whole.isNotEmpty()) dismissAll(whole.distinctBy { it.key })
     }
 
-    /** Hides one message card; once that leaves the conversation nothing to show, clears it. */
+    // Upstream 0.3.4: clear an empty conversation from Android in the original panel.
+    // The custom floating window retains its explicit sync-dismiss preference.
     private fun hideMessage(e: Entry, messageId: String) {
         source.hideMessage(e.key, messageId)
-        if (nothingLeft(e)) dismissAll(listOf(e))
+        if (!floatingLock && nothingLeft(e)) dismissAll(listOf(e))
     }
 
-    /**
-     * Whether every message [e] shows has been hidden. Chronotif then shows nothing of it, so it's
-     * cleared in Android too: otherwise the chat would stay in the system shade with no card left
-     * to clear it from.
-     */
     private fun nothingLeft(e: Entry): Boolean {
         val ids = Content.incomingIds(e.n)
         return ids.isNotEmpty() && source.hiddenMessages(e.key).containsAll(ids)
@@ -541,10 +619,12 @@ class NotifList(
         if (stackId in openStacks || replyingHere) {
             rows += stackHeader("sh:$stackId", Apps.label(ctx, top.e.pkg), stack.any { it.canClear },
                 close = {
-                    openStacks -= stackId
-                    if (replyingHere) replying = null
-                    render()
-                    source.noticed(CardSource.Noticed.STACK_CLOSED)
+                    host.animateStackChange {
+                        openStacks -= stackId
+                        if (replyingHere) replying = null
+                        render()
+                        source.noticed(CardSource.Noticed.STACK_CLOSED)
+                    }
                 }) {
                 openStacks -= stackId
                 clear(stack)
@@ -553,17 +633,22 @@ class NotifList(
             return
         }
         entries.forEach { shownUpTo = maxOf(shownUpTo, it.alertTime) }
-        rows += Row("as:$stackId", { StackView(ctx, this) }) { v ->
+        rows += Row("as:$stackId", { StackView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { !floatingMotionSuspended }) }) { v ->
             v as StackView
-            v.bind(stack.size)
+            v.bind(stack.size, compactPile = floatingLock && floatingCollapsed)
             v.card.showCount(0)
             v.card.tapOverride = {
-                openStacks += stackId
-                render()
-                source.noticed(CardSource.Noticed.STACK_OPENED)
+                host.animateStackChange {
+                    openStacks += stackId
+                    if (floatingLock && !top.c.redacted) {
+                        expanded += top.msgs?.singleOrNull()?.let { "${top.e.key}#${it.id}" } ?: top.e.key
+                    }
+                    render()
+                    source.noticed(CardSource.Noticed.STACK_OPENED)
+                }
             }
-            v.card.swipeAllowed = { stack.any { it.canClear } }
-            v.card.onSwiped = { clear(stack) }
+            v.card.swipeAllowed = { stack.any { if (syncLockDismiss()) it.e.clearable else it.canClear } }
+            v.card.onSwiped = { clearSwiped(stack) }
             val msg = top.msgs?.single()
             if (msg != null) {
                 v.card.bind(top.e, top.c.forMessage(msg), style, false, -1, today, id = "$stackId#top", at = msg.time)
@@ -594,11 +679,13 @@ class NotifList(
         when {
             msgs.size == 1 -> rows += messageCard(stackId, e, c, latest, latest.id == newest, style, today)
             stackId in openStacks || replyingHere -> {
-                val close = {
-                    openStacks -= stackId
-                    if (replyingHere) replying = null
-                    render()
-                    source.noticed(CardSource.Noticed.STACK_CLOSED)
+                val close: () -> Unit = {
+                    host.animateStackChange {
+                        openStacks -= stackId
+                        if (replyingHere) replying = null
+                        render()
+                        source.noticed(CardSource.Noticed.STACK_CLOSED)
+                    }
                 }
                 rows += stackHeader("sh:$stackId", c.title, canClear, close) {
                     openStacks -= stackId
@@ -606,17 +693,20 @@ class NotifList(
                 }
                 msgs.asReversed().forEach { rows += messageCard(stackId, e, c, it, it.id == newest, CardView.Style.FULL, today) }
             }
-            else -> rows += Row("cs:$stackId", { StackView(ctx, this) }) { v ->
+            else -> rows += Row("cs:$stackId", { StackView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { !floatingMotionSuspended }) }) { v ->
                 v as StackView
-                v.bind(msgs.size)
+                v.bind(msgs.size, compactPile = floatingLock && floatingCollapsed)
                 v.card.showCount(msgs.size)
                 v.card.tapOverride = {
-                    openStacks += stackId
-                    render()
-                    source.noticed(CardSource.Noticed.STACK_OPENED)
+                    host.animateStackChange {
+                        openStacks += stackId
+                        if (floatingLock && !c.redacted) expanded += "${e.key}#${latest.id}"
+                        render()
+                        source.noticed(CardSource.Noticed.STACK_OPENED)
+                    }
                 }
-                v.card.swipeAllowed = { canClear }
-                v.card.onSwiped = clear
+                v.card.swipeAllowed = { if (syncLockDismiss()) e.clearable else canClear }
+                v.card.onSwiped = { if (syncLockDismiss()) dismissAll(listOf(e)) else clear() }
                 v.card.bind(e, c.forMessage(latest), style, false, -1, today, id = "$stackId#top", at = latest.time)
                 // The thumbnail is the latest message's photo; "+n" counts the others inside.
                 if (latest.attachment != null) v.card.showMorePhotos(msgs.count { it.attachment != null } - 1)
@@ -632,7 +722,7 @@ class NotifList(
     ): Row {
         val id = "${e.key}#${m.id}"
         val look = {
-            MessageLook(e, c.redacted, m.id, m.time, style, open = id in expanded || (latest && e.key in expanded),
+            MessageLook(e, c.redacted, m.id, m.time, style, open = !c.redacted && (id in expanded || (latest && e.key in expanded)),
                 reply = replying?.takeIf { it.first == id || (latest && it.first == e.key) }?.second ?: -1,
                 ago = Ui.relTime(ctx, m.time, today), name = conversationName(e), icons = Apps.generation)
                 .also {
@@ -643,10 +733,14 @@ class NotifList(
         }
         // The row's id holds the notification's key and the message's, so the view keeps its message.
         val make = {
-            CardView(ctx, this).apply {
-                // Android can't drop one message from a notification, so only Chronotif hides it.
-                swipeAllowed = { true }
-                onSwiped = { hideMessage(e, m.id) }
+            CardView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { !floatingMotionSuspended }).apply {
+                // Android cannot cancel one message inside a grouped notification.
+                // With explicit opt-in, dismiss the whole clearable notification instead.
+                swipeAllowed = { !syncLockDismiss() || e.clearable }
+                onSwiped = {
+                    if (syncLockDismiss()) dismissAll(listOf(e))
+                    else hideMessage(e, m.id)
+                }
             }
         }
         return Row.drawn("m:$stackId#${m.id}", make, look, ::drawMessage)
@@ -659,8 +753,12 @@ class NotifList(
             if (!c.redacted) onToggleExpand(e, e.key)
             return
         }
+        if (floatingLock) {
+            if (source === CardSource.Real) host.requestNotificationUnlock(e)
+            return
+        }
         // A call screen shows over the lock screen, as from the system shade, so going back to the call needs no unlock.
-        if (onLock && e.kind == Kind.CALL) {
+        if (onLock && !floatingLock && e.kind == Kind.CALL) {
             if (source.open(host.context, e)) host.launched()
             return
         }
@@ -668,9 +766,15 @@ class NotifList(
     }
 
     override fun onToggleExpand(e: Entry, id: String) {
+        if (floatingLock) {
+            val current = source.get(e.key) ?: return
+            if (!LockPolicy.allowsFloatingCards(ctx) ||
+                LockPolicy.visibility(ctx, current) != LockPolicy.Vis.SHOW) return
+        }
 
         // A latest message card can be open under the notification's key (focus); closing closes both.
         val wasOpen = expanded.remove(id) or (id.startsWith("${e.key}#") && expanded.remove(e.key))
+        if (floatingLock) floatingMotion?.stop()
         if (!wasOpen) expanded += id
         else if (replying?.first == id || replying?.first == e.key) replying = null
         render()
@@ -678,6 +782,23 @@ class NotifList(
 
     override fun onAction(e: Entry, id: String, index: Int) {
         val a = e.n.actions?.getOrNull(index) ?: return
+        if (floatingLock) {
+            val current = source.get(e.key) ?: return
+            val live = current.n.actions?.getOrNull(index)
+            if (source !== CardSource.Real || !LockPolicy.allowsFloatingCards(ctx) ||
+                LockPolicy.visibility(ctx, current) != LockPolicy.Vis.SHOW) return
+            if (live == null || live.actionIntent != a.actionIntent ||
+                live.title?.toString() != a.title?.toString() ||
+                live.semanticAction != a.semanticAction) return
+            if (Act.canRunFloatingAction(ctx, current, live)) {
+                source.action(host.context, current, live)
+            } else {
+                // All other genuine action buttons receive a native-authentication
+                // handoff. The host leaves input-based/unsupported actions to SystemUI.
+                host.requestActionUnlock(current, live, index)
+            }
+            return
+        }
         if (Act.replyInput(a) != null) {
             if (onLock && Act.needsUnlock(a)) {
                 host.guarded { host.replyElsewhere(e, index) }
@@ -733,6 +854,7 @@ class NotifList(
     private fun live(e: Entry) = source.get(e.key) ?: e
 
     override fun onViewImages(anchor: View, e: Entry, items: List<Viewable>, start: Int) {
+        if (floatingLock) { host.guarded { }; return }
         val viewer = ImageViewer.show(anchor, items, start, object : ImageViewer.Actions {
             override fun share(start: (finished: (launched: Boolean) -> Unit) -> Unit) = host.guardedUntil(start)
 
@@ -742,6 +864,7 @@ class NotifList(
     }
 
     override fun onPreview(anchor: View, e: Entry, c: Content, at: Long) {
+        if (floatingLock) { host.guarded { }; return }
         // A message's Preview lasts while that message does (new ones may arrive meanwhile);
         // any other notification's, while what it shows is unchanged.
         val message = c.messages.singleOrNull()?.id
@@ -821,14 +944,23 @@ class NotifList(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(6), dp(14), dp(2), dp(6))
-            addView(Ui.text(ctx, 13f, pal.onScrimSecondary, bold = true, lines = 1).apply { Ui.shadow(this) },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (floatingLock) {
+                // Compact readable label against any wallpaper, not a full-width panel.
+                addView(Ui.text(ctx, 13f, 0xFF242424.toInt(), bold = true, lines = 1).apply {
+                    background = Ui.rounded(0xFFE8E8E8.toInt(), dp(10).toFloat())
+                    setPadding(dp(9), dp(4), dp(9), dp(4))
+                }, LinearLayout.LayoutParams(-2, -2))
+                addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+            } else {
+                addView(Ui.text(ctx, 13f, pal.onScrimSecondary, bold = true, lines = 1).apply { Ui.shadow(this) },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
             addView(chip(ctx.getString(R.string.clear)))
         }
     }) { v ->
         v as LinearLayout
         (v.getChildAt(0) as TextView).text = label.uppercase()
-        v.getChildAt(1).apply {
+        v.getChildAt(v.childCount - 1).apply {
             visibility = if (clear != null) View.VISIBLE else View.GONE
             setOnClickListener { clear?.invoke() }
         }
@@ -895,10 +1027,11 @@ class NotifList(
         }
     }) { v -> v.layoutParams = gap(0) }
 
-    private fun chip(label: String) = Ui.text(ctx, 13f, pal.onScrim, bold = true, lines = 1).apply {
+    private fun chip(label: String) = Ui.text(ctx, 13f, if (floatingLock) 0xFF242424.toInt() else pal.onScrim, bold = true, lines = 1).apply {
         text = label
         gravity = Gravity.CENTER
-        background = pal.pressablePill(dp(15).toFloat())
+        background = if (floatingLock) Ui.pressable(0xFFE8E8E8.toInt(), dp(15).toFloat(), 0x22000000)
+            else pal.pressablePill(dp(15).toFloat())
         setPadding(dp(12), dp(7), dp(12), dp(7))
     }
 
@@ -916,11 +1049,121 @@ class NotifList(
     var placed = 0
         private set
 
+    // A removed card is replaced only by empty space, never by a copy of its
+    // notification. The real layout consumes this space in one continuous motion.
+    private class RemovalGap(val id: String, var before: String?, var height: Int) {
+        var animator: ValueAnimator? = null
+    }
+    private val removalGaps = LinkedHashMap<String, RemovalGap>()
+    private var gapSerial = 0
+
+    private fun clearRemovalGaps() {
+        val old = removalGaps.values.toList()
+        removalGaps.clear()
+        old.forEach { it.animator?.cancel() }
+    }
+
+    private fun gapRow(g: RemovalGap) = Row(g.id, {
+        View(ctx).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            isClickable = false
+            isFocusable = false
+            layoutParams = LinearLayout.LayoutParams(-1, g.height)
+            val blank = this
+            post {
+                if (removalGaps[g.id] === g && blank.isAttachedToWindow && g.animator == null) {
+                    val a = ValueAnimator.ofInt(g.height, 0).apply {
+                        duration = Motion.ms(190L)
+                        interpolator = DecelerateInterpolator(1.6f)
+                    }
+                    g.animator = a
+                    a.addUpdateListener {
+                        if (removalGaps[g.id] === g) {
+                            val h = it.animatedValue as Int
+                            if (h != g.height) {
+                                g.height = h
+                                blank.layoutParams = LinearLayout.LayoutParams(-1, h)
+                            }
+                        }
+                    }
+                    a.addListener(object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) {
+                            if (removalGaps[g.id] === g) {
+                                removalGaps.remove(g.id)
+                                if (container.isAttachedToWindow) render()
+                            }
+                        }
+                    })
+                    a.start()
+                }
+            }
+        }
+    }) { v ->
+        if (v.layoutParams.height != g.height)
+            v.layoutParams = LinearLayout.LayoutParams(-1, g.height)
+    }
+
+    private fun withRemovalGaps(rows: List<Row>): List<Row> {
+        if (!floatingLock || floatingCollapsed || floatingMotionSuspended ||
+            !container.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled() || rows.isEmpty()) {
+            clearRemovalGaps()
+            return rows
+        }
+        val old = (0 until container.childCount).map { container.getChildAt(it) }
+        val oldIds = old.mapNotNull { it.tag as? String }.filter { it !in removalGaps }
+        val wanted = rows.map { it.id }.toHashSet()
+        // Only animate pure removal with unchanged survivor order. New arrivals,
+        // regrouping and arbitrary rearrangement use the normal immediate layout.
+        if (oldIds.filter { it in wanted } != rows.map { it.id }) {
+            clearRemovalGaps()
+            return rows
+        }
+        fun nextSurvivor(index: Int): String? {
+            for (i in index + 1 until old.size) {
+                val id = old[i].tag as? String
+                if (id != null && id in wanted) return id
+            }
+            return null
+        }
+        for ((i, v) in old.withIndex()) {
+            val id = v.tag as? String ?: continue
+            val existing = removalGaps[id]
+            if (existing != null) {
+                existing.before = nextSurvivor(i)
+                continue
+            }
+            if (id in wanted) continue
+            val swiped = when (v) {
+                is CardView -> v.swipe.dismissing
+                is StackView -> v.card.swipe.dismissing
+                else -> false
+            }
+            if (!swiped || v.height <= 0) continue
+            val lp = v.layoutParams as? ViewGroup.MarginLayoutParams
+            val h = (v.height + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)).coerceAtLeast(0)
+            if (h == 0) continue
+            val gapId = "removal-gap:${++gapSerial}"
+            removalGaps[gapId] = RemovalGap(gapId, nextSurvivor(i), h)
+        }
+        if (removalGaps.isEmpty()) return rows
+        val result = ArrayList<Row>(rows.size + removalGaps.size)
+        for (row in rows) {
+            removalGaps.values.filter { it.before == row.id }.forEach { result += gapRow(it) }
+            result += row
+        }
+        removalGaps.values.filter { it.before == null }.forEach { result += gapRow(it) }
+        return result
+    }
+
     /** Keyed diff: reuse views by id, insert/move/remove only what changed. */
     private fun reconcile(rows: List<Row>) {
         resume?.let(container::removeCallbacks)
         resume = null
-        val wanted = rows.mapTo(HashSet()) { it.id }
+        val actual = withRemovalGaps(rows)
+        applyRows(actual, actual.mapTo(HashSet()) { it.id })
+    }
+
+    private fun applyRows(rows: List<Row>, wanted: Set<String>) {
         for (i in container.childCount - 1 downTo 0) {
             val v = container.getChildAt(i)
             val id = v.tag as? String
