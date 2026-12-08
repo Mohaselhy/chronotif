@@ -896,6 +896,9 @@ class SetupActivity : Activity() {
                     Prefs.floatingCardShape = it
                     floatingPreview.refresh()
                 }
+                item(R.string.floating_background_colour, floatingColourLabel(Prefs.floatingBackgroundColour),
+                    onClick = { chooseFloatingColour(floatingPreview, glass = false, background = true) })
+                item(null, getString(R.string.floating_background_colour_desc))
                 item(R.string.floating_text_colour, floatingTextColourLabel(),
                     onClick = { chooseFloatingColour(floatingPreview, glass = false) })
                 slider(R.string.floating_card_font, 10, Prefs.floatingCardFont - 12,
@@ -962,8 +965,12 @@ class SetupActivity : Activity() {
         else -> value
     }
 
-    private fun chooseFloatingColour(preview: FloatingCardPreview, glass: Boolean) {
-        val current = if (glass) Prefs.floatingGlassColour else Prefs.floatingTextColour
+    private fun chooseFloatingColour(preview: FloatingCardPreview, glass: Boolean, background: Boolean = false) {
+        val current = when {
+            background -> Prefs.floatingBackgroundColour
+            glass -> Prefs.floatingGlassColour
+            else -> Prefs.floatingTextColour
+        }
         val presets = listOf("auto", "#FFFFFF", "#000000", "#BDBDBD", "#A6D5FF", "#B8E8D0", "#EEDCA7", "#E3C5FF")
         val labels = listOf(getString(R.string.floating_colour_auto), getString(R.string.colour_white),
             getString(R.string.colour_black), getString(R.string.colour_grey), getString(R.string.colour_blue),
@@ -972,14 +979,22 @@ class SetupActivity : Activity() {
         val selected = presets.indexOfFirst { it.equals(current, ignoreCase = true) }
             .takeIf { it >= 0 } ?: presets.size
         fun applyColour(value: String) {
-            if (glass) Prefs.floatingGlassColour = value else Prefs.floatingTextColour = value
+            when {
+                background -> Prefs.floatingBackgroundColour = value
+                glass -> Prefs.floatingGlassColour = value
+                else -> Prefs.floatingTextColour = value
+            }
             preview.refresh()
             changed()
             StatusBarSwipe.instance?.refresh()
             reshow()
         }
         android.app.AlertDialog.Builder(this)
-            .setTitle(if (glass) R.string.floating_glass_colour else R.string.floating_text_colour)
+            .setTitle(when {
+                background -> R.string.floating_background_colour
+                glass -> R.string.floating_glass_colour
+                else -> R.string.floating_text_colour
+            })
             .setSingleChoiceItems(labels.toTypedArray(), selected) { dialog, which ->
                 dialog.dismiss()
                 if (which < presets.size) applyColour(presets[which])
@@ -1920,6 +1935,7 @@ class SetupActivity : Activity() {
             R.string.appearance_style -> styleName()
             R.string.appearance_card_colour -> picked(cardColours, Prefs.cardColour)
             R.string.floating_card_shape -> getString(floatingShapeLabels()[Prefs.floatingCardShape])
+            R.string.floating_background_colour -> floatingColourLabel(Prefs.floatingBackgroundColour)
             R.string.floating_glass_colour -> floatingColourLabel(Prefs.floatingGlassColour)
             R.string.floating_text_colour -> floatingTextColourLabel()
             R.string.floating_glass_tint -> getString(if (Prefs.floatingGlassTint == 1) R.string.floating_glass_cool else R.string.floating_glass_neutral)
