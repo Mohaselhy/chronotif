@@ -117,7 +117,7 @@ class StatusBarSwipe : AccessibilityService() {
     fun finishShadeTrace(): String? {
         stopShadeTrace()
         if (shadeTraceRows.isEmpty()) return null
-        return shadeTraceRows.joinToString("\n", prefix = "Chronotif 11Z shade diagnostic\n")
+        return shadeTraceRows.joinToString("\n", prefix = "Chronotif 12A shade diagnostic\n")
     }
 
     private fun appendShadeTrace(value: String) {
@@ -125,6 +125,33 @@ class StatusBarSwipe : AccessibilityService() {
         val elapsed = android.os.SystemClock.elapsedRealtime() - shadeTraceStarted
         if (elapsed >= 90_000L) { stopShadeTrace(); return }
         shadeTraceRows.add("$elapsed ms $value")
+    }
+
+    // Classify only recognized public SystemUI pane labels. Never retain or export raw text.
+    private fun knownShadePaneLabel(value: CharSequence?): String {
+        val label = value?.toString()?.trim()?.trimEnd('.')?.trim()?.lowercase(java.util.Locale.ROOT)
+        return when (label) {
+            null, "" -> "EMPTY"
+            "lock screen", "lockscreen", "keyguard", "شاشة القفل" -> "LOCK"
+            "notification shade", "notification panel", "notifications panel", "notifications",
+            "لوحة الإشعارات", "الإشعارات" -> "SHADE"
+            "quick settings", "quick settings panel", "quick panel",
+            "الإعدادات السريعة", "لوحة الإعدادات السريعة" -> "QUICK_SETTINGS"
+            "quick settings and notification shade", "quick settings and notifications",
+            "quick settings and notification panel", "الإعدادات السريعة والإشعارات" -> "COMBINED_SHADE"
+            else -> "UNKNOWN"
+        }
+    }
+
+    private fun shadePaneDiagnostic(event: AccessibilityEvent): String {
+        val mask = AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_TITLE or
+            AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_APPEARED or
+            AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED
+        if (event.contentChangeTypes and mask == 0) return "NOT_PANE"
+        // Only called for SystemUI window-state events during the explicit trace.
+        // Compare the first pane label and content description locally; never copy their values.
+        return "text=" + knownShadePaneLabel(event.text.firstOrNull()) +
+            ",desc=" + knownShadePaneLabel(event.contentDescription)
     }
 
     private fun sampleShadeTrace() {
@@ -258,7 +285,8 @@ class StatusBarSwipe : AccessibilityService() {
                 appendShadeTrace("SystemUI class=$name windowId=${event.windowId} " +
                     "changeTypes=0x${event.contentChangeTypes.toString(16)} " +
                     "paneAppeared=${event.contentChangeTypes and AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_APPEARED != 0} " +
-                    "paneDisappeared=${event.contentChangeTypes and AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED != 0}")
+                    "paneDisappeared=${event.contentChangeTypes and AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED != 0} " +
+                    "paneLabel=${shadePaneDiagnostic(event)}")
             }
         }
 
