@@ -81,6 +81,66 @@ class StatusBarSwipe : AccessibilityService() {
     private val floatingCards by lazy { FloatingLockCards(this) }
     private val foreground = app.chronotif.core.ForegroundExclusions()
     private var foregroundEventsEnabled = false
+    // Opt-in, short-lived SystemUI metadata trace. Never read event text or node contents.
+    private val shadeTraceHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var shadeTraceStarted = 0L
+    private var shadeTraceActive = false
+    private var shadeTraceLastState = ""
+    private val shadeTraceRows = ArrayList<String>()
+    private val shadeTraceTick = object : Runnable {
+        override fun run() {
+            if (!shadeTraceActive) return
+            if (android.os.SystemClock.elapsedRealtime() - shadeTraceStarted >= 90_000L) {
+                stopShadeTrace()
+                return
+            }
+            sampleShadeTrace()
+            shadeTraceHandler.postDelayed(this, 250L)
+        }
+    }
+
+    fun startShadeTrace() {
+        stopShadeTrace()
+        shadeTraceRows.clear()
+        shadeTraceLastState = ""
+        shadeTraceStarted = android.os.SystemClock.elapsedRealtime()
+        shadeTraceActive = true
+        sampleShadeTrace()
+        shadeTraceHandler.postDelayed(shadeTraceTick, 250L)
+    }
+
+    private fun stopShadeTrace() {
+        shadeTraceActive = false
+        shadeTraceHandler.removeCallbacks(shadeTraceTick)
+    }
+
+    fun finishShadeTrace(): String? {
+        stopShadeTrace()
+        if (shadeTraceRows.isEmpty()) return null
+        return shadeTraceRows.joinToString("\n", prefix = "Chronotif 11Y shade diagnostic\n")
+    }
+
+    private fun appendShadeTrace(value: String) {
+        if (!shadeTraceActive || shadeTraceRows.size >= 256) return
+        val elapsed = android.os.SystemClock.elapsedRealtime() - shadeTraceStarted
+        if (elapsed >= 90_000L) { stopShadeTrace(); return }
+        shadeTraceRows.add("$elapsed ms $value")
+    }
+
+    private fun sampleShadeTrace() {
+        if (!shadeTraceActive) return
+        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        val interactive = getSystemService(PowerManager::class.java).isInteractive
+        val dismiss = if (Build.VERSION.SDK_INT >= 31) runCatching {
+            systemActions.any { it.id == GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE }
+        }.getOrNull() else null
+        val state = "locked=$locked interactive=$interactive dismissAvailable=$dismiss"
+        if (state != shadeTraceLastState) {
+            shadeTraceLastState = state
+            appendShadeTrace(state)
+        }
+    }
+
 
     private fun foregroundSuppressed(): Boolean =
         foreground.suppresses(Prefs.floatingForegroundExclusions, Prefs.floatingForegroundApps)
@@ -192,6 +252,13 @@ class StatusBarSwipe : AccessibilityService() {
         if (!foregroundEventsEnabled || event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         val name = event.className?.toString() ?: return
+        if (shadeTraceActive && pkg == "com.android.systemui") {
+            sampleShadeTrace()
+            if (name.length <= 160 && name.all { it.isLetterOrDigit() || it == '.' || it == '_' || it == '$' }) {
+                appendShadeTrace("SystemUI class=$name")
+            }
+        }
+
         // Read package/class metadata only. Never infer that the shade is open
         // from a generic SystemUI window.
         val keyguard = pkg == "com.android.systemui" &&
@@ -334,6 +401,8 @@ class StatusBarSwipe : AccessibilityService() {
     }
 
     private fun teardown() {
+        stopShadeTrace()
+        shadeTraceRows.clear()
         if (instance === this) instance = null
         foregroundEventsEnabled = false
         foreground.reset()
