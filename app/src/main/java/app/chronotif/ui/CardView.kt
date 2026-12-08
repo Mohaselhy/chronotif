@@ -273,7 +273,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private fun cardText(default: Int): Int = if (inlineLockDetails) FloatingGlass.text(default) else default
 
     private fun actionSurface(): Int =
-        if (inlineLockDetails && Prefs.floatingCardShape == 3) FloatingGlass.chip(cardText(pal.text))
+        if (inlineLockDetails && (Prefs.floatingCardShape == 3 || FloatingGlass.backgroundRgb() != null)) FloatingGlass.chip(cardText(pal.text))
         else pal.chip
 
     private fun paintCard(w: Int, h: Int) {
@@ -282,9 +282,10 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val radius = if (inlineLockDetails) FloatingCardAppearance.radius(
             Prefs.floatingCardShape, classic, dp(30).toFloat(), dp(36).toFloat(), w, h, cardExpanded
         ) else classic
-        val colour = if (s == Style.RECEDED) pal.cardReceded else pal.card
+        val defaultColour = if (s == Style.RECEDED) pal.cardReceded else pal.card
+        val colour = if (inlineLockDetails) FloatingGlass.solidColour(defaultColour) else defaultColour
         val glass = inlineLockDetails && Prefs.floatingCardShape == 3
-        val material = if (glass) "${Prefs.floatingGlassIntensity}:${Prefs.floatingGlassTint}:${Prefs.floatingGlassColour}:${Prefs.floatingGlassOpacity}:${cardText(pal.text)}" else ""
+        val material = if (glass) "${Prefs.floatingGlassIntensity}:${Prefs.floatingGlassTint}:${Prefs.floatingGlassColour}:${Prefs.floatingBackgroundColour}:${Prefs.floatingGlassOpacity}:${cardText(pal.text)}" else ""
         if (inlineLockDetails) depthEffect?.apply(radius, if (glass) FloatingGlass.surfaceAlpha() else colour ushr 24)
         if (radius == appliedRadius && colour == appliedColour && material == appliedGlass) return
         appliedRadius = radius
