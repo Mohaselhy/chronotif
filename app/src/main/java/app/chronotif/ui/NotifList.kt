@@ -489,31 +489,16 @@ class NotifList(
             val layers = FloatingCardAppearance.pileLayers(visibleCount)
             if (front != null && front.id != "m:access" && layers > 0) {
                 compact += Row("pile:peek", {
-                    LinearLayout(ctx).apply {
-                        orientation = LinearLayout.VERTICAL
-                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    View(ctx).apply {
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                         isClickable = false
                         isFocusable = false
                     }
                 }) { v ->
-                    v as LinearLayout
-                    while (v.childCount > layers) v.removeViewAt(v.childCount - 1)
-                    while (v.childCount < layers) v.addView(View(ctx))
-                    for (layer in 0 until layers) {
-                        val rear = v.getChildAt(layer)
-                        val height = dp(FloatingCardAppearance.pileLayerHeight(layer))
-                        rear.background = android.graphics.drawable.GradientDrawable().apply {
-                            setColor(FloatingGlass.pilePeekColour(FloatingGlass.text(pal.text),
-                                if (layer == 0) pal.sliver1 else pal.sliver2, layer))
-                            val r = height.toFloat()
-                            cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
-                        }
-                        rear.layoutParams = LinearLayout.LayoutParams(-1, height).apply {
-                            marginStart = dp(FloatingCardAppearance.pileLayerInset(layer))
-                            marginEnd = marginStart
-                        }
-                    }
+                    // Reserve exactly the same space as before; FloatingPileRows
+                    // draws actual rounded rear silhouettes around the front card.
                     v.layoutParams = LinearLayout.LayoutParams(-1, dp(FloatingCardAppearance.pilePeekHeight(visibleCount)))
+                    container.invalidate()
                 }
             }
             reconcile(compact)
