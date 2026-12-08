@@ -75,6 +75,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars() or android.view.WindowInsets.Type.displayCutout()).bottom
         return FloatingCardGeometry.calculate(b.width(), b.height(), service.dp(12),
             FingerprintSensor.positionedTop(service), statusTop, navBottom, Prefs.floatingCardLift)
+            ?.let { if (Prefs.floatingSamsungStyle) it.copy(width = b.width() * 945 / 1000) else it }
     }
     fun recheckWake(refresh: () -> Unit) {
         main.removeCallbacksAndMessages(WAKE_TOKEN)
@@ -125,8 +126,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 clipChildren = false
                 clipToPadding = false
             }
-            setPadding(service.dp(maxOf(6, shadowGutter)), service.dp(maxOf(4, shadowGutter)),
-                service.dp(maxOf(6, shadowGutter)), service.dp(shadowGutter))
+            val side = if (Prefs.floatingSamsungStyle) 0 else service.dp(maxOf(6, shadowGutter))
+            setPadding(side, service.dp(maxOf(4, shadowGutter)), side, service.dp(shadowGutter))
             setBackgroundColor(Color.TRANSPARENT)
         }
         val scroll = CardScroll(context, g.bottom - g.top, g.collapsedHeight, { expanded },
