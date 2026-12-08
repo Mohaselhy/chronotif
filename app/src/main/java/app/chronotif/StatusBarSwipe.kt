@@ -27,7 +27,6 @@ import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
-import app.chronotif.core.NativeShadeState
 import app.chronotif.ui.Panel
 import app.chronotif.ui.FloatingLockCards
 import kotlin.math.abs
@@ -82,25 +81,20 @@ class StatusBarSwipe : AccessibilityService() {
     private val floatingCards by lazy { FloatingLockCards(this) }
     private val foreground = app.chronotif.core.ForegroundExclusions()
     private var foregroundEventsEnabled = false
-    private val nativeShade = NativeShadeState()
-    private var shadeTitles: Map<String, NativeShadeState.Pane>? = null
 
     private fun foregroundSuppressed(): Boolean =
         foreground.suppresses(Prefs.floatingForegroundExclusions, Prefs.floatingForegroundApps)
 
     private fun configureForegroundEvents() {
         if (!BuildConfig.CUSTOM) return
-        // Native shade precedence is independent of the optional app exclusions.
-        val wanted = Prefs.enabled && Prefs.floatingLockCards
+        val wanted = Prefs.enabled && Prefs.floatingLockCards &&
+            Prefs.floatingForegroundExclusions && Prefs.floatingForegroundApps.isNotEmpty()
         if (wanted == foregroundEventsEnabled) return
         val info = serviceInfo ?: return
         info.eventTypes = if (wanted) AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED else 0
         setServiceInfo(info)
         foregroundEventsEnabled = wanted
-        if (!wanted) {
-            foreground.reset()
-            nativeShade.reset()
-        }
+        if (!wanted) foreground.reset()
     }
 
     @SuppressLint("RtlHardcoded")
@@ -150,7 +144,6 @@ class StatusBarSwipe : AccessibilityService() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_OFF) {
                 foreground.reset()
-                nativeShade.reset()
                 floatingCards.hideAll()
                 hide()
             } else {
@@ -164,8 +157,6 @@ class StatusBarSwipe : AccessibilityService() {
         instance = this
         foregroundEventsEnabled = false
         foreground.reset()
-        nativeShade.reset()
-        shadeTitles = null
         if (!receiverRegistered) {
             registerReceiver(
                 screenReceiver,
@@ -192,59 +183,8 @@ class StatusBarSwipe : AccessibilityService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        shadeTitles = null
         floatingCards.hideAll()
         refresh()
-    }
-
-    private fun paneTitles(): Map<String, NativeShadeState.Pane> {
-        shadeTitles?.let { return it }
-        val map = HashMap<String, NativeShadeState.Pane>()
-        val pkg = "com.android.systemui"
-        val res = runCatching { packageManager.getResourcesForApplication(pkg) }.getOrNull()
-        fun add(pane: NativeShadeState.Pane, vararg names: String) {
-            for (name in names) {
-                val id = res?.getIdentifier(name, "string", pkg) ?: 0
-                if (id != 0) runCatching { res?.getString(id) }.getOrNull()
-                    ?.trim()?.let { map[it] = pane }
-            }
-        }
-        add(NativeShadeState.Pane.SHADE, "accessibility_desc_notification_shade",
-            "accessibility_desc_qs_notification_shade", "accessibility_desc_notification_panel")
-        add(NativeShadeState.Pane.QUICK_SETTINGS, "accessibility_desc_quick_settings",
-            "accessibility_desc_quick_settings_edit", "accessibility_desc_quick_panel")
-        add(NativeShadeState.Pane.LOCK, "accessibility_desc_lock_screen")
-        // Exact pane labels only, for firmware with different resource names.
-        for (title in listOf("Notification shade", "Notification shade.", "Notification panel",
-            "Quick settings and Notification shade.", "لوحة الإشعارات")) map.putIfAbsent(title, NativeShadeState.Pane.SHADE)
-        for (title in listOf("Quick settings", "Quick settings.", "Quick panel", "Quick Panel",
-            "الإعدادات السريعة", "لوحة الإعدادات السريعة")) map.putIfAbsent(title, NativeShadeState.Pane.QUICK_SETTINGS)
-        for (title in listOf("Lock screen", "Lock screen.", "شاشة القفل")) map.putIfAbsent(title, NativeShadeState.Pane.LOCK)
-        return map.also { shadeTitles = it }
-    }
-
-    private fun observeNativeShade(event: AccessibilityEvent, pkg: String, name: String) {
-        if (pkg != "com.android.systemui" || !getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
-        val flags = event.contentChangeTypes
-        val appeared = flags and AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_APPEARED != 0
-        val disappeared = flags and AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED != 0
-        val titleChanged = flags and AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_TITLE != 0
-        // Read only exact system pane title metadata on pane events. No nodes,
-        // notification text, event history or window-content access.
-        val title = if (appeared || disappeared || titleChanged)
-            event.text.asSequence().mapNotNull { paneTitles()[it.toString().trim()] }.firstOrNull()
-        else null
-        val pane = title ?: NativeShadeState.explicitClass(name)
-        nativeShade.observe(pane, disappeared)
-    }
-
-    override fun onSystemActionsChanged() {
-        super.onSystemActionsChanged()
-        if (!foregroundEventsEnabled || Build.VERSION.SDK_INT < 31) return
-        val before = nativeShade.open
-        nativeShade.systemAction(getSystemService(KeyguardManager::class.java).isKeyguardLocked &&
-            runCatching { systemActions.any { it.id == GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE } }.getOrDefault(false))
-        if (before != nativeShade.open) refresh()
     }
 
     @Suppress("DEPRECATION")
@@ -252,21 +192,17 @@ class StatusBarSwipe : AccessibilityService() {
         if (!foregroundEventsEnabled || event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         val name = event.className?.toString() ?: return
-        val shadeBefore = nativeShade.open
-        observeNativeShade(event, pkg, name)
-        // Foreground exclusion still ignores transient windows and dialogs.
+        // Read only event package/class metadata. Ignore dialogs, IMEs and shade changes.
         val keyguard = pkg == "com.android.systemui" &&
             (name.startsWith("com.android.keyguard.") || name.startsWith("com.android.systemui.keyguard.")) &&
             getSystemService(KeyguardManager::class.java).isKeyguardLocked
         val cls = if (name.startsWith(".")) pkg + name else name
-        val trackForeground = Prefs.floatingForegroundExclusions && Prefs.floatingForegroundApps.isNotEmpty()
-        val activity = trackForeground && pkg != "com.android.systemui" && runCatching {
+        val activity = pkg != "com.android.systemui" && runCatching {
             packageManager.getActivityInfo(ComponentName(pkg, cls), 0)
         }.isSuccess
         val before = foregroundSuppressed()
-        if (trackForeground) foreground.observe(pkg, activity, keyguard)
-        else foreground.reset()
-        if (before != foregroundSuppressed() || shadeBefore != nativeShade.open) refresh()
+        foreground.observe(pkg, activity, keyguard)
+        if (before != foregroundSuppressed()) refresh()
     }
 
     /**
@@ -285,9 +221,7 @@ class StatusBarSwipe : AccessibilityService() {
     /** Re-evaluates whether the strip should be shown. Called again from setup when settings change. */
     fun refresh() {
         configureForegroundEvents()
-        if (!Prefs.floatingForegroundExclusions || Prefs.floatingForegroundApps.isEmpty()) foreground.reset()
-        if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) nativeShade.reset()
-        floatingCards.refresh(ownUiShown == 0 && !foregroundSuppressed() && !nativeShade.open)
+        floatingCards.refresh(ownUiShown == 0 && !foregroundSuppressed())
         // A pull keeps its strip until the finger lifts, though the panel it brings in is showing.
         if (view?.pulling == true) return
         when {
@@ -391,8 +325,6 @@ class StatusBarSwipe : AccessibilityService() {
         if (instance === this) instance = null
         foregroundEventsEnabled = false
         foreground.reset()
-        nativeShade.reset()
-        shadeTitles = null
         floatingCards.destroy()
         hide()
         if (receiverRegistered) {
