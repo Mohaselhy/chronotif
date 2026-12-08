@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage11y"
+                versionNameSuffix = "-custom-stage11z"
             }
             isMinifyEnabled = true
             isShrinkResources = true
