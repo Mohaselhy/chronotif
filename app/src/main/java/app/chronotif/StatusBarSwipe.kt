@@ -117,7 +117,7 @@ class StatusBarSwipe : AccessibilityService() {
     fun finishShadeTrace(): String? {
         stopShadeTrace()
         if (shadeTraceRows.isEmpty()) return null
-        return shadeTraceRows.joinToString("\n", prefix = "Chronotif 11Y shade diagnostic\n")
+        return shadeTraceRows.joinToString("\n", prefix = "Chronotif 11Z shade diagnostic\n")
     }
 
     private fun appendShadeTrace(value: String) {
