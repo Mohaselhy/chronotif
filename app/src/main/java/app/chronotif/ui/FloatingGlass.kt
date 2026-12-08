@@ -47,7 +47,7 @@ internal object FloatingGlass {
 
     /** The collapsed pile hint follows the selected glass material, without adding opacity. */
     fun pilePeekColour(fg: Int, fallback: Int, layer: Int = 0): Int {
-        val strength = if (layer == 0) 85 else 65
+        val strength = if (layer == 0) 93 else 80
         if (Prefs.floatingCardShape != 3) return FloatingCardAppearance.withOpacity(fallback, strength)
         val rgb = customRgb()?.let { FloatingCardAppearance.mixRgb(it, 0, 9) }
             ?: if (darkSurface(fg)) {
