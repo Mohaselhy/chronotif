@@ -90,10 +90,10 @@ class FloatingCardAppearanceTest {
         assertEquals(0, FloatingCardAppearance.pileLayers(0))
         assertEquals(0, FloatingCardAppearance.pilePeekHeight(1))
         assertEquals(1, FloatingCardAppearance.pileLayers(2))
-        assertEquals(6, FloatingCardAppearance.pilePeekHeight(2))
+        assertEquals(4, FloatingCardAppearance.pilePeekHeight(2))
         assertEquals(2, FloatingCardAppearance.pileLayers(3))
-        assertEquals(11, FloatingCardAppearance.pilePeekHeight(3))
-        assertEquals(11, FloatingCardAppearance.pilePeekHeight(100))
+        assertEquals(7, FloatingCardAppearance.pilePeekHeight(3))
+        assertEquals(7, FloatingCardAppearance.pilePeekHeight(100))
         assertTrue(FloatingCardAppearance.pileLayerInset(1) > FloatingCardAppearance.pileLayerInset(0))
         assertTrue(FloatingCardAppearance.pileLayerHeight(1) < FloatingCardAppearance.pileLayerHeight(0))
     }
