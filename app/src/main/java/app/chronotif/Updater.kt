@@ -157,6 +157,11 @@ object Updater {
      */
     fun sync(context: Context) {
         val js = context.getSystemService(JobScheduler::class.java)
+        if (BuildConfig.CUSTOM) {
+            js.cancel(JOB_ID)
+            js.cancel(INSTALL_JOB_ID)
+            return
+        }
         // Older versions kept the install waiting for Wi-Fi; it now runs on any network.
         @Suppress("DEPRECATION")
         if (js.getPendingJob(INSTALL_JOB_ID)?.networkType == JobInfo.NETWORK_TYPE_UNMETERED) js.cancel(INSTALL_JOB_ID)
@@ -216,6 +221,7 @@ object Updater {
      * [done] runs on the main thread unless the check was stopped.
      */
     fun run(context: Context, manual: Boolean, batteryJob: Boolean = false, done: () -> Unit = {}): Boolean {
+        if (BuildConfig.CUSTOM) return false // Custom builds are updated with their own local signing key.
         val app = context.applicationContext
         if (!running.compareAndSet(false, true)) return false
         val c = Check(manual)

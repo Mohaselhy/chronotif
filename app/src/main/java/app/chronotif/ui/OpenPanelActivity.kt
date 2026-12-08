@@ -30,13 +30,15 @@ class OpenPanelActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (app.chronotif.BuildConfig.CUSTOM) { finishQuietly(); return }
         AppShortcuts.reportUsed(this, AppShortcuts.PANEL)
         val app = applicationContext
         val km = getSystemService(KeyguardManager::class.java)
-        if (!km.isKeyguardLocked) {
+        if (!km.isKeyguardLocked && !km.isDeviceLocked) {
             // Finished first, so its (empty) window is on its way out when the panel's takes focus.
             finishQuietly()
-            Panel.toggle(app)
+            val focus = intent?.getStringExtra(PanelActivity.EXTRA_FOCUS_KEY)
+            if (focus != null) Panel.open(app, focus) else Panel.toggle(app)
             return
         }
         // Asking to unlock needs a window over the lock screen; the ask waits for it to have focus.
@@ -53,7 +55,10 @@ class OpenPanelActivity : Activity() {
         getSystemService(KeyguardManager::class.java).requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() {
                 finishQuietly()
-                Panel.open(applicationContext)
+                val km = getSystemService(KeyguardManager::class.java)
+                if (!km.isKeyguardLocked && !km.isDeviceLocked) {
+                    Panel.open(applicationContext, intent?.getStringExtra(PanelActivity.EXTRA_FOCUS_KEY))
+                }
             }
 
             override fun onDismissCancelled() {

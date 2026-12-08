@@ -81,6 +81,20 @@
                 <setting title="@string/appearance_card_colour" summary="@string/appearance_card_colour_desc" />
                 <setting title="@string/appearance_accent" />
             </group>
+            <group heading="@string/floating_appearance_group" when="custom">
+                <setting title="@string/floating_samsung_style" summary="@string/floating_samsung_style_desc" />
+                <setting title="@string/floating_card_shape" summary="@string/floating_card_shape_desc" />
+                <setting title="@string/floating_text_colour" />
+                <setting title="@string/floating_card_font" />
+                <setting title="@string/floating_action_gap" />
+                <setting title="@string/floating_glass_intensity" />
+                <setting title="@string/floating_background_colour" />
+                <setting title="@string/floating_glass_colour" />
+                <setting title="@string/floating_text_opacity" />
+                <setting title="@string/floating_glass_tint" summary="@string/floating_glass_note" />
+                <setting title="@string/floating_card_depth" summary="@string/floating_card_depth_desc" />
+                <setting title="@string/floating_appearance_reset" />
+            </group>
         </tab>
     </section>
 
@@ -126,6 +140,13 @@
     <section name="LOCK">
         <tab title="@string/settings_tab_general">
             <setting title="@string/lock_mode" keywords="@string/settings_keywords_lock_mode" />
+            <setting title="@string/floating_lock_cards" summary="@string/floating_lock_cards_desc" when="custom" />
+            <setting title="@string/floating_foreground_enabled" summary="@string/floating_foreground_desc" when="custom" />
+            <setting title="@string/floating_foreground_apps" when="custom" />
+            <setting title="@string/floating_lock_media" summary="@string/floating_lock_media_desc" when="custom" />
+            <setting title="@string/floating_lock_sync_dismiss" summary="@string/floating_lock_sync_dismiss_desc" when="custom" />
+            <setting title="@string/floating_card_lift" when="custom" />
+            <setting title="@string/floating_lock_access" summary="@string/floating_lock_access_desc" when="custom" />
             <setting title="@string/lock_privacy" summary="@string/lock_privacy_desc" keywords="@string/settings_keywords_lock_privacy" />
             <setting title="@string/lock_double_tap" summary="@string/lock_double_tap_desc" keywords="@string/settings_keywords_lock_double_tap" />
             <!-- Its description depends on the phone and the fit; SetupActivity supplies it. -->
