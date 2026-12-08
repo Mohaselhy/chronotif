@@ -7,7 +7,8 @@ internal object FloatingCardGeometry {
 
     fun calculate(w: Int, h: Int, margin: Int, sensorTop: Float?, statusTop: Int = 0, navBottom: Int = 0, liftPercent: Int = 0): Bounds? {
         if (w <= margin * 4 || h <= margin * 8) return null
-        val top = maxOf(h * 7 / 100, statusTop + margin)
+        // Allow the expanded list to grow upward, but keep status bar and cutout clear.
+        val top = maxOf(h * 4 / 100, statusTop.coerceAtLeast(0) + margin)
         // Only a fitted or device-reported sensor allows the cards farther down.
         // Reserve the whole sensor area and a gap: never receive touches on its coordinates.
         val measured = sensorTop?.takeIf { it in 0.5f..1f }
@@ -17,7 +18,9 @@ internal object FloatingCardGeometry {
             h - navBottom.coerceAtLeast(0) - margin)
         val bottom = safeBottom - h * liftPercent.coerceIn(0, 12) / 100
         if (bottom - top < margin * 4 || bottom <= h / 2) return null
-        val collapsedHeight = minOf(h * 42 / 100, bottom - top)
+        // Preserve the previous folded height even in a constrained viewport.
+        val previousTop = maxOf(h * 7 / 100, statusTop + margin)
+        val collapsedHeight = minOf(h * 42 / 100, bottom - maxOf(top, previousTop)).coerceAtLeast(1)
         return Bounds(h, w - margin * 2, top, bottom, collapsedHeight)
     }
 }

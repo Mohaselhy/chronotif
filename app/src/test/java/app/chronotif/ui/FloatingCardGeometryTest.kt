@@ -12,9 +12,15 @@ class FloatingCardGeometryTest {
         assertTrue(g.bottom - g.top > 2340 / 2)
         assertTrue(g.top > 0)
     }
+    @Test fun expandedViewportGrowsUpwardWithoutMovingBottomOrFoldedHeight() {
+        val g = FloatingCardGeometry.calculate(1080, 2340, 36, .86f)!!
+        assertEquals(93, g.top)
+        assertEquals((2340 * .86f).toInt() - 46, g.bottom)
+        assertEquals(2340 * 42 / 100, g.collapsedHeight)
+    }
     @Test fun statusBarIsReserved() {
         val g = FloatingCardGeometry.calculate(1080, 2340, 36, .85f, 200)!!
-        assertTrue(g.top >= 236)
+        assertEquals(236, g.top)
     }
     @Test fun measuredLowerSensorAllowsLowerStack() {
         val g = FloatingCardGeometry.calculate(1080, 2340, 36, .86f)!!
