@@ -16,6 +16,7 @@ import app.chronotif.Entry
 import app.chronotif.LockPolicy
 import app.chronotif.Prefs
 import app.chronotif.R
+import app.chronotif.StatusBarSwipe
 
 /** Native authentication for one explicitly tapped notification, not an action or a reply. */
 class UnlockNotificationActivity : Activity() {
@@ -24,6 +25,7 @@ class UnlockNotificationActivity : Activity() {
     private var request: Request? = null
     private var asked = false
     private var completed = false
+    private var suppressingCards = false
 
     companion object {
         private const val MAX_AGE = 30_000L
@@ -62,6 +64,10 @@ class UnlockNotificationActivity : Activity() {
             return
         }
         request = next
+        // Keep the floating window out of the native authentication UI, including
+        // if a new notification arrives while the bouncer is open.
+        suppressingCards = true
+        StatusBarSwipe.ownUiVisible(true)
         // No content, no replacement lock UI. Only Android's authentication prompt.
         setShowWhenLocked(true)
     }
@@ -78,10 +84,16 @@ class UnlockNotificationActivity : Activity() {
         try {
             km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
                 override fun onDismissSucceeded() { executeOnce() }
-                override fun onDismissCancelled() { finish() }
-                override fun onDismissError() { finish() }
+                override fun onDismissCancelled() { abandon() }
+                override fun onDismissError() { abandon() }
             })
-        } catch (_: RuntimeException) { finish() }
+        } catch (_: RuntimeException) { abandon() }
+    }
+
+    private fun abandon() {
+        completed = true
+        request = null
+        finish()
     }
 
     private fun executeOnce() {
@@ -110,7 +122,16 @@ class UnlockNotificationActivity : Activity() {
     }
 
     override fun onDestroy() {
+        // A cancelled/backed-out/expired request must not replay.
+        completed = true
         request = null
         super.onDestroy()
+        if (suppressingCards) {
+            suppressingCards = false
+            StatusBarSwipe.ownUiVisible(false)
+        }
+        // Even if the request expired before onCreate accepted it, the original
+        // tap may already have hidden the floating window.
+        StatusBarSwipe.unlockHandoffFinished()
     }
 }
