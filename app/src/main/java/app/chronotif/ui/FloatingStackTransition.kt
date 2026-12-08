@@ -6,21 +6,23 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import android.view.animation.LinearInterpolator
 import android.view.animation.DecelerateInterpolator
-import kotlin.math.abs
 
 /**
- * A window-sized layout switch must not resize the Android window on every
- * animation frame. Fade the old live list out, switch once, wait for a stable
- * measured window, then reveal the new live list. Outer stack transitions stagger live
- * rows using bounded translations; inner group transitions retain the existing fade.
- * No notification snapshots or per-frame window resizing.
+ * Outer pile transitions keep the window visible and move only live rows. Opening
+ * switches layout once, then positions the new rows before the first draw. Closing
+ * moves visible rows toward the compact pile and switches once at the end.
+ * Inner group transitions retain the previous fade. No notification snapshots.
  */
 internal class FloatingStackTransition(private val view: View) {
     private var generation = 0
     private val location = IntArray(2)
 
-    private data class CascadeRow(val view: View, val offset: Float, val delay: Float)
+    private data class CascadeRow(val view: View, val offset: Float, val delay: Float, val anchor: Boolean)
+    private var pendingDraw: ViewTreeObserver.OnPreDrawListener? = null
+    private var pendingObserver: ViewTreeObserver? = null
     private var cascadeAnimator: ValueAnimator? = null
     private var movingRows = emptyList<CascadeRow>()
 
@@ -34,83 +36,140 @@ internal class FloatingStackTransition(private val view: View) {
             if (current()) finished()
             return
         }
-        fun switchLayout() {
-                if (!current()) return
-                // The window and its children can now change size without a visible jump.
-                view.alpha = 0f
+        if (opening != null) {
+            // Keep the front card's screen position before the single layout switch.
+            val old = visibleRows()
+            val front = frontRow(old)
+            val oldTag = front?.tag
+            val oldY = front?.let(::screenY)
+            view.alpha = 1f
+            if (opening) {
                 change()
                 if (!current()) return
-                view.requestLayout()
-                var previousY = Int.MIN_VALUE
-                var previousHeight = -1
-                var stable = 0
-                var frames = 0
-                fun settle() {
-                    if (!current()) return
-                    view.getLocationOnScreen(location)
-                    val y = location[1]
-                    val height = view.height
-                    val ready = !view.isLayoutRequested && height > 0
-                    stable = if (ready && y == previousY && height == previousHeight) stable + 1 else 0
-                    previousY = y
-                    previousHeight = height
-                    frames++
-                    if (stable < 2 && frames < 12) {
-                        view.postOnAnimation { settle() }
-                        return
-                    }
-                    if (opening == true) {
-                        cascade(true, token) {
-                            if (current()) finished()
-                        }
-                    } else {
-                        view.animate().alpha(1f).setDuration(Motion.ms(if (opening == false) 95L else 145L))
-                            .setInterpolator(DecelerateInterpolator(1.6f))
-                            .withEndAction {
-                                if (current()) {
-                                    view.alpha = 1f
-                                    finished()
-                                }
-                            }.start()
+                // Apply translations before the first new layout is drawn. Do not
+                // wait for several invisible frames or hide the whole window.
+                beforeDraw {
+                    if (!current()) return@beforeDraw
+                    val now = visibleRows()
+                    val anchor = now.firstOrNull { it.tag == oldTag } ?: frontRow(now)
+                    val origin = oldY ?: anchor?.let(::screenY) ?: screenY(view)
+                    cascade(now, anchor, origin, true, token) {
+                        if (current()) finished()
                     }
                 }
-                view.postOnAnimation { settle() }
+                view.requestLayout()
+            } else {
+                val bottom = screenY(view) + view.height
+                val target = (bottom - (front?.height ?: 0) - view.dp(12)).toFloat()
+                cascade(old, front, target, false, token) {
+                    if (current()) {
+                        change()
+                        if (current()) finished()
+                    }
+                }
+            }
+            return
         }
-        if (opening == false) cascade(false, token) { switchLayout() }
-        else view.animate().alpha(0f).setDuration(Motion.ms(65L))
+
+        // Keep the existing inner app/conversation group behavior separate.
+        fun switchLayout() {
+            if (!current()) return
+            view.alpha = 0f
+            change()
+            if (!current()) return
+            view.requestLayout()
+            var previousY = Int.MIN_VALUE
+            var previousHeight = -1
+            var stable = 0
+            var frames = 0
+            fun settle() {
+                if (!current()) return
+                view.getLocationOnScreen(location)
+                val y = location[1]
+                val height = view.height
+                val ready = !view.isLayoutRequested && height > 0
+                stable = if (ready && y == previousY && height == previousHeight) stable + 1 else 0
+                previousY = y
+                previousHeight = height
+                frames++
+                if (stable < 2 && frames < 12) {
+                    view.postOnAnimation { settle() }
+                    return
+                }
+                view.animate().alpha(1f).setDuration(Motion.ms(145L))
+                    .setInterpolator(DecelerateInterpolator(1.6f))
+                    .withEndAction {
+                        if (current()) {
+                            view.alpha = 1f
+                            finished()
+                        }
+                    }.start()
+            }
+            view.postOnAnimation { settle() }
+        }
+        view.animate().alpha(0f).setDuration(Motion.ms(65L))
             .setInterpolator(DecelerateInterpolator())
             .withEndAction { switchLayout() }.start()
     }
 
-    // A single clock animates only visible live rows, without changing their measured sizes.
-    private fun cascade(opening: Boolean, token: Int, finished: () -> Unit) {
-        val rows = (view as? ViewGroup)?.getChildAt(0) as? ViewGroup
-        view.getLocationOnScreen(location)
-        val top = location[1]
+    private fun screenY(row: View): Float {
+        row.getLocationOnScreen(location)
+        return location[1].toFloat()
+    }
+
+    private fun visibleRows(): List<View> {
+        val rows = (view as? ViewGroup)?.getChildAt(0) as? ViewGroup ?: return emptyList()
+        val top = screenY(view)
         val bottom = top + view.height
-        val density = view.resources.displayMetrics.density
-        rows?.getLocationOnScreen(location)
-        val base = location[1]
-        val visible = if (rows == null) emptyList() else (0 until rows.childCount)
-            .map { rows.getChildAt(it) }
-            .filter { child ->
-                val y = base + child.top
-                val swiping = when (child) {
-                    is CardView -> child.swipe.inMotion
-                    is StackView -> child.card.swipe.inMotion
-                    else -> false
-                }
-                child.visibility == View.VISIBLE && child.height > 0 && child.alpha == 1f &&
-                    abs(child.translationY) < 1f && !swiping && child.tag != "pile:peek" &&
-                    y < bottom && y + child.height > top
+        return (0 until rows.childCount).map { rows.getChildAt(it) }.filter { child ->
+            val y = screenY(child)
+            val swiping = when (child) {
+                is CardView -> child.swipe.inMotion
+                is StackView -> child.card.swipe.inMotion
+                else -> false
             }
+            child.visibility == View.VISIBLE && child.height > 0 && child.alpha == 1f &&
+                child.translationY == 0f && !swiping && child.tag != "pile:peek" &&
+                y < bottom && y + child.height > top
+        }
+    }
+
+    private fun frontRow(rows: List<View>): View? =
+        rows.firstOrNull { it is CardView || it is StackView } ?: rows.firstOrNull()
+
+    private fun beforeDraw(action: () -> Unit) {
+        clearDraw()
+        val observer = view.viewTreeObserver
+        val listener = ViewTreeObserver.OnPreDrawListener {
+            clearDraw()
+            action()
+            true
+        }
+        pendingDraw = listener
+        pendingObserver = observer
+        observer.addOnPreDrawListener(listener)
+        view.invalidate()
+    }
+
+    private fun clearDraw() {
+        val listener = pendingDraw
+        pendingDraw = null
+        val observer = pendingObserver
+        pendingObserver = null
+        if (listener != null && observer?.isAlive == true) observer.removeOnPreDrawListener(listener)
+    }
+
+    private fun cascade(visible: List<View>, anchor: View?, targetY: Float, opening: Boolean, token: Int, finished: () -> Unit) {
+        val rows = (view as? ViewGroup)?.getChildAt(0) as? ViewGroup
         val ordered = if (opening) visible else visible.asReversed()
+        val limit = view.height.toFloat().coerceAtLeast(1f)
         movingRows = ordered.mapIndexed { i, child ->
-            CascadeRow(child, minOf(84f * density, maxOf(20f * density, (bottom - base - child.top) * 0.22f)),
-                FloatingCascadeTiming.delay(i))
+            val main = child === anchor
+            val destination = targetY + (if (main) 0 else view.dp(i.coerceAtMost(4) * 5))
+            CascadeRow(child, (destination - screenY(child)).coerceIn(-limit, limit),
+                if (main) 0f else FloatingCascadeTiming.delay(i), main)
         }
         if (movingRows.isEmpty()) {
-            view.alpha = if (opening) 1f else 0f
             finished()
             return
         }
@@ -119,15 +178,17 @@ internal class FloatingStackTransition(private val view: View) {
             for (row in movingRows) {
                 if (row.view.parent !== rows) continue
                 val progress = easing.getInterpolation(FloatingCascadeTiming.progress(fraction, row.delay))
-                val hidden = if (opening) 1f - progress else progress
-                row.view.translationY = row.offset * hidden
-                row.view.alpha = 1f - hidden
+                val travel = if (opening) 1f - progress else progress
+                row.view.translationY = row.offset * travel
+                // The front stays opaque throughout. Secondary cards only soften,
+                // never make the entire window disappear.
+                row.view.alpha = FloatingCascadeTiming.opacity(travel, row.anchor)
             }
         }
         apply(0f)
-        view.alpha = 1f
         val animation = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = Motion.ms(if (opening) 260L else 220L)
+            interpolator = LinearInterpolator()
         }
         cascadeAnimator = animation
         animation.addUpdateListener {
@@ -138,7 +199,6 @@ internal class FloatingStackTransition(private val view: View) {
             override fun onAnimationEnd(a: Animator) {
                 if (generation != token || cascadeAnimator !== animation) return
                 cascadeAnimator = null
-                if (!opening) view.alpha = 0f
                 resetRows()
                 if (view.isAttachedToWindow) finished()
             }
@@ -156,6 +216,7 @@ internal class FloatingStackTransition(private val view: View) {
 
     fun cancel() {
         generation++
+        clearDraw()
         val old = cascadeAnimator
         cascadeAnimator = null
         old?.cancel()
@@ -167,6 +228,9 @@ internal class FloatingStackTransition(private val view: View) {
 
 /** Delays are capped so a crowded viewport never makes the transition excessively long. */
 internal object FloatingCascadeTiming {
+    fun opacity(travel: Float, anchor: Boolean): Float =
+        if (anchor) 1f else 1f - .65f * travel.coerceIn(0f, 1f)
+
     fun delay(index: Int): Float = index.coerceIn(0, 5) * 0.065f
     fun progress(fraction: Float, delay: Float): Float =
         ((fraction - delay) / (1f - delay)).coerceIn(0f, 1f)
