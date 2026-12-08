@@ -42,8 +42,11 @@ internal object FloatingCardAppearance {
 
     fun shadowGutter(depth: Int): Int = if (depth > 0) 12 else 0
 
-    /** One small hint, regardless of the number of hidden cards. */
-    fun pilePeekHeight(count: Int): Int = if (count > 1) 4 else 0
+    /** Two restrained rear layers at most; a single card needs none. */
+    fun pileLayers(count: Int): Int = (count.coerceIn(1, 3) - 1)
+    fun pileLayerHeight(layer: Int): Int = if (layer == 0) 6 else 5
+    fun pileLayerInset(layer: Int): Int = if (layer == 0) 18 else 34
+    fun pilePeekHeight(count: Int): Int = (0 until pileLayers(count)).sumOf(::pileLayerHeight)
 
     fun shadowAlpha(depth: Int, surfaceAlpha: Int): Float =
         depth.coerceIn(0, 12) / 12f * surfaceAlpha.coerceIn(0, 255) / 255f
