@@ -82,6 +82,10 @@ class UnlockActionActivity : Activity() {
         StatusBarSwipe.ownUiVisible(true)
         // Empty transient activity; Android owns authentication.
         setShowWhenLocked(true)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { abandon() }
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -100,6 +104,21 @@ class UnlockActionActivity : Activity() {
                 override fun onDismissError() { abandon() }
             })
         } catch (_: RuntimeException) { abandon() }
+    }
+
+    // Release as soon as the finishing activity is no longer visible; Android
+    // may delay destruction. Keep suppression during normal authentication.
+    override fun onStop() {
+        super.onStop()
+        if (isFinishing) releaseCardSuppression()
+    }
+
+    private fun releaseCardSuppression() {
+        if (suppressingCards) {
+            suppressingCards = false
+            StatusBarSwipe.ownUiVisible(false)
+        }
+        StatusBarSwipe.unlockHandoffFinished()
     }
 
     private fun abandon() {
@@ -152,12 +171,6 @@ class UnlockActionActivity : Activity() {
         completed = true
         request = null
         super.onDestroy()
-        if (suppressingCards) {
-            suppressingCards = false
-            StatusBarSwipe.ownUiVisible(false)
-        }
-        // Even if the request expired before onCreate accepted it, the original
-        // tap may already have hidden the floating window.
-        StatusBarSwipe.unlockHandoffFinished()
+        releaseCardSuppression()
     }
 }

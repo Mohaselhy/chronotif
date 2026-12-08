@@ -70,6 +70,10 @@ class UnlockNotificationActivity : Activity() {
         StatusBarSwipe.ownUiVisible(true)
         // No content, no replacement lock UI. Only Android's authentication prompt.
         setShowWhenLocked(true)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { abandon() }
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -88,6 +92,21 @@ class UnlockNotificationActivity : Activity() {
                 override fun onDismissError() { abandon() }
             })
         } catch (_: RuntimeException) { abandon() }
+    }
+
+    // Release as soon as the finishing activity is no longer visible; Android
+    // may delay destruction. Keep suppression during normal authentication.
+    override fun onStop() {
+        super.onStop()
+        if (isFinishing) releaseCardSuppression()
+    }
+
+    private fun releaseCardSuppression() {
+        if (suppressingCards) {
+            suppressingCards = false
+            StatusBarSwipe.ownUiVisible(false)
+        }
+        StatusBarSwipe.unlockHandoffFinished()
     }
 
     private fun abandon() {
@@ -126,12 +145,6 @@ class UnlockNotificationActivity : Activity() {
         completed = true
         request = null
         super.onDestroy()
-        if (suppressingCards) {
-            suppressingCards = false
-            StatusBarSwipe.ownUiVisible(false)
-        }
-        // Even if the request expired before onCreate accepted it, the original
-        // tap may already have hidden the floating window.
-        StatusBarSwipe.unlockHandoffFinished()
+        releaseCardSuppression()
     }
 }
