@@ -110,5 +110,16 @@ class FloatingCardAppearanceTest {
         assertEquals(.5f, FloatingCardAppearance.shadowAlpha(6, 255), 0f)
         assertEquals(1f, FloatingCardAppearance.shadowAlpha(20, 300), 0f)
     }
+    @Test fun customBackgroundPreservesOpacityAndAutomaticFallback() {
+        val fallback = 0x80203040.toInt()
+        assertEquals(fallback, FloatingCardAppearance.surfaceColour(fallback, null))
+        assertEquals(0x80FFFFFF.toInt(), FloatingCardAppearance.surfaceColour(fallback, 0xFFFFFF))
+        assertEquals(0xFF000000.toInt(), FloatingCardAppearance.surfaceColour(0xFFFFFFFF.toInt(), 0))
+    }
+    @Test fun customWhiteRearCardsStayDistinct() {
+        assertEquals(0xEDEDED, FloatingCardAppearance.customRearRgb(0xFFFFFF, 0))
+        assertEquals(0xDBDBDB, FloatingCardAppearance.customRearRgb(0xFFFFFF, 1))
+        assertTrue(FloatingCardAppearance.customRearRgb(0, 1) > FloatingCardAppearance.customRearRgb(0, 0))
+    }
     @Test fun pillHasExtraPadding() { assertTrue(FloatingCardAppearance.padding(2) > FloatingCardAppearance.padding(0)) }
 }
