@@ -11,7 +11,8 @@ internal object FloatingGlass {
     fun backgroundRgb(): Int? = FloatingCardAppearance.rgb(Prefs.floatingBackgroundColour)
     private fun customRgb(): Int? = backgroundRgb() ?: FloatingCardAppearance.rgb(Prefs.floatingGlassColour)
 
-    fun solidColour(fallback: Int): Int = FloatingCardAppearance.surfaceColour(fallback, backgroundRgb())
+    fun solidColour(fallback: Int): Int = if (Prefs.floatingSamsungStyle) 0xFF2F2F2F.toInt()
+        else FloatingCardAppearance.surfaceColour(fallback, backgroundRgb())
 
     fun text(default: Int): Int {
         val selected = FloatingCardAppearance.rgb(Prefs.floatingTextColour)
