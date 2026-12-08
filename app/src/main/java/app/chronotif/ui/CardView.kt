@@ -750,17 +750,11 @@ class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetai
     fun bind(count: Int, compactPile: Boolean = false) {
         if (inlineLockDetails && compactPile) {
             wasCompactPile = true
-            val peek = dp(FloatingCardAppearance.pilePeekHeight(count))
+            // The compact lock pile has one shared rear-layer row for all
+            // visible notifications, regardless of grouping. Avoid double layers.
             sliver2.visibility = GONE
-            sliver1.visibility = if (peek > 0) VISIBLE else GONE
-            sliver1.background = bottomRounded(FloatingGlass.pilePeekColour(FloatingGlass.text(pal.text), pal.sliver1), dp(4).toFloat())
-            sliver1.layoutParams = (sliver1.layoutParams as LayoutParams).apply {
-                height = peek
-                marginStart = dp(22)
-                marginEnd = dp(22)
-                bottomMargin = 0
-            }
-            card.layoutParams = (card.layoutParams as LayoutParams).apply { bottomMargin = peek }
+            sliver1.visibility = GONE
+            card.layoutParams = (card.layoutParams as LayoutParams).apply { bottomMargin = 0 }
             contentDescription = context.getString(R.string.more_in_stack, count - 1)
             return
         }

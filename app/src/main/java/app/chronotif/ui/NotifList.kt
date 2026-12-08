@@ -482,30 +482,38 @@ class NotifList(
             if (front != null) compact += front
             else if (media.isEmpty() && runningRow != null) compact += runningRow
 
-            // A single decorative sliver indicates more ordinary notifications/messages.
-            // Existing app/conversation stacks provide their own compact sliver.
-            // Media and the separately hidden running-services section do not count.
+            // A shared decorative rear-layer row for ordinary notifications,
+            // including grouped cards. Media and hidden running work do not count.
             val visibleCount = s.calls.size + priority.sumOf { it.msgs?.size ?: 1 } +
                 fresh.sumOf { it.msgs?.size ?: 1 } + earlier.sumOf { it.msgs?.size ?: 1 }
-            if (front != null && front.id != "m:access" &&
-                !front.id.startsWith("as:") && !front.id.startsWith("cs:") &&
-                FloatingCardAppearance.pilePeekHeight(visibleCount) > 0) {
+            val layers = FloatingCardAppearance.pileLayers(visibleCount)
+            if (front != null && front.id != "m:access" && layers > 0) {
                 compact += Row("pile:peek", {
-                    View(ctx).apply {
-                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    LinearLayout(ctx).apply {
+                        orientation = LinearLayout.VERTICAL
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                         isClickable = false
                         isFocusable = false
                     }
                 }) { v ->
-                    v.background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(FloatingGlass.pilePeekColour(FloatingGlass.text(pal.text), pal.sliver1))
-                        val r = dp(4).toFloat()
-                        cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+                    v as LinearLayout
+                    while (v.childCount > layers) v.removeViewAt(v.childCount - 1)
+                    while (v.childCount < layers) v.addView(View(ctx))
+                    for (layer in 0 until layers) {
+                        val rear = v.getChildAt(layer)
+                        val height = dp(FloatingCardAppearance.pileLayerHeight(layer))
+                        rear.background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(FloatingGlass.pilePeekColour(FloatingGlass.text(pal.text),
+                                if (layer == 0) pal.sliver1 else pal.sliver2, layer))
+                            val r = height.toFloat()
+                            cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+                        }
+                        rear.layoutParams = LinearLayout.LayoutParams(-1, height).apply {
+                            marginStart = dp(FloatingCardAppearance.pileLayerInset(layer))
+                            marginEnd = marginStart
+                        }
                     }
-                    v.layoutParams = LinearLayout.LayoutParams(-1, dp(FloatingCardAppearance.pilePeekHeight(visibleCount))).apply {
-                        marginStart = dp(22)
-                        marginEnd = dp(22)
-                    }
+                    v.layoutParams = LinearLayout.LayoutParams(-1, dp(FloatingCardAppearance.pilePeekHeight(visibleCount)))
                 }
             }
             reconcile(compact)
