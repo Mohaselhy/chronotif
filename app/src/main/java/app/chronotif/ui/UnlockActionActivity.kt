@@ -14,11 +14,13 @@ import app.chronotif.BuildConfig
 import app.chronotif.CardSource
 import app.chronotif.Entry
 import app.chronotif.LockPolicy
+import app.chronotif.Prefs
 import app.chronotif.R
 
-/** No notification panel or replacement lock UI. Native authentication for one explicit tap. */
+/** Native authentication for one explicit action tap; never an alternate lock UI. */
 class UnlockActionActivity : Activity() {
-    private data class Request(val key: String, val action: Notification.Action, val whenTapped: Long)
+    private data class Request(val key: String, val pkg: String, val postTime: Long,
+        val index: Int, val action: Notification.Action, val whenTapped: Long)
     private var request: Request? = null
     private var asked = false
     private var completed = false
@@ -28,22 +30,29 @@ class UnlockActionActivity : Activity() {
         private var pending: Request? = null
         private const val MAX_AGE = 30_000L
 
-        // Only the originating profile and application may supply this destructive action.
-        private fun eligibleDelete(entry: Entry, action: Notification.Action): Boolean {
+        // Authorization comes from native unlock, not the title of a button.
+        // Only original same-profile, same-application intents without input may replay.
+        private fun eligibleAction(entry: Entry, action: Notification.Action): Boolean {
             val pi = action.actionIntent ?: return false
             return android.os.Build.VERSION.SDK_INT >= 31 &&
                 !entry.isSample && entry.sbn.user == android.os.Process.myUserHandle() &&
                 pi.creatorUserHandle == entry.sbn.user && pi.creatorPackage == entry.pkg &&
-                action.remoteInputs.isNullOrEmpty() && action.dataOnlyRemoteInputs.isNullOrEmpty() &&
-                (action.semanticAction == Notification.Action.SEMANTIC_ACTION_DELETE ||
-                    action.title?.toString()?.trim()?.let { it.equals("Delete", ignoreCase = true) || it == "حذف" } == true)
+                action.remoteInputs.isNullOrEmpty() && action.dataOnlyRemoteInputs.isNullOrEmpty()
         }
 
-        internal fun request(context: Context, entry: Entry, action: Notification.Action): Boolean {
-            if (!BuildConfig.CUSTOM || entry.isSample || !LockPolicy.allowsFloatingCards(context) ||
-                LockPolicy.visibility(context, entry) != LockPolicy.Vis.SHOW ||
-                !eligibleDelete(entry, action)) return false
-            pending = Request(entry.key, action, SystemClock.elapsedRealtime())
+        private fun matches(a: Notification.Action, b: Notification.Action): Boolean =
+            a.actionIntent != null && a.actionIntent == b.actionIntent &&
+                a.title?.toString() == b.title?.toString() && a.semanticAction == b.semanticAction
+
+        internal fun request(context: Context, entry: Entry, action: Notification.Action, index: Int): Boolean {
+            val current = CardSource.Real.get(entry.key) ?: return false
+            val live = current.n.actions?.getOrNull(index) ?: return false
+            if (!BuildConfig.CUSTOM || !LockPolicy.allowsFloatingCards(context) ||
+                current.pkg != entry.pkg || current.sbn.postTime != entry.sbn.postTime ||
+                LockPolicy.visibility(context, current) != LockPolicy.Vis.SHOW ||
+                !matches(action, live) || !eligibleAction(current, live)) return false
+            pending = Request(current.key, current.pkg, current.sbn.postTime, index, live,
+                SystemClock.elapsedRealtime())
             return try {
                 context.startActivity(Intent(context, UnlockActionActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
@@ -65,8 +74,7 @@ class UnlockActionActivity : Activity() {
             return
         }
         request = next
-        // Only this transient authentication activity is visible to the system bouncer.
-        // It draws no custom fingerprint, notification content, or unlock UI.
+        // Empty transient activity; Android owns authentication.
         setShowWhenLocked(true)
     }
 
@@ -76,14 +84,16 @@ class UnlockActionActivity : Activity() {
         asked = true
         val km = getSystemService(KeyguardManager::class.java)
         if (!km.isKeyguardLocked && !km.isDeviceLocked) {
-            finish() // The locked tap must not replay later if no authentication occurred here.
+            finish()
             return
         }
-        km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-            override fun onDismissSucceeded() { executeOnce() }
-            override fun onDismissCancelled() { finish() }
-            override fun onDismissError() { finish() }
-        })
+        try {
+            km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() { executeOnce() }
+                override fun onDismissCancelled() { finish() }
+                override fun onDismissError() { finish() }
+            })
+        } catch (_: RuntimeException) { finish() }
     }
 
     private fun executeOnce() {
@@ -94,24 +104,31 @@ class UnlockActionActivity : Activity() {
         val km = getSystemService(KeyguardManager::class.java)
         if (r == null || km.isKeyguardLocked || km.isDeviceLocked ||
             !getSystemService(PowerManager::class.java).isInteractive ||
+            !Prefs.enabled || !Prefs.floatingLockCards ||
             SystemClock.elapsedRealtime() - r.whenTapped > MAX_AGE) {
             finish()
             return
         }
         val e = CardSource.Real.get(r.key)
-        val live = e?.let { entry -> entry.n.actions?.firstOrNull {
-            it.actionIntent == r.action.actionIntent && it.title?.toString() == r.action.title?.toString() &&
-                it.semanticAction == r.action.semanticAction && eligibleDelete(entry, it)
-        } }
+        val live = e?.n?.actions?.getOrNull(r.index)
         val reason = when {
             !CardSource.Real.connected -> R.string.notification_action_listener_missing
             e == null -> R.string.notification_action_gone
             e.isSample || e.sbn.user != android.os.Process.myUserHandle() -> R.string.notification_action_user_mismatch
-            live == null || !eligibleDelete(e, live) -> R.string.notification_action_changed
+            e.pkg != r.pkg || e.sbn.postTime != r.postTime ||
+                LockPolicy.visibility(this, e) != LockPolicy.Vis.SHOW ||
+                live == null || !matches(r.action, live) || !eligibleAction(e, live) ->
+                R.string.notification_action_changed
             else -> null
         }
         if (reason == null && e != null && live != null) {
-            CardSource.Real.action(this, e, live)
+            // The existing sender revalidates again; never fabricate a reply,
+            // dismiss a notification in place of its action, or auto-confirm a dialog.
+            try {
+                CardSource.Real.action(this, e, live)
+            } catch (_: RuntimeException) {
+                Toast.makeText(this, R.string.notification_action_failed, Toast.LENGTH_LONG).show()
+            }
         } else if (reason != null) {
             Toast.makeText(this, reason, Toast.LENGTH_LONG).show()
         }
