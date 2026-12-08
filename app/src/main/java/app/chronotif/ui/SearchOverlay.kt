@@ -124,6 +124,7 @@ class SearchOverlay private constructor(
     private var appsShown = AppMatch.SHOWN
     private var shownQuery = ""
     private var closing = false
+    private var keyboardUp = false
     /** Data arrived while off screen; shown once back on it. */
     private var stale = false
 
@@ -145,7 +146,7 @@ class SearchOverlay private constructor(
         val definition: Definitions.Found?,
     )
 
-    private val back = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { close() } else null
+    private val back = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { back() } else null
 
     init {
         // The Backdrop's dim as set under Appearance (ADR 0041): the one kept for a blur over a
@@ -242,6 +243,7 @@ class SearchOverlay private constructor(
         setOnApplyWindowInsetsListener { _, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             val ime = insets.getInsets(WindowInsets.Type.ime())
+            keyboardUp = insets.isVisible(WindowInsets.Type.ime())
             column.setPadding(bars.left + dp(12), bars.top + dp(16), bars.right + dp(12), maxOf(bars.bottom, ime.bottom))
             insets
         }
@@ -1083,6 +1085,15 @@ class SearchOverlay private constructor(
         context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
     }
 
+    /**
+     * Back hides the keyboard first, so the results under it can be scrolled, and closes Search
+     * once it's down. Search takes Back at PRIORITY_OVERLAY, ahead of the keyboard's own
+     * callback, so hiding the keyboard is left to it.
+     */
+    override fun back() {
+        if (keyboardUp) hideKeyboard() else close()
+    }
+
     override fun close() {
         if (closing) return
         closing = true
@@ -1173,7 +1184,7 @@ class SearchOverlay private constructor(
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) close()
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) back()
             return true
         }
         return super.dispatchKeyEvent(event)

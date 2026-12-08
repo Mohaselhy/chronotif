@@ -67,6 +67,27 @@ class SearchActivityTest {
         }
     }
 
+    @Test fun backHidesTheKeyboardBeforeItClosesSearch() {
+        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
+        val activity = controller.get()
+        shadowOf(Looper.getMainLooper()).idle()
+        val search = overlays(activity.window.decorView as ViewGroup).single()
+        val ime = android.view.WindowInsets.Type.ime()
+        fun keyboard(up: Boolean) = search.dispatchApplyWindowInsets(
+            android.view.WindowInsets.Builder().setVisible(ime, up)
+                .setInsets(ime, if (up) android.graphics.Insets.of(0, 0, 0, 800) else android.graphics.Insets.NONE).build()
+        )
+        keyboard(up = true)
+        search.back()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertTrue("With the keyboard up, Back leaves Search open", search.isAttachedToWindow && !activity.isFinishing)
+        keyboard(up = false)
+        search.back()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertTrue("With the keyboard down, Back closes Search", activity.isFinishing)
+        controller.destroy()
+    }
+
     private fun texts(v: android.view.View): List<String> = when (v) {
         is android.widget.EditText -> emptyList()
         is android.widget.TextView -> listOf(v.text.toString())

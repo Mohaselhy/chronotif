@@ -36,17 +36,20 @@ import app.chronotif.core.SnoozeFor
 import app.chronotif.core.Level
 import java.time.ZoneId
 
-/** Something laid over a window's content that Back closes first: the Preview, the image viewer. */
+/** Something laid over a window's content that Back goes to first: the Preview, the image viewer, Search. */
 interface Overlay {
     fun close()
 
+    /** What Back does to it; most overlays just close. */
+    fun back() = close()
+
     companion object {
-        /** Closes the topmost overlay in [view]'s window; false if there was none. */
+        /** Hands Back to the topmost overlay in [view]'s window; false if there was none. */
         fun dismissTop(view: View): Boolean {
             val root = view.rootView as? ViewGroup ?: return false
             for (i in root.childCount - 1 downTo 0) {
                 val o = root.getChildAt(i) as? Overlay ?: continue
-                o.close()
+                o.back()
                 return true
             }
             return false
