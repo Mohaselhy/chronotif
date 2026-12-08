@@ -3,6 +3,9 @@
 package app.chronotif
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.graphics.Rect
+import android.view.accessibility.AccessibilityWindowInfo
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
@@ -35,7 +38,7 @@ import kotlin.math.abs
  * Optional status-bar swipe. An invisible accessibility overlay covers the physical left half of
  * the status bar, where HyperOS opens its notification shade; a tap or downward swipe there opens
  * Chronotif. Ordinary overlays can't sit above the status bar, hence the accessibility service.
- * The custom build optionally observes activity changes for local foreground exclusions; it can't retrieve window content.
+ * The custom diagnostic inspects window metadata only; it never retrieves accessibility nodes.
  *
  * Shown only while Chronotif and this feature are on, overlays are allowed, the screen is on and
  * unlocked, in portrait, and none of Chronotif's own screens are open. Touches pass through while
@@ -81,6 +84,110 @@ class StatusBarSwipe : AccessibilityService() {
     private val floatingCards by lazy { FloatingLockCards(this) }
     private val foreground = app.chronotif.core.ForegroundExclusions()
     private var foregroundEventsEnabled = false
+
+    // Explicit, memory-only trace. Window enumeration is enabled only during this diagnostic.
+    private val windowTraceHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var windowTraceStarted = 0L
+    private var windowTraceActive = false
+    private var windowTraceAddedFlag = false
+    private var windowTraceLast = ""
+    private var windowTraceHeartbeat = 0L
+    private val windowTraceRows = ArrayList<String>()
+    private val windowTraceTick = object : Runnable {
+        override fun run() {
+            if (!windowTraceActive) return
+            if (android.os.SystemClock.elapsedRealtime() - windowTraceStarted >= 90_000L) {
+                stopWindowTrace()
+                return
+            }
+            sampleWindowTrace()
+            if (windowTraceActive) windowTraceHandler.postDelayed(this, 250L)
+        }
+    }
+
+    fun startWindowTrace(): Boolean {
+        if (!BuildConfig.CUSTOM) return false
+        stopWindowTrace()
+        windowTraceRows.clear()
+        windowTraceLast = ""
+        windowTraceHeartbeat = 0L
+        val info = serviceInfo ?: return false
+        if (info.capabilities and AccessibilityServiceInfo.CAPABILITY_CAN_RETRIEVE_WINDOW_CONTENT == 0) return false
+        val flag = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        windowTraceAddedFlag = info.flags and flag == 0
+        if (windowTraceAddedFlag) {
+            info.flags = info.flags or flag
+            if (runCatching { setServiceInfo(info) }.isFailure) {
+                windowTraceAddedFlag = false
+                return false
+            }
+        }
+        windowTraceStarted = android.os.SystemClock.elapsedRealtime()
+        windowTraceActive = true
+        sampleWindowTrace()
+        windowTraceHandler.postDelayed(windowTraceTick, 250L)
+        return true
+    }
+
+    private fun stopWindowTrace() {
+        windowTraceActive = false
+        windowTraceHandler.removeCallbacks(windowTraceTick)
+        if (windowTraceAddedFlag) runCatching {
+            val info = serviceInfo
+            if (info != null) {
+                info.flags = info.flags and AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS.inv()
+                setServiceInfo(info)
+            }
+        }
+        windowTraceAddedFlag = false
+    }
+
+    fun finishWindowTrace(): String? {
+        stopWindowTrace()
+        if (windowTraceRows.isEmpty()) return null
+        return windowTraceRows.joinToString("\n", prefix = "Chronotif 12C interactive windows diagnostic\n")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun describeSystemWindows(): String {
+        val all = windows
+        return try {
+            // Exclude app windows. No titles, package names, roots, nodes, or event text.
+            val relevant = all.filter {
+                it.type == AccessibilityWindowInfo.TYPE_SYSTEM ||
+                    it.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY
+            }.sortedWith(compareBy<AccessibilityWindowInfo> { it.layer }.thenBy { it.id })
+            val rect = Rect()
+            "count=${all.size} systemAndOverlay=${relevant.size} " +
+                relevant.take(24).joinToString(";") { w ->
+                    w.getBoundsInScreen(rect)
+                    "type=${w.type},id=${w.id},layer=${w.layer}," +
+                        "bounds=${rect.left},${rect.top},${rect.right},${rect.bottom}," +
+                        "active=${w.isActive},focused=${w.isFocused}"
+                }
+        } finally {
+            all.forEach { runCatching { it.recycle() } }
+        }
+    }
+
+    private fun sampleWindowTrace() {
+        if (!windowTraceActive) return
+        val elapsed = android.os.SystemClock.elapsedRealtime() - windowTraceStarted
+        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        val interactive = getSystemService(PowerManager::class.java).isInteractive
+        // Never enumerate windows while unlocked or screen is off.
+        val snapshot = if (locked && interactive) runCatching { describeSystemWindows() }
+            .getOrDefault("unavailable") else "not sampled"
+        val state = "locked=$locked interactive=$interactive $snapshot"
+        if (state != windowTraceLast) {
+            windowTraceLast = state
+            windowTraceHeartbeat = elapsed
+            if (windowTraceRows.size < 384) windowTraceRows.add("$elapsed ms $state")
+        } else if (elapsed - windowTraceHeartbeat >= 5000L && windowTraceRows.size < 384) {
+            windowTraceHeartbeat = elapsed
+            windowTraceRows.add("$elapsed ms unchanged")
+        }
+    }
 
     private fun foregroundSuppressed(): Boolean =
         foreground.suppresses(Prefs.floatingForegroundExclusions, Prefs.floatingForegroundApps)
@@ -334,6 +441,8 @@ class StatusBarSwipe : AccessibilityService() {
     }
 
     private fun teardown() {
+        stopWindowTrace()
+        windowTraceRows.clear()
         if (instance === this) instance = null
         foregroundEventsEnabled = false
         foreground.reset()

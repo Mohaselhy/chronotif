@@ -1217,6 +1217,22 @@ class SetupActivity : Activity() {
                     Prefs.floatingCardLift = it
                     StatusBarSwipe.instance?.refresh()
                 }
+                item(R.string.windows_trace_start, getString(R.string.windows_trace_desc), onClick = {
+                    val started = StatusBarSwipe.instance?.startWindowTrace() == true
+                    android.widget.Toast.makeText(this,
+                        if (started) R.string.windows_trace_started else R.string.windows_trace_unavailable,
+                        android.widget.Toast.LENGTH_LONG).show()
+                })
+                item(R.string.windows_trace_copy, onClick = {
+                    val report = StatusBarSwipe.instance?.finishWindowTrace()
+                    if (report != null) {
+                        getSystemService(android.content.ClipboardManager::class.java)
+                            .setPrimaryClip(android.content.ClipData.newPlainText("Chronotif windows diagnostic", report))
+                    }
+                    android.widget.Toast.makeText(this,
+                        if (report != null) R.string.windows_trace_copied else R.string.windows_trace_unavailable,
+                        android.widget.Toast.LENGTH_SHORT).show()
+                })
                 permission(R.string.floating_lock_access, R.string.floating_lock_access_desc,
                     granted = { StatusBarSwipe.isEnabled(this) },
                     broken = { settled && StatusBarSwipe.isEnabled(this) && StatusBarSwipe.instance == null }) {
