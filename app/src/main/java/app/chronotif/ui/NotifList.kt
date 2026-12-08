@@ -55,8 +55,8 @@ class NotifList(
         fun launched()
         /** Run [action] now, or after the user unlocks (lock screen). */
         fun guarded(action: () -> Unit)
-        /** Request the ordinary unlocked panel, not replay of a notification action. */
-        fun requestActionUnlock(e: Entry, action: android.app.Notification.Action) = guarded { }
+        /** Request native authentication for an explicit notification action, or hand off to SystemUI. */
+        fun requestActionUnlock(e: Entry, action: android.app.Notification.Action, index: Int) = guarded { }
         fun requestNotificationUnlock(e: Entry) = guarded { }
         fun animateStackChange(change: () -> Unit) = change()
         /**
@@ -775,7 +775,7 @@ class NotifList(
     }
 
     override fun onAction(e: Entry, id: String, index: Int) {
-         val a = e.n.actions?.getOrNull(index) ?: return
+        val a = e.n.actions?.getOrNull(index) ?: return
         if (floatingLock) {
             val current = source.get(e.key) ?: return
             val live = current.n.actions?.getOrNull(index)
@@ -786,11 +786,10 @@ class NotifList(
                 live.semanticAction != a.semanticAction) return
             if (Act.canRunFloatingAction(ctx, current, live)) {
                 source.action(host.context, current, live)
-            } else if (live.semanticAction == android.app.Notification.Action.SEMANTIC_ACTION_DELETE ||
-                live.title?.toString()?.trim()?.let { it.equals("Delete", ignoreCase = true) || it == "حذف" } == true) {
-                // A label can select a native-panel handoff, never authorize execution.
-                // Keep the original notification; SystemUI owns the authentication decision.
-                host.requestActionUnlock(current, live)
+            } else {
+                // All other genuine action buttons receive a native-authentication
+                // handoff. The host leaves input-based/unsupported actions to SystemUI.
+                host.requestActionUnlock(current, live, index)
             }
             return
         }
