@@ -698,7 +698,9 @@ internal class CardDetailScroll(context: Context) : UnboundedHeightScrollView(co
         set(value) {
             field = value
             isVerticalScrollBarEnabled = value
-            isNestedScrollingEnabled = false
+            // Native nested scrolling passes only the unconsumed vertical drag
+            // to the enclosing card list once this reading body reaches an edge.
+            isNestedScrollingEnabled = value
             if (!value) scrollTo(0, 0)
             requestLayout()
         }
@@ -731,6 +733,8 @@ internal class CardDetailScroll(context: Context) : UnboundedHeightScrollView(co
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (!reading) return false
+        // Keep the child touch stream intact; nested scroll, not interception,
+        // hands remaining vertical distance to the outer ScrollView.
         if (event.actionMasked == MotionEvent.ACTION_DOWN && ownsReadingGesture()) {
             parent?.requestDisallowInterceptTouchEvent(true)
         } else if (event.actionMasked == MotionEvent.ACTION_MOVE && ownsReadingGesture()) {
