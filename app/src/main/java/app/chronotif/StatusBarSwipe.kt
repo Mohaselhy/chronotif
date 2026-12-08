@@ -140,6 +140,99 @@ class StatusBarSwipe : AccessibilityService() {
         alpha = 0f
     }
 
+    // Explicitly started 90-second trace. Compare the existing accessibility window with
+    // an independent, invisible, non-touchable ordinary overlay. Neither changes visibility policy.
+    private val insetsTraceHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var insetsTraceStarted = 0L
+    private var insetsTraceActive = false
+    private var insetsTraceProbe: View? = null
+    private var insetsTraceLast = ""
+    private var insetsTraceHeartbeat = 0L
+    private val insetsTraceRows = ArrayList<String>()
+    private val insetsTraceTick = object : Runnable {
+        override fun run() {
+            if (!insetsTraceActive) return
+            if (android.os.SystemClock.elapsedRealtime() - insetsTraceStarted >= 90_000L) {
+                stopInsetsTrace()
+                return
+            }
+            sampleInsetsTrace()
+            insetsTraceHandler.postDelayed(this, 250L)
+        }
+    }
+
+    fun startInsetsTrace() {
+        stopInsetsTrace()
+        insetsTraceRows.clear()
+        insetsTraceLast = ""
+        insetsTraceHeartbeat = 0L
+        insetsTraceStarted = android.os.SystemClock.elapsedRealtime()
+        insetsTraceActive = true
+        if (Settings.canDrawOverlays(this)) {
+            runCatching {
+                val p = View(probeCtx)
+                val lp = WindowManager.LayoutParams(1, 1,
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT).apply {
+                    title = "Chronotif insets diagnostic probe"
+                    gravity = Gravity.BOTTOM or Gravity.START
+                    alpha = 0f
+                    setFitInsetsTypes(0)
+                }
+                probeWm.addView(p, lp)
+                insetsTraceProbe = p
+            }
+        }
+        sampleInsetsTrace()
+        insetsTraceHandler.postDelayed(insetsTraceTick, 250L)
+    }
+
+    private fun stopInsetsTrace() {
+        insetsTraceActive = false
+        insetsTraceHandler.removeCallbacks(insetsTraceTick)
+        insetsTraceProbe?.let { p -> runCatching { probeWm.removeViewImmediate(p) } }
+        insetsTraceProbe = null
+    }
+
+    fun finishInsetsTrace(): String? {
+        stopInsetsTrace()
+        if (insetsTraceRows.isEmpty()) return null
+        return insetsTraceRows.joinToString("\n", prefix = "Chronotif 12B insets diagnostic\n")
+    }
+
+    private fun describeInsets(i: WindowInsets?): String {
+        if (i == null) return "unavailable"
+        fun one(type: Int): String {
+            val v = i.getInsets(type)
+            return "${if (i.isVisible(type)) 1 else 0}:${v.left},${v.top},${v.right},${v.bottom}"
+        }
+        return "status=${one(WindowInsets.Type.statusBars())};" +
+            "nav=${one(WindowInsets.Type.navigationBars())};" +
+            "ime=${one(WindowInsets.Type.ime())};" +
+            "gestures=${one(WindowInsets.Type.systemGestures())}"
+    }
+
+    private fun sampleInsetsTrace() {
+        if (!insetsTraceActive) return
+        val elapsed = android.os.SystemClock.elapsedRealtime() - insetsTraceStarted
+        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        val interactive = getSystemService(PowerManager::class.java).isInteractive
+        val card = runCatching { describeInsets(floatingCards.diagnosticInsets()) }.getOrDefault("error")
+        val probe = runCatching { describeInsets(insetsTraceProbe?.rootWindowInsets) }.getOrDefault("error")
+        val metrics = runCatching { describeInsets(wm.currentWindowMetrics.windowInsets) }.getOrDefault("error")
+        val state = "locked=$locked interactive=$interactive card=[$card] probe=[$probe] metrics=[$metrics]"
+        if (state != insetsTraceLast) {
+            insetsTraceLast = state
+            if (insetsTraceRows.size < 384) insetsTraceRows.add("$elapsed ms $state")
+        } else if (elapsed - insetsTraceHeartbeat >= 5000L && insetsTraceRows.size < 384) {
+            insetsTraceHeartbeat = elapsed
+            insetsTraceRows.add("$elapsed ms unchanged")
+        }
+    }
+
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_OFF) {
@@ -334,6 +427,8 @@ class StatusBarSwipe : AccessibilityService() {
     }
 
     private fun teardown() {
+        stopInsetsTrace()
+        insetsTraceRows.clear()
         if (instance === this) instance = null
         foregroundEventsEnabled = false
         foreground.reset()

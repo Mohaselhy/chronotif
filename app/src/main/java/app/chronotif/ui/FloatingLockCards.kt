@@ -76,6 +76,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         return FloatingCardGeometry.calculate(b.width(), b.height(), service.dp(12),
             FingerprintSensor.positionedTop(service), statusTop, navBottom, Prefs.floatingCardLift)
     }
+    // Only queried by the user-started diagnostic. Never alters the card window.
+    internal fun diagnosticInsets(): android.view.WindowInsets? = panel?.rootWindowInsets
+
     fun recheckWake(refresh: () -> Unit) {
         main.removeCallbacksAndMessages(WAKE_TOKEN)
         for (delay in listOf(150L, 500L, 1200L)) {
