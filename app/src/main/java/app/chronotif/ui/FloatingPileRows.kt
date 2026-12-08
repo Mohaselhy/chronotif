@@ -11,11 +11,7 @@ import android.widget.LinearLayout
 
 /** Draw-only compact pile decoration. The real card and spacer retain their layout and hit targets. */
 internal class FloatingPileRows(context: Context) : LinearLayout(context) {
-    private val frontOutline = Path()
-    private val rearOutlines = arrayOf(Path(), Path())
-    private val bounds = RectF()
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val pal = Palette(context)
+    private val rearCards = FloatingRearCards(context)
 
     override fun dispatchDraw(canvas: Canvas) {
         drawRearCards(canvas)
@@ -34,13 +30,26 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
             is StackView -> row.card
             else -> return
         }
-        if (card.width <= 0 || card.height <= 0 || card.pileRadius <= 0f) return
         val left = (if (row === card) row.left else row.left + card.left).toFloat()
         val top = (if (row === card) row.top else row.top + card.top).toFloat()
+        val count = if (spacer.height >= context.dp(FloatingCardAppearance.pilePeekHeight(3))) 2 else 1
+        rearCards.draw(canvas, card, left, top, spacer.bottom.toFloat(), count)
+    }
+}
+
+/** Same non-overlapping rounded silhouettes for compact piles and expanded-list groups. */
+internal class FloatingRearCards(private val context: Context) {
+    private val frontOutline = Path()
+    private val rearOutlines = arrayOf(Path(), Path())
+    private val bounds = RectF()
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pal = Palette(context)
+
+    fun draw(canvas: Canvas, card: CardView, left: Float, top: Float, limitBottom: Float, count: Int) {
+        if (count !in 1..2 || card.width <= 0 || card.height <= 0 || card.pileRadius <= 0f) return
         val right = left + card.width
         val bottom = top + card.height
         val radius = card.pileRadius
-        val count = if (spacer.height >= context.dp(FloatingCardAppearance.pilePeekHeight(3))) 2 else 1
         bounds.set(left, top, right, bottom)
         frontOutline.rewind()
         frontOutline.addRoundRect(bounds, radius, radius, Path.Direction.CW)
@@ -59,7 +68,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         // Draw the visible portions only, avoiding dark overlaps through translucent
         // cards. The real front card is drawn normally by LinearLayout afterwards.
         val saved = canvas.save()
-        canvas.clipRect(left, bottom - radius, right, minOf(bottom + offset, spacer.bottom.toFloat()))
+        canvas.clipRect(left, bottom - radius, right, minOf(bottom + offset, limitBottom))
         canvas.clipOutPath(frontOutline)
         for (layer in count - 1 downTo 0) {
             val clip = canvas.save()
