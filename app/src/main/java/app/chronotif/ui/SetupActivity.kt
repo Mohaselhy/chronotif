@@ -1217,6 +1217,23 @@ class SetupActivity : Activity() {
                     Prefs.floatingCardLift = it
                     StatusBarSwipe.instance?.refresh()
                 }
+                item(R.string.shade_trace_start, getString(R.string.shade_trace_desc), onClick = {
+                    val service = StatusBarSwipe.instance
+                    if (service != null) service.startShadeTrace()
+                    android.widget.Toast.makeText(this,
+                        if (service != null) R.string.shade_trace_started else R.string.shade_trace_unavailable,
+                        android.widget.Toast.LENGTH_LONG).show()
+                })
+                item(R.string.shade_trace_copy, onClick = {
+                    val report = StatusBarSwipe.instance?.finishShadeTrace()
+                    if (report != null) {
+                        getSystemService(android.content.ClipboardManager::class.java)
+                            .setPrimaryClip(android.content.ClipData.newPlainText("Chronotif shade diagnostic", report))
+                    }
+                    android.widget.Toast.makeText(this,
+                        if (report != null) R.string.shade_trace_copied else R.string.shade_trace_unavailable,
+                        android.widget.Toast.LENGTH_SHORT).show()
+                })
                 permission(R.string.floating_lock_access, R.string.floating_lock_access_desc,
                     granted = { StatusBarSwipe.isEnabled(this) },
                     broken = { settled && StatusBarSwipe.isEnabled(this) && StatusBarSwipe.instance == null }) {
