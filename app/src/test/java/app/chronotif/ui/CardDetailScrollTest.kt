@@ -81,6 +81,50 @@ class CardDetailScrollTest {
         assertFalse(scroll.canScrollVertically(1))
     }
 
+    @Test fun readingBodyEnablesNestedScrollOnlyWhileExpanded() {
+        val scroll = CardDetailScroll(ctx)
+        assertFalse(scroll.isNestedScrollingEnabled)
+        scroll.reading = true
+        assertTrue(scroll.isNestedScrollingEnabled)
+        scroll.reading = false
+        assertFalse(scroll.isNestedScrollingEnabled)
+    }
+
+    @Test fun outerListConsumesRemainingDragAtBothReadingEdges() {
+        val outer = UnboundedHeightScrollView(ctx)
+        val rows = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val inner = CardDetailScroll(ctx).apply {
+            reading = true
+            updateReadingLimit(180)
+            addView(View(ctx).apply { minimumHeight = 600 }, FrameLayout.LayoutParams(-1, -2))
+        }
+        rows.addView(inner, LinearLayout.LayoutParams(-1, -2))
+        rows.addView(View(ctx).apply { minimumHeight = 600 }, LinearLayout.LayoutParams(-1, -2))
+        outer.addView(rows, FrameLayout.LayoutParams(-1, -2))
+        outer.measure(exact(300), exact(240))
+        outer.layout(0, 0, 300, 240)
+        assertTrue(inner.canScrollVertically(1))
+        assertTrue(outer.canScrollVertically(1))
+        assertTrue(inner.startNestedScroll(View.SCROLL_AXIS_VERTICAL))
+        try {
+            // While the body consumes all of the drag, the surrounding list stays still.
+            inner.scrollBy(0, 60)
+            inner.dispatchNestedScroll(0, 60, 0, 0, null)
+            assertEquals(0, outer.scrollY)
+            inner.scrollTo(0, Int.MAX_VALUE)
+            assertFalse(inner.canScrollVertically(1))
+            // The remaining upward drag moves the list, not the body.
+            assertTrue(inner.dispatchNestedScroll(0, 0, 0, 90, null))
+            assertEquals(90, outer.scrollY)
+            inner.scrollTo(0, 0)
+            assertFalse(inner.canScrollVertically(-1))
+            inner.dispatchNestedScroll(0, 0, 0, -40, null)
+            assertEquals(50, outer.scrollY)
+        } finally {
+            inner.stopNestedScroll()
+        }
+    }
+
     @Test fun shortBodyDoesNotNeedFullCapHeight() {
         val scroll = CardDetailScroll(ctx).apply { reading = true }
         val body = LinearLayout(ctx).apply {
