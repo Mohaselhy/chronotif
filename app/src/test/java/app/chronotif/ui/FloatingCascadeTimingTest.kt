@@ -5,6 +5,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
+    @Test fun frontCardRemainsOpaqueAndOtherRowsNeverDisappearCompletely() {
+        for (step in 0..10) {
+            val travel = step / 10f
+            assertEquals(1f, FloatingCascadeTiming.opacity(travel, true), .001f)
+            assertTrue(FloatingCascadeTiming.opacity(travel, false) >= .34f)
+        }
+    }
+
     @Test fun laterRowsStartLater() {
         assertTrue(FloatingCascadeTiming.delay(0) < FloatingCascadeTiming.delay(1))
         assertEquals(0f, FloatingCascadeTiming.progress(.04f, FloatingCascadeTiming.delay(1)), .001f)
