@@ -161,10 +161,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private fun setExpanded(value: Boolean, openFront: Boolean = false) {
         if (!allowed()) { hideAll(); return }
         if (panel == null || expanded == value || folding) return
-        animateStackChange { applyExpanded(value, openFront) }
+        animateStackChange(value) { applyExpanded(value, openFront) }
     }
 
-    override fun animateStackChange(change: () -> Unit) {
+    override fun animateStackChange(change: () -> Unit) = animateStackChange(null, change)
+
+    private fun animateStackChange(opening: Boolean?, change: () -> Unit) {
         if (!allowed()) { hideAll(); return }
         val v = panel ?: return
         val cards = list ?: return
@@ -188,7 +190,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     folding = false
                     cards.suspendFloatingMotion(false)
                 }
-            }
+            },
+            opening = opening
         )
     }
 
