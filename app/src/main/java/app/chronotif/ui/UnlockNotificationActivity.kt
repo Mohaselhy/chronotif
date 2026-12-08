@@ -94,11 +94,6 @@ class UnlockNotificationActivity : Activity() {
         } catch (_: RuntimeException) { abandon() }
     }
 
-    @Deprecated("Legacy back dispatch")
-    override fun onBackPressed() {
-        abandon()
-    }
-
     // Release as soon as the finishing activity is no longer visible; Android
     // may delay destruction. Keep suppression during normal authentication.
     override fun onStop() {
