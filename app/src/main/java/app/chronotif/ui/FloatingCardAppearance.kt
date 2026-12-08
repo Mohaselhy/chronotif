@@ -23,6 +23,15 @@ internal object FloatingCardAppearance {
     fun displayedOpacity(override: Int, legacyIntensity: Int): Int =
         if (override >= 0) override.coerceIn(0, 100) else (glassAlpha(legacyIntensity) * 100 + 127) / 255
 
+    /** Override RGB without changing the existing card opacity. */
+    fun surfaceColour(fallback: Int, custom: Int?): Int =
+        if (custom == null) fallback else (fallback and 0xFF000000.toInt()) or (custom and 0xFFFFFF)
+
+    /** On white/light surfaces, darker rear tints keep the thin layers visible. */
+    fun customRearRgb(rgb: Int, layer: Int): Int = if (lightText(rgb))
+        mixRgb(rgb, 0, if (layer == 0) 7 else 14)
+        else mixRgb(rgb, 0xFFFFFF, if (layer == 0) 15 else 25)
+
     /** RGB-only gradient shading. Alpha is applied independently to every stop. */
     fun mixRgb(rgb: Int, target: Int, percent: Int): Int {
         val p = percent.coerceIn(0, 100)
