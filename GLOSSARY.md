@@ -171,6 +171,10 @@ _Avoid_: Spotlight, App search
 The row under Search's web row that opens the same search or address in a private (Incognito) tab of the default browser. A browser that won't take a search from other apps, such as Chrome, gets an empty private tab instead, with the search copied to paste (ADR 0038).
 _Avoid_: Incognito row, Tab row
 
+**Suggestions**:
+The row of up to four apps Search shows before anything is typed: the apps that notified most recently, newest first. On unless turned off in *Settings → Search*.
+_Avoid_: Suggestion bar, Recent apps, Siri Suggestions
+
 **Files**:
 What Search finds on the phone's storage by name: music, videos and photos, and documents too where Chronotif is allowed every file. Off until turned on in *Settings → Search*.
 _Avoid_: Media search, Documents

@@ -228,6 +228,53 @@ class SearchActivityTest {
         shadowOf(context.getSystemService(android.content.pm.LauncherApps::class.java)).addActivity(user, launcherInfo)
     }
 
+    /** What's on screen: the texts of views that are shown, skipping anything under a hidden one. */
+    private fun shownTexts(v: android.view.View): List<String> = when {
+        v.visibility != android.view.View.VISIBLE -> emptyList()
+        v is android.widget.EditText -> emptyList()
+        v is android.widget.TextView -> listOf(v.text.toString())
+        v is ViewGroup -> (0 until v.childCount).flatMap { shownTexts(v.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    /**
+     * Opens Search with an app that notified, types its name so the apps have surely loaded, then
+     * clears the field and returns what shows with nothing typed.
+     */
+    private fun shownBeforeTyping(): List<String> {
+        launcherApp("Mail")
+        Prefs.notified("test.mail|${android.os.Process.myUserHandle().hashCode()}", 1000)
+        val controller = Robolectric.buildActivity(SearchActivity::class.java, SearchActivity.intent(context)).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            val search = overlays(controller.get().window.decorView as ViewGroup).single()
+            typeInto(search, "test")
+            // The apps load on a background thread; Search matches again once they're in.
+            idleUntil { "test.mail" in shownTexts(search) }
+            val field = generateSequence(listOf<android.view.View>(search)) { level ->
+                level.flatMap { v -> if (v is ViewGroup) (0 until v.childCount).map(v::getChildAt) else emptyList() }.ifEmpty { null }
+            }.flatten().filterIsInstance<android.widget.EditText>().single()
+            field.setText("")
+            shadowOf(Looper.getMainLooper()).idle()
+            return shownTexts(search)
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    // Robolectric names an app by its package.
+    @Test fun suggestionsShowTheAppsThatNotifiedBeforeTyping() {
+        Prefs.searchSuggestions = true
+        val shown = shownBeforeTyping()
+        assertTrue("The row and its app show: $shown", "Suggestions" in shown && "test.mail" in shown)
+    }
+
+    @Test fun suggestionsTurnedOffLeaveJustTheField() {
+        Prefs.searchSuggestions = false
+        val shown = shownBeforeTyping()
+        assertTrue("Only the field shows: $shown", shown.none { it.isNotBlank() })
+    }
+
     // Robolectric names an app by its package.
     @Test fun manyMatchingAppsShowAFewThenMoreOnRequest() {
         repeat(10) { launcherApp("Alpha $it") }

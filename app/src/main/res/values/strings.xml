@@ -447,7 +447,7 @@
     <string name="header_settings">Settings button</string>
     <string name="search_can_do">What Search can do</string>
     <string name="search_can_apps">Apps</string>
-    <string name="search_can_apps_desc">Type an app\'s name, or any word in it: \"music\" finds YouTube Music. Before you type, the apps that notified most recently are there.</string>
+    <string name="search_can_apps_desc">Type an app\'s name, or any word in it: \"music\" finds YouTube Music. Before you type, the apps that notified most recently are there, unless Suggestions is off.</string>
     <string name="search_can_math">Quick math</string>
     <string name="search_can_math_desc">12*7.5+3 · 200 + 15%</string>
     <string name="search_can_units">Units</string>
@@ -478,6 +478,9 @@
     <string name="search_can_web_desc">Anything else opens in your browser with the engine below.</string>
     <string name="search_can_private">Search never looks through your notifications, and nothing you type leaves the phone unless you tap the web row or hand it to another app. Tapping an answer copies it.</string>
     <string name="search_pull_down">Pull down for Search</string>
+    <string name="search_suggestions_switch">Suggestions</string>
+    <string name="search_suggestions_switch_desc">Before you type, Search shows the four apps that notified most recently. Turned off, it opens with just the search field.</string>
+    <string name="settings_keywords_search_suggestions">suggestion bar row recent apps hide show</string>
     <string name="search_pull_down_desc">Pull down at the top of the panel or lock-screen view to open Search. It also opens from the edge handle (tap it or swipe inward on it, unless you\'ve changed its gestures), the Search tile, the Search widget and the app icon\'s shortcut.</string>
     <string name="search_label">Search</string>
     <string name="open_panel_label">Open panel</string>

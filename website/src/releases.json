@@ -7,6 +7,7 @@
       "Search offers a private tab under Search the web: Search “newjeans” in a private tab opens Firefox in private browsing. Chrome and Brave don't take a search from other apps, so with either as your default browser the row opens an empty Incognito or private tab and copies your search, ready to paste in the address bar.",
       "Fixed a chat staying in the system shade after you swiped away each of its messages in Chronotif.",
       "Sleep from the edge handle now locks the phone at once when the status-bar swipe is on, so the fingerprint sensor unlocks it straight away. On some phones, such as TCL's, it needed a press of the power button first.",
+      "Settings → Search → Suggestions hides the row of apps Search shows before you type, for a Search that opens with just the field.",
       "Fixed Do Not Disturb missing from the lock-screen shortcut picker, and the QR scanner and Do Not Disturb missing from the edge handle's gesture pickers."
     ]
   },

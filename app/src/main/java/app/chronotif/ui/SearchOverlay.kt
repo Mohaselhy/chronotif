@@ -294,7 +294,8 @@ class SearchOverlay private constructor(
             shown = null
             resultsScroll.visibility = GONE
             spacer.visibility = VISIBLE
-            val picks = Launchables.suggestions(apps)
+            // With Suggestions off the field sits alone at the bottom, as when no app has notified yet.
+            val picks = if (Prefs.searchSuggestions) Launchables.suggestions(apps) else emptyList()
             suggestionsBlock.visibility = if (picks.isEmpty()) GONE else VISIBLE
             suggestionsRow.removeAllViews()
             for (a in picks) suggestionsRow.addView(cell(a), LinearLayout.LayoutParams(0, -2, 1f))

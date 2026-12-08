@@ -125,6 +125,7 @@
             <setting title="@string/search_setup_tile" summary="@string/search_setup_tile_desc" keywords="@string/settings_keywords_search_setup_tile" />
         </group>
         <setting title="@string/search_pull_down" summary="@string/search_pull_down_desc" />
+        <setting title="@string/search_suggestions_switch" summary="@string/search_suggestions_switch_desc" keywords="@string/settings_keywords_search_suggestions" />
         <setting title="@string/search_engine" summary="@string/search_engine_desc" keywords="@string/settings_keywords_search_engine" />
         <group heading="@string/search_finds">
             <setting title="@string/search_find_contacts" summary="@string/search_find_contacts_desc" />

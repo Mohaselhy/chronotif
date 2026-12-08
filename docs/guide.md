@@ -251,7 +251,7 @@ lock-screen view shown or hidden by Android's lock-screen privacy setting.
   convert currencies, find a contact or calendar event, jump to a Settings page, or hand anything else to your browser, all without the accessibility
   service. Pull down at the top of the panel or the lock-screen view, hold the edge handle, tap the
   *Search* Quick Settings tile or home-screen widget, or long-press Chronotif's icon and pick
-  *Search*. Before you type, it suggests the four apps that notified most recently. Tap an answer
+  *Search*. Before you type, it suggests the four apps that notified most recently, unless *Settings → Search → Suggestions* is off. Tap an answer
   to copy it. On the lock screen, opening anything asks you to unlock first. Contacts and events
   show while locked unless the lock screen hides sensitive content; then they stay hidden until
   you unlock. *Settings → Search* turns the pull-down off, picks the web
