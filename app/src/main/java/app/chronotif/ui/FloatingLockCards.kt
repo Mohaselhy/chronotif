@@ -118,7 +118,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         val g = geometry() ?: return
         expanded = false
         val shadowGutter = FloatingCardAppearance.shadowGutter(Prefs.floatingCardDepth)
-        val rows = LinearLayout(context).apply {
+        val rows = FloatingPileRows(context).apply {
             orientation = LinearLayout.VERTICAL
             // Keep shadows inside the existing safe window. Never extend its lower bound.
             if (shadowGutter > 0) {
