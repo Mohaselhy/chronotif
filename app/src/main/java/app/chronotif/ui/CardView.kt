@@ -750,8 +750,8 @@ class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetai
     private val pal = Palette(context)
     private val sliver1 = View(context)
     private val sliver2 = View(context)
-    private var stackDepthKey = 0 to 0
-    private var wasCompactPile = false
+    private val rearCards = FloatingRearCards(context)
+    private var rearCount = 0
 
     init {
         clipChildren = false
@@ -774,44 +774,31 @@ class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetai
         cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
     }
 
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        if (inlineLockDetails && rearCount > 0) {
+            rearCards.draw(canvas, card, card.left.toFloat(), card.top.toFloat(), height.toFloat(), rearCount)
+        }
+        super.dispatchDraw(canvas)
+    }
+
     fun bind(count: Int, compactPile: Boolean = false) {
-        if (inlineLockDetails && compactPile) {
-            wasCompactPile = true
-            // The compact lock pile has one shared rear-layer row for all
-            // visible notifications, regardless of grouping. Avoid double layers.
-            sliver2.visibility = GONE
+        if (inlineLockDetails) {
+            // The compact pile is decorated by FloatingPileRows; expanded-list
+            // groups use exactly the same rear shapes and surface alpha locally.
+            rearCount = if (compactPile) 0 else FloatingCardAppearance.pileLayers(count)
             sliver1.visibility = GONE
-            card.layoutParams = (card.layoutParams as LayoutParams).apply { bottomMargin = 0 }
+            sliver2.visibility = GONE
+            val margin = dp(if (compactPile) 0 else FloatingCardAppearance.pilePeekHeight(count))
+            val lp = card.layoutParams as LayoutParams
+            if (lp.bottomMargin != margin) {
+                lp.bottomMargin = margin
+                card.layoutParams = lp
+            }
+            invalidate()
             contentDescription = context.getString(R.string.more_in_stack, count - 1)
             return
         }
-        if (wasCompactPile) {
-            wasCompactPile = false
-            stackDepthKey = 0 to 0
-            sliver1.visibility = VISIBLE
-            sliver1.background = bottomRounded(pal.sliver1, dp(14).toFloat())
-            sliver2.background = bottomRounded(pal.sliver2, dp(12).toFloat())
-            sliver1.layoutParams = (sliver1.layoutParams as LayoutParams).apply {
-                height = dp(7)
-                marginStart = dp(14)
-                marginEnd = dp(14)
-            }
-        }
-        if (inlineLockDetails) {
-            val depth = Prefs.floatingCardDepth
-            val glassAlpha = if (depth > 0 && Prefs.floatingCardShape == 3) FloatingGlass.surfaceAlpha() else 255
-            val key = if (depth == 0) 0 to 0 else depth to glassAlpha
-            if (stackDepthKey != key) {
-                stackDepthKey = key
-                fun shade(colour: Int, amount: Int): Int {
-                    if (depth == 0) return colour
-                    val alpha = minOf(colour ushr 24, glassAlpha)
-                    return (alpha shl 24) or FloatingCardAppearance.mixRgb(colour, 0, amount * depth / 12)
-                }
-                sliver2.background = bottomRounded(shade(pal.sliver2, 32), dp(12).toFloat())
-                sliver1.background = bottomRounded(shade(pal.sliver1, 16), dp(14).toFloat())
-            }
-        }
+        // Keep the original non-floating panel appearance unchanged.
         sliver2.visibility = if (count > 2) VISIBLE else GONE
         (sliver1.layoutParams as LayoutParams).bottomMargin = dp(if (count > 2) 7 else 0)
         (card.layoutParams as LayoutParams).bottomMargin = dp(if (count > 2) 14 else 7)
