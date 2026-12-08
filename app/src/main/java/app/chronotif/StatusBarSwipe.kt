@@ -81,6 +81,66 @@ class StatusBarSwipe : AccessibilityService() {
     private val floatingCards by lazy { FloatingLockCards(this) }
     private val foreground = app.chronotif.core.ForegroundExclusions()
     private var foregroundEventsEnabled = false
+    // Opt-in, short-lived SystemUI metadata trace. Never read event text or node contents.
+    private val shadeTraceHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var shadeTraceStarted = 0L
+    private var shadeTraceActive = false
+    private var shadeTraceLastState = ""
+    private val shadeTraceRows = ArrayList<String>()
+    private val shadeTraceTick = object : Runnable {
+        override fun run() {
+            if (!shadeTraceActive) return
+            if (android.os.SystemClock.elapsedRealtime() - shadeTraceStarted >= 90_000L) {
+                stopShadeTrace()
+                return
+            }
+            sampleShadeTrace()
+            shadeTraceHandler.postDelayed(this, 250L)
+        }
+    }
+
+    fun startShadeTrace() {
+        stopShadeTrace()
+        shadeTraceRows.clear()
+        shadeTraceLastState = ""
+        shadeTraceStarted = android.os.SystemClock.elapsedRealtime()
+        shadeTraceActive = true
+        sampleShadeTrace()
+        shadeTraceHandler.postDelayed(shadeTraceTick, 250L)
+    }
+
+    private fun stopShadeTrace() {
+        shadeTraceActive = false
+        shadeTraceHandler.removeCallbacks(shadeTraceTick)
+    }
+
+    fun finishShadeTrace(): String? {
+        stopShadeTrace()
+        if (shadeTraceRows.isEmpty()) return null
+        return shadeTraceRows.joinToString("\n", prefix = "Chronotif 11Y shade diagnostic\n")
+    }
+
+    private fun appendShadeTrace(value: String) {
+        if (!shadeTraceActive || shadeTraceRows.size >= 256) return
+        val elapsed = android.os.SystemClock.elapsedRealtime() - shadeTraceStarted
+        if (elapsed >= 90_000L) { stopShadeTrace(); return }
+        shadeTraceRows.add("$elapsed ms $value")
+    }
+
+    private fun sampleShadeTrace() {
+        if (!shadeTraceActive) return
+        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        val interactive = getSystemService(PowerManager::class.java).isInteractive
+        val dismiss = if (Build.VERSION.SDK_INT >= 31) runCatching {
+            systemActions.any { it.id == GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE }
+        }.getOrNull() else null
+        val state = "locked=$locked interactive=$interactive dismissAvailable=$dismiss"
+        if (state != shadeTraceLastState) {
+            shadeTraceLastState = state
+            appendShadeTrace(state)
+        }
+    }
+
 
     private fun foregroundSuppressed(): Boolean =
         foreground.suppresses(Prefs.floatingForegroundExclusions, Prefs.floatingForegroundApps)
@@ -192,6 +252,287 @@ class StatusBarSwipe : AccessibilityService() {
         if (!foregroundEventsEnabled || event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         val name = event.className?.toString() ?: return
+        if (shadeTraceActive && pkg == "com.android.systemui") {
+            sampleShadeTrace()
+            if (name.length <= 160 && name.all { it.isLetterOrDigit() || it == '.' || it == '_' || it == '
+        // Read package/class metadata only. Never infer that the shade is open
+        // from a generic SystemUI window.
+        val keyguard = pkg == "com.android.systemui" &&
+            (name.startsWith("com.android.keyguard.") || name.startsWith("com.android.systemui.keyguard.")) &&
+            getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        val cls = if (name.startsWith(".")) pkg + name else name
+        val trackForeground = Prefs.floatingForegroundExclusions && Prefs.floatingForegroundApps.isNotEmpty()
+        val activity = trackForeground && pkg != "com.android.systemui" && runCatching {
+            packageManager.getActivityInfo(ComponentName(pkg, cls), 0)
+        }.isSuccess
+        val before = foregroundSuppressed()
+        if (trackForeground) foreground.observe(pkg, activity, keyguard)
+        else foreground.reset()
+        // Positive return signal only. Do not restore over a generic SystemUI
+        // dialog or credential entry screen.
+        val returnedToLock = keyguard && name.substringAfterLast('.') in setOf(
+            "KeyguardStatusView", "KeyguardClockSwitch", "KeyguardHostView",
+            "KeyguardStatusBarView", "KeyguardRootView")
+        if (returnedToLock) {
+            refresh()
+            floatingCards.recheckWake { refresh() }
+        } else if (before != foregroundSuppressed()) refresh()
+    }
+
+    /**
+     * Collapses the system shade, so the Quick Settings tile can open the panel window. MIUI 14
+     * may refuse the dedicated action; Back closes an open shade everywhere, and the tile only
+     * runs while the shade is open, so it can't reach the app underneath.
+     */
+    fun dismissShade(): Boolean {
+        if (Build.VERSION.SDK_INT >= 31 && performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)) return true
+        Log.i(TAG, "Dismiss-shade action refused; collapsing with Back")
+        return performGlobalAction(GLOBAL_ACTION_BACK)
+    }
+
+    override fun onInterrupt() {}
+
+    /** Re-evaluates whether the strip should be shown. Called again from setup when settings change. */
+    fun refresh() {
+        configureForegroundEvents()
+        if (!Prefs.floatingForegroundExclusions || Prefs.floatingForegroundApps.isEmpty()) foreground.reset()
+        floatingCards.refresh(ownUiShown == 0 && !foregroundSuppressed())
+        // A pull keeps its strip until the finger lifts, though the panel it brings in is showing.
+        if (view?.pulling == true) return
+        when {
+            !allowed() -> hide()
+            // The probe stays, so the strip takes touches again the moment the panel closes:
+            // a new probe would leave it untouchable, and a swipe would open the system shade.
+            ownUiShown > 0 -> removeStrip()
+            else -> show()
+        }
+    }
+
+    private fun eligible(): Boolean = ownUiShown == 0 && allowed()
+
+    /** Everything but Chronotif's own screens being open. */
+    private fun allowed(): Boolean {
+        if (BuildConfig.CUSTOM || !Prefs.enabled || !Prefs.statusSwipeEnabled) return false
+        // The probe needs it; see probeParams.
+        if (!Settings.canDrawOverlays(this)) return false
+        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return false
+        // The lock screen keeps the system shade.
+        return getSystemService(PowerManager::class.java).isInteractive &&
+            !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+    }
+
+    private fun show() {
+        val metrics = wm.currentWindowMetrics
+        val bar = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
+        // No status bar to cover (never guess a height over app content), or no way to tell
+        // when it's hidden.
+        if (bar <= 0 || !showProbe()) {
+            hide()
+            return
+        }
+        params.width = metrics.bounds.width() / 2
+        params.height = bar
+        applyStrip()
+    }
+
+    /** Ensures the probe is attached. A new probe starts from "hidden" until it reports. */
+    private fun showProbe(): Boolean {
+        if (probe != null) return true
+        barVisible = false
+        val p = View(probeCtx)
+        p.setOnApplyWindowInsetsListener { _, insets ->
+            val visible = insets.isVisible(WindowInsets.Type.statusBars())
+            if (visible != barVisible) {
+                barVisible = visible
+                applyStrip()
+            }
+            insets
+        }
+        return try {
+            probeWm.addView(p, probeParams)
+            probe = p
+            true
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't add the status-bar probe", e)
+            false
+        }
+    }
+
+    /** Adds or updates the strip with the current size and touchability, re-adding it if needed. */
+    private fun applyStrip() {
+        params.flags = if (barVisible) {
+            params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        } else {
+            params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
+        if (params.height <= 0) return // Not sized yet: show() calls again.
+        view?.let { v ->
+            try {
+                wm.updateViewLayout(v, params)
+                return
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Overlay update failed; re-adding", e)
+                runCatching { wm.removeViewImmediate(v) }
+                view = null
+            }
+        }
+        val v = SwipeView(this, ::open, ::pull, ::refresh)
+        try {
+            wm.addView(v, params)
+            view = v
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't add the status-bar overlay", e)
+        }
+    }
+
+    private fun removeStrip() {
+        view?.let { runCatching { wm.removeViewImmediate(it) } }
+        view = null
+    }
+
+    private fun hide() {
+        removeStrip()
+        probe?.let { runCatching { probeWm.removeViewImmediate(it) } }
+        probe = null
+    }
+
+    private fun teardown() {
+        stopShadeTrace()
+        shadeTraceRows.clear()
+        if (instance === this) instance = null
+        foregroundEventsEnabled = false
+        foreground.reset()
+        floatingCards.destroy()
+        hide()
+        if (receiverRegistered) {
+            runCatching { unregisterReceiver(screenReceiver) }
+            receiverRegistered = false
+        }
+    }
+
+    /** The haptic comes first, so the swipe is felt before the panel has drawn anything. */
+    private fun open(v: View) {
+        if (!eligible()) {
+            refresh()
+            return
+        }
+        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        try {
+            Panel.open(this)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't open the panel", e)
+        }
+    }
+
+    /** Starts a pull the panel follows; null if it can't, and the swipe then just opens it. */
+    private fun pull(): Panel.Pull? {
+        if (!eligible()) return null
+        return try {
+            Panel.pull(this)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't start the panel", e)
+            null
+        }
+    }
+
+    /**
+     * A tap opens the panel. A mostly downward single-finger swipe pulls it in under the finger,
+     * like the system shade; letting go opens it or lets it slide back. Anything else does nothing.
+     * The window keeps the whole gesture, even once the panel is over it.
+     */
+    @SuppressLint("ViewConstructor")
+    private class SwipeView(
+        context: Context,
+        private val onOpen: (View) -> Unit,
+        private val onPull: () -> Panel.Pull?,
+        private val onPullEnd: () -> Unit,
+    ) : View(context) {
+        private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+        private var downX = 0f
+        private var downY = 0f
+        private var tracking = false
+        private var pull: Panel.Pull? = null
+        /** Starting the pull shows the panel, which asks the strip to step aside: not yet. */
+        private var starting = false
+        private var velocity: VelocityTracker? = null
+        private var lastY = 0f
+        private var lastTime = 0L
+
+        val pulling get() = pull != null || starting
+
+        private companion object {
+            const val SETTLE_MS = 300L
+        }
+
+        @SuppressLint("ClickableViewAccessibility", "Recycle")
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            velocity?.addMovement(e)
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX
+                    downY = e.rawY
+                    lastY = e.rawY
+                    lastTime = e.eventTime
+                    tracking = true
+                    velocity?.recycle()
+                    velocity = VelocityTracker.obtain().also { it.addMovement(e) }
+                }
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
+                    tracking = false
+                    letGo(e, cancelled = true)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX
+                    val dy = e.rawY - downY
+                    lastY = e.rawY
+                    lastTime = e.eventTime
+                    pull?.move(dy)
+                    if (tracking && (abs(dx) > slop || abs(dy) > slop)) {
+                        tracking = false
+                        if (dy > abs(dx)) {
+                            starting = true
+                            pull = onPull()?.also { it.move(dy) }
+                            starting = false
+                            if (pull == null) onOpen(this)
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (tracking) {
+                        tracking = false
+                        onOpen(this)
+                    }
+                    letGo(e, cancelled = false)
+                }
+            }
+            return true
+        }
+
+        /** Ends a pull; the haptic marks the panel committing to open. A cancelled pull slides back. */
+        private fun letGo(e: MotionEvent, cancelled: Boolean) {
+            val p = pull ?: return
+            pull = null
+            val tracked = velocity?.let {
+                it.computeCurrentVelocity(1000)
+                it.yVelocity
+            } ?: 0f
+            // Android reads a finger as stopped when its last move is over 40 ms old, though it may
+            // only have been held up while the panel came in. The ground covered since counts too.
+            val sinceLast = (e.rawY - lastY) * 1000f / (e.eventTime - lastTime).coerceAtLeast(8L)
+            val vy = maxOf(tracked, sinceLast)
+            if (p.release(if (cancelled) 0f else e.rawY - downY, if (cancelled) 0f else vy)) {
+                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            }
+            // Once the panel has settled: stepping aside lays windows out, which would stutter it.
+            postDelayed(onPullEnd, SETTLE_MS)
+        }
+    }
+}
+ }) {
+                appendShadeTrace("SystemUI class=$name")
+            }
+        }
+
         // Read package/class metadata only. Never infer that the shade is open
         // from a generic SystemUI window.
         val keyguard = pkg == "com.android.systemui" &&
