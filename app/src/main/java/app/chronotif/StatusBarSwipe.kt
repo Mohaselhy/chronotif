@@ -58,6 +58,15 @@ class StatusBarSwipe : AccessibilityService() {
             instance?.refresh()
         }
 
+        /** Re-evaluate after Android's authentication UI has actually gone away. */
+        fun unlockHandoffFinished() {
+            instance?.let { service ->
+                service.refresh()
+                // The keyguard/window transition may settle after activity destruction.
+                service.floatingCards.recheckWake { service.refresh() }
+            }
+        }
+
         fun isEnabled(ctx: Context): Boolean {
             val me = ComponentName(ctx, StatusBarSwipe::class.java).flattenToString()
             val on = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
