@@ -251,11 +251,11 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             Toast.makeText(service, R.string.floating_action_system_only, Toast.LENGTH_SHORT).show()
         }
     }
-    override fun requestActionUnlock(e: app.chronotif.Entry, action: android.app.Notification.Action) {
+    override fun requestActionUnlock(e: app.chronotif.Entry, action: android.app.Notification.Action, index: Int) {
         if (!allowed() || LockPolicy.visibility(service, e) != LockPolicy.Vis.SHOW) return
-        // Request native authentication for this one explicit Delete tap.
-        // The activity revalidates the original action after unlock; never run it while locked.
-        if (UnlockActionActivity.request(service, e, action)) {
+        // Native authentication for a single explicitly tapped action, never
+        // replay it while locked. Remote input and unsupported creators use SystemUI.
+        if (UnlockActionActivity.request(service, e, action, index)) {
             hideAll()
             return
         }
