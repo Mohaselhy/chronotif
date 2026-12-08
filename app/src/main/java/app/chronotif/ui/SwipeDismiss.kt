@@ -21,10 +21,15 @@ class SwipeDismiss(
     private val onDismiss: () -> Unit,
     private val resist: () -> Boolean = { false },
 ) : View.OnTouchListener {
+    internal var floatingMotion = false
+    internal var depth: () -> Int = { 0 }
     private var downX = 0f
     private var downY = 0f
     private var dragging = false
     private var resisting = false
+    private var returning = false
+    private var startOffset = 0f
+    internal val inMotion: Boolean get() = dragging || dismissing || returning
     private var tracker: VelocityTracker? = null
     var dismissing = false
         private set
@@ -38,6 +43,8 @@ class SwipeDismiss(
                 downX = e.rawX
                 downY = e.rawY
                 dragging = false
+                startOffset = 0f
+                // Leave a return animation running until a new horizontal drag is claimed.
                 tracker?.recycle()
                 tracker = VelocityTracker.obtain()
                 track(e)
@@ -49,19 +56,32 @@ class SwipeDismiss(
                 if (!dragging && abs(dx) > cfg.scaledTouchSlop && abs(dx) > abs(dy) * 1.5f) {
                     dragging = true
                     resisting = resist()
+                    if (floatingMotion && returning) {
+                        returning = false
+                        v.animate().withEndAction(null).cancel()
+                        startOffset = v.translationX
+                    }
                     v.parent?.requestDisallowInterceptTouchEvent(true)
                     v.cancelLongPress()
                     v.isPressed = false
                 }
                 if (dragging && resisting) {
-                    v.translationX = dx * RESISTANCE
+                    v.translationX = startOffset + dx * RESISTANCE
                 } else if (dragging) {
-                    v.translationX = dx
-                    v.alpha = 1f - (abs(dx) / v.width).coerceAtMost(1f) * 0.7f
+                    v.translationX = startOffset + dx
+                    v.alpha = 1f - (abs(v.translationX) / v.width.coerceAtLeast(1)).coerceAtMost(1f) * (if (floatingMotion) 0.45f else 0.7f)
+                }
+                if (floatingMotion && dragging) {
+                    v.rotationY = if (android.animation.ValueAnimator.areAnimatorsEnabled())
+                        FloatingCardAppearance.swipeTilt(v.translationX, v.width, depth()) else 0f
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (!dragging) return false
+                if (!dragging) {
+                    tracker?.recycle()
+                    tracker = null
+                    return false
+                }
                 dragging = false
                 val dx = e.rawX - downX
                 val t = tracker
@@ -72,10 +92,19 @@ class SwipeDismiss(
                 val fling = abs(vx) > cfg.scaledMinimumFlingVelocity * 6 && sign(vx) == sign(dx)
                 if (!resisting && e.actionMasked == MotionEvent.ACTION_UP && (abs(dx) > v.width * 0.4f || fling)) {
                     dismissing = true
-                    v.animate().translationX(sign(dx) * v.width).alpha(0f).setDuration(Motion.ms(160))
-                        .withEndAction(onDismiss).start()
+                    val exit = v.animate().translationX(sign(dx) * v.width).alpha(0f)
+                        .setDuration(Motion.ms(if (floatingMotion) 190L else 160L))
+                    if (floatingMotion) exit.rotationY(0f).setInterpolator(android.view.animation.AccelerateInterpolator(1.15f))
+                    exit.withEndAction(onDismiss).start()
                 } else {
-                    v.animate().translationX(0f).alpha(1f).setDuration(Motion.ms(160)).start()
+                    val back = v.animate().translationX(0f).alpha(1f)
+                        .setDuration(Motion.ms(if (floatingMotion) 220L else 160L))
+                    if (floatingMotion) {
+                        returning = true
+                        back.rotationY(0f).setInterpolator(android.view.animation.DecelerateInterpolator(1.8f))
+                            .withEndAction { returning = false }
+                    }
+                    back.start()
                 }
                 return true
             }
@@ -92,10 +121,28 @@ class SwipeDismiss(
     fun reset(v: View) {
         if (dismissing) {
             dismissing = false
-            v.animate().cancel()
+            returning = false
+            v.animate().withEndAction(null).cancel()
             v.translationX = 0f
             v.alpha = 1f
+            if (floatingMotion) v.rotationY = 0f
         }
+    }
+
+    /** Cancel a routed gesture without dismissing or leaving a displaced card. */
+    internal fun abort(v: View) {
+        tracker?.recycle()
+        tracker = null
+        if (dragging && !dismissing) {
+            returning = false
+            v.animate().withEndAction(null).cancel()
+            v.translationX = 0f
+            v.alpha = 1f
+            if (floatingMotion) v.rotationY = 0f
+        }
+        dragging = false
+        resisting = false
+        v.parent?.requestDisallowInterceptTouchEvent(false)
     }
 
     private fun track(e: MotionEvent) {

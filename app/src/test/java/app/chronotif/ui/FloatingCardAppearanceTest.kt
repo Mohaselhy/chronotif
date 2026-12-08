@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.chronotif.ui
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class FloatingCardAppearanceTest {
+    private fun radius(shape: Int, height: Int, expanded: Boolean = false, width: Int = 320) =
+        FloatingCardAppearance.radius(shape, 22f, 30f, 36f, width, height, expanded)
+
+    @Test fun classicPreservesExistingRadius() { assertEquals(22f, radius(0, 100), 0f) }
+    @Test fun roundedUsesSofterCorners() { assertEquals(30f, radius(1, 100), 0f) }
+    @Test fun pillTracksCompactHeight() { assertEquals(40f, radius(2, 80), 0f); assertEquals(28f, radius(2, 120), .001f) }
+    @Test fun tallCollapsedPillHasBoundedCorners() { assertEquals(28f, radius(2, 280), .001f) }
+    @Test fun compactPillRetainsCapsuleEnds() { assertEquals(24f, radius(2, 48), 0f); assertEquals(35.2f, radius(2, 96), .001f) }
+    @Test fun expandedPillKeepsReadableCorners() { assertEquals(28f, radius(2, 400, true), .001f) }
+    @Test fun radiusNeverExceedsHalfOfSmallestDimension() { assertEquals(10f, radius(2, 200, width = 20), 0f) }
+    @Test fun adaptivePillAlignmentUsesActualContent() {
+        assertFalse(FloatingCardAppearance.tallContent(false, 2, false))
+        assertTrue(FloatingCardAppearance.tallContent(false, 3, false))
+        assertTrue(FloatingCardAppearance.tallContent(false, 1, true))
+        assertTrue(FloatingCardAppearance.tallContent(true, 0, false))
+    }
+    @Test fun fontsPreserveDefaultAndClampSettings() {
+        assertEquals(15f, FloatingCardAppearance.font(15f, 15), 0f)
+        assertEquals(12f, FloatingCardAppearance.font(15f, 1), 0f)
+        assertEquals(22f, FloatingCardAppearance.font(15f, 80), 0f)
+    }
+    @Test fun glassHasRoundedCornersAndBoundedAlpha() {
+        assertEquals(30f, radius(3, 100), 0f)
+        assertEquals(10f, radius(3, 100, width = 20), 0f)
+        assertEquals(244, FloatingCardAppearance.glassAlpha(-1))
+        assertEquals(189, FloatingCardAppearance.glassAlpha(101))
+        assertTrue(FloatingCardAppearance.glassAlpha(80) < FloatingCardAppearance.glassAlpha(20))
+    }
+    @Test fun customColourParsesOnlyOpaqueRgb() {
+        assertEquals(0xA6D5FF, FloatingCardAppearance.rgb("#a6d5ff"))
+        assertNull(FloatingCardAppearance.rgb("auto"))
+        assertNull(FloatingCardAppearance.rgb("#10FFFFFF"))
+        assertNull(FloatingCardAppearance.rgb("#XYZ123"))
+        assertTrue(FloatingCardAppearance.lightText(0xFFFFFF))
+        assertFalse(FloatingCardAppearance.lightText(0x000000))
+    }
+    @Test fun trueAlphaIncludesBothEndpoints() {
+        assertEquals(0, FloatingCardAppearance.opacityAlpha(0))
+        assertEquals(89, FloatingCardAppearance.opacityAlpha(35))
+        assertEquals(128, FloatingCardAppearance.opacityAlpha(50))
+        assertEquals(255, FloatingCardAppearance.opacityAlpha(100))
+        assertEquals(0, FloatingCardAppearance.opacityAlpha(-1))
+        assertEquals(255, FloatingCardAppearance.opacityAlpha(110))
+    }
+    @Test fun opacityMigrationAndFontAlpha() {
+        assertEquals(85, FloatingCardAppearance.displayedOpacity(-1, 50))
+        assertEquals(0, FloatingCardAppearance.displayedOpacity(0, 50))
+        assertEquals(0x00ABCDEF, FloatingCardAppearance.withOpacity(0xFFABCDEF.toInt(), 0))
+        assertEquals(0x80ABCDEF.toInt(), FloatingCardAppearance.withOpacity(0xFFABCDEF.toInt(), 50))
+        assertEquals(0xFFABCDEF.toInt(), FloatingCardAppearance.withOpacity(0xFFABCDEF.toInt(), 100))
+    }
+    @Test fun customGradientKeepsRgbIndependentOfAlpha() {
+        assertEquals(0x123456, FloatingCardAppearance.mixRgb(0x123456, 0xFFFFFF, 0))
+        assertEquals(0xFFFFFF, FloatingCardAppearance.mixRgb(0x123456, 0xFFFFFF, 100))
+        assertEquals(0x808080, FloatingCardAppearance.mixRgb(0, 0xFFFFFF, 50))
+    }
+    @Test fun swipeTiltIsSmallSymmetricAndOptional() {
+        assertEquals(0f, FloatingCardAppearance.swipeTilt(100f, 300, 0), 0f)
+        assertEquals(0f, FloatingCardAppearance.swipeTilt(100f, 0, 12), 0f)
+        assertEquals(0f, FloatingCardAppearance.swipeTilt(Float.NaN, 300, 12), 0f)
+        assertEquals(6f, FloatingCardAppearance.swipeTilt(500f, 300, 12), 0f)
+        assertEquals(-6f, FloatingCardAppearance.swipeTilt(-500f, 300, 12), 0f)
+        assertEquals(1.5f, FloatingCardAppearance.swipeTilt(75f, 300, 6), .001f)
+    }
+    @Test fun measuredHeightMorphHasFixedEndpointsAndNoOvershoot() {
+        assertEquals(80, FloatingCardAppearance.morphHeight(80, 240, 300, 0f))
+        assertEquals(160, FloatingCardAppearance.morphHeight(80, 240, 300, .5f))
+        assertEquals(240, FloatingCardAppearance.morphHeight(80, 240, 300, 1f))
+        assertEquals(160, FloatingCardAppearance.morphHeight(240, 80, 300, .5f))
+        assertEquals(80, FloatingCardAppearance.morphHeight(240, 80, 300, 1.5f))
+        assertEquals(200, FloatingCardAppearance.morphHeight(400, 250, 200, .5f))
+        assertEquals(80, FloatingCardAppearance.morphHeight(240, 80, 300, Float.NaN))
+    }
+    @Test fun rowOffsetsStayInsideViewport() {
+        assertEquals(0f, FloatingCardAppearance.boundedRowOffset(40f, 100, 100, 0, 200, 48f), 0f)
+        assertEquals(-20f, FloatingCardAppearance.boundedRowOffset(-60f, 20, 100, 0, 200, 48f), 0f)
+        assertEquals(48f, FloatingCardAppearance.boundedRowOffset(100f, 30, 100, 0, 300, 48f), 0f)
+        assertEquals(0f, FloatingCardAppearance.boundedRowOffset(-10f, -10, 100, 0, 200, 48f), 0f)
+        assertEquals(-8f, FloatingCardAppearance.arrivalOffset(100, 100, 0, 200, 8f), 0f)
+        assertEquals(8f, FloatingCardAppearance.arrivalOffset(0, 100, 0, 200, 8f), 0f)
+    }
+    @Test fun pilePeekUsesAtMostTwoProgressivelyNarrowerLayers() {
+        assertEquals(0, FloatingCardAppearance.pileLayers(0))
+        assertEquals(0, FloatingCardAppearance.pilePeekHeight(1))
+        assertEquals(1, FloatingCardAppearance.pileLayers(2))
+        assertEquals(4, FloatingCardAppearance.pilePeekHeight(2))
+        assertEquals(2, FloatingCardAppearance.pileLayers(3))
+        assertEquals(7, FloatingCardAppearance.pilePeekHeight(3))
+        assertEquals(7, FloatingCardAppearance.pilePeekHeight(100))
+        assertTrue(FloatingCardAppearance.pileLayerInset(1) > FloatingCardAppearance.pileLayerInset(0))
+        assertTrue(FloatingCardAppearance.pileLayerHeight(1) < FloatingCardAppearance.pileLayerHeight(0))
+    }
+    @Test fun shadowElevationAndGutterAreBoundedAndOptional() {
+        assertEquals(0f, FloatingCardAppearance.shadowElevation(0), 0f)
+        assertEquals(2f, FloatingCardAppearance.shadowElevation(6), 0f)
+        assertEquals(4f, FloatingCardAppearance.shadowElevation(100), 0f)
+        assertEquals(0, FloatingCardAppearance.shadowGutter(0))
+        assertEquals(12, FloatingCardAppearance.shadowGutter(12))
+    }
+    @Test fun shadowCannotMakeFullyTransparentGlassOpaque() {
+        assertEquals(0f, FloatingCardAppearance.shadowAlpha(12, 0), 0f)
+        assertEquals(0f, FloatingCardAppearance.shadowAlpha(0, 255), 0f)
+        assertEquals(.5f, FloatingCardAppearance.shadowAlpha(6, 255), 0f)
+        assertEquals(1f, FloatingCardAppearance.shadowAlpha(20, 300), 0f)
+    }
+    @Test fun customBackgroundPreservesOpacityAndAutomaticFallback() {
+        val fallback = 0x80203040.toInt()
+        assertEquals(fallback, FloatingCardAppearance.surfaceColour(fallback, null))
+        assertEquals(0x80FFFFFF.toInt(), FloatingCardAppearance.surfaceColour(fallback, 0xFFFFFF))
+        assertEquals(0xFF000000.toInt(), FloatingCardAppearance.surfaceColour(0xFFFFFFFF.toInt(), 0))
+    }
+    @Test fun customWhiteRearCardsStayDistinct() {
+        assertEquals(0xEDEDED, FloatingCardAppearance.customRearRgb(0xFFFFFF, 0))
+        assertEquals(0xDBDBDB, FloatingCardAppearance.customRearRgb(0xFFFFFF, 1))
+        assertTrue(FloatingCardAppearance.customRearRgb(0, 1) > FloatingCardAppearance.customRearRgb(0, 0))
+    }
+    @Test fun pillHasExtraPadding() { assertTrue(FloatingCardAppearance.padding(2) > FloatingCardAppearance.padding(0)) }
+}

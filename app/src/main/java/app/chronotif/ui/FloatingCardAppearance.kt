@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.chronotif.ui
+
+internal object FloatingCardAppearance {
+    fun padding(shape: Int): Int = when (shape) { 1, 3 -> 18; 2 -> 22; else -> 14 }
+    fun font(base: Float, size: Int): Float = (base + size.coerceIn(12, 22) - 15).coerceAtLeast(10f)
+
+    fun rgb(value: String): Int? = value.takeIf { it.matches(Regex("#[0-9a-fA-F]{6}")) }
+        ?.substring(1)?.toIntOrNull(16)
+
+    fun lightText(rgb: Int): Boolean =
+        299 * ((rgb shr 16) and 255) + 587 * ((rgb shr 8) and 255) + 114 * (rgb and 255) >= 140000
+
+    /** A bounded translucent surface, never completely transparent. */
+    fun glassAlpha(intensity: Int): Int = 244 - intensity.coerceIn(0, 100) * 55 / 100
+
+    /** True alpha, with exact transparent and opaque endpoints. */
+    fun opacityAlpha(percent: Int): Int = (percent.coerceIn(0, 100) * 255 + 50) / 100
+
+    fun withOpacity(colour: Int, percent: Int): Int =
+        (((colour ushr 24) * percent.coerceIn(0, 100) + 50) / 100 shl 24) or (colour and 0xFFFFFF)
+
+    fun displayedOpacity(override: Int, legacyIntensity: Int): Int =
+        if (override >= 0) override.coerceIn(0, 100) else (glassAlpha(legacyIntensity) * 100 + 127) / 255
+
+    /** Override RGB without changing the existing card opacity. */
+    fun surfaceColour(fallback: Int, custom: Int?): Int =
+        if (custom == null) fallback else (fallback and 0xFF000000.toInt()) or (custom and 0xFFFFFF)
+
+    /** On white/light surfaces, darker rear tints keep the thin layers visible. */
+    fun customRearRgb(rgb: Int, layer: Int): Int = if (lightText(rgb))
+        mixRgb(rgb, 0, if (layer == 0) 7 else 14)
+        else mixRgb(rgb, 0xFFFFFF, if (layer == 0) 15 else 25)
+
+    /** RGB-only gradient shading. Alpha is applied independently to every stop. */
+    fun mixRgb(rgb: Int, target: Int, percent: Int): Int {
+        val p = percent.coerceIn(0, 100)
+        fun channel(shift: Int) = (((rgb shr shift) and 255) * (100 - p) +
+            ((target shr shift) and 255) * p + 50) / 100
+        return (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+
+    /** Keep camera rotation small and proportional to the visible horizontal displacement. */
+    fun swipeTilt(displacement: Float, width: Int, depth: Int): Float {
+        if (width <= 0 || !displacement.isFinite()) return 0f
+        return (displacement / width * 2f).coerceIn(-1f, 1f) * depth.coerceIn(0, 12) * .5f
+    }
+
+    /** Bounded native elevation; allow a soft fade within a small reserved gutter. */
+    fun shadowElevation(depth: Int): Float = depth.coerceIn(0, 12) / 3f
+
+    fun shadowGutter(depth: Int): Int = if (depth > 0) 12 else 0
+
+    /** Two restrained rear layers at most; a single card needs none. */
+    fun pileLayers(count: Int): Int = (count.coerceIn(1, 3) - 1)
+    fun pileLayerHeight(layer: Int): Int = if (layer == 0) 4 else 3
+    fun pileLayerInset(layer: Int): Int = if (layer == 0) 5 else 10
+    fun pilePeekHeight(count: Int): Int = (0 until pileLayers(count)).sumOf(::pileLayerHeight)
+
+    fun shadowAlpha(depth: Int, surfaceAlpha: Int): Float =
+        depth.coerceIn(0, 12) / 12f * surfaceAlpha.coerceIn(0, 255) / 255f
+
+    /** Interpolate physical height without overshoot or leaving the safe viewport. */
+    fun morphHeight(start: Int, target: Int, cap: Int, fraction: Float): Int {
+        val limit = cap.coerceAtLeast(1)
+        val a = start.coerceIn(1, limit)
+        val b = target.coerceIn(1, limit)
+        val p = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 1f
+        return kotlin.math.round(a + (b - a) * p).toInt().coerceIn(1, limit)
+    }
+
+    /** Avoid moving the row farther outside the bounded lock screen viewport. */
+    fun boundedRowOffset(desired: Float, y: Int, height: Int, top: Int, bottom: Int, limit: Float): Float {
+        if (!desired.isFinite() || height <= 0 || bottom <= top || limit <= 0f) return 0f
+        val low = maxOf(-limit, minOf(0f, (top - y).toFloat()))
+        val high = minOf(limit, maxOf(0f, (bottom - y - height).toFloat()))
+        return desired.coerceIn(low, high)
+    }
+
+    fun arrivalOffset(y: Int, height: Int, top: Int, bottom: Int, distance: Float): Float {
+        val above = (y - top).coerceAtLeast(0)
+        val below = (bottom - y - height).coerceAtLeast(0)
+        return if (above >= below) -minOf(distance, above.toFloat()) else minOf(distance, below.toFloat())
+    }
+
+    /** Use measured content, not character count, for wrapped text and font sizes. */
+    fun tallContent(expanded: Boolean, bodyLines: Int, extraLines: Boolean): Boolean =
+        expanded || bodyLines >= 3 || extraLines
+
+    /** Radius in pixels. Keep short capsules, but cap tall collapsed cards as well as expanded cards. */
+    fun radius(shape: Int, classic: Float, rounded: Float, expandedPill: Float,
+        width: Int, height: Int, expanded: Boolean): Float {
+        val half = if (width > 0 && height > 0) minOf(width, height) / 2f else expandedPill
+        val requested = when (shape) {
+            1, 3 -> rounded
+            2 -> {
+                // 80dp or less is a capsule; smoothly move to 28dp by 120dp.
+                val shortHeight = expandedPill * 80f / 36f
+                val tallHeight = expandedPill * 120f / 36f
+                val tallRadius = expandedPill * 28f / 36f
+                val fraction = ((height - shortHeight) / (tallHeight - shortHeight)).coerceIn(0f, 1f)
+                if (expanded) tallRadius
+                else if (height <= shortHeight) half
+                else minOf(half, shortHeight / 2f + (tallRadius - shortHeight / 2f) * fraction)
+            }
+            else -> classic
+        }
+        return minOf(requested, half).coerceAtLeast(0f)
+    }
+}
