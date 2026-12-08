@@ -449,7 +449,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
 
         override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
-            // Even an active outer fling must not take over the inner reading gesture.
+            // Preserve inner reading touch ownership; native nested scrolling
+            // still delivers unconsumed vertical movement to this ScrollView.
             if (expanded() && readingGesture) return false
             return super.onInterceptTouchEvent(e)
         }
