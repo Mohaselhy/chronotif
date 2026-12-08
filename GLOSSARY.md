@@ -160,7 +160,7 @@ What a Handle gesture does: open the Panel or Search, Sleep, one of the Lock-scr
 _Avoid_: Shortcut, command, binding
 
 **Sleep**:
-The Handle action that turns the display off from whatever is on screen, ending the Wake session. Whether the phone then locks is the phone's own setting. Like the display timing out, it is not a check.
+The Handle action that turns the display off from whatever is on screen, ending the Wake session. With the status-bar swipe's accessibility service on, it locks the phone as the power button does; otherwise whether the phone then locks is the phone's own setting. Like the display timing out, it is not a check.
 _Avoid_: Lock, screen off
 
 **Search**:

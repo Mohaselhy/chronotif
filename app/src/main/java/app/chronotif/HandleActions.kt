@@ -2,6 +2,7 @@
 
 package app.chronotif
 
+import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.hardware.camera2.CameraManager
 import android.os.Handler
@@ -21,13 +22,26 @@ import app.chronotif.ui.SleepActivity
 object HandleActions {
     private val main = Handler(Looper.getMainLooper())
 
+    /**
+     * With the status-bar swipe's accessibility service already on, Sleep locks the phone as the
+     * power button does (ADR 0039): the screen goes off at once and the fingerprint sensor stays
+     * armed. Waiting out the screen timeout instead leaves some phones, such as TCL's, asleep but
+     * not yet locked, and their sensor then ignores a finger until a button press wakes them.
+     * Without the service, Sleep blacks out and lets Android time out (ADR 0014).
+     */
+    private fun sleep(context: Context) {
+        val service = StatusBarSwipe.instance
+        if (service != null && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)) return
+        runCatching { SleepActivity.open(context) }
+    }
+
     fun run(context: Context, gesture: HandleGesture) {
         val action = Prefs.handleAction(gesture)
         when (action) {
             HandleAction.NONE -> return
             HandleAction.PANEL -> runCatching { Panel.open(context) }
             HandleAction.SEARCH -> runCatching { SearchActivity.open(context) }
-            HandleAction.SLEEP -> runCatching { SleepActivity.open(context) }
+            HandleAction.SLEEP -> sleep(context)
             HandleAction.FLASHLIGHT -> flashlight(context.applicationContext)
             HandleAction.CAMERA -> if (!Camera.open(context, locked = false)) say(context, R.string.lock_shortcut_no_camera)
             HandleAction.QR_SCANNER -> if (!GoogleLens.open(context)) say(context, R.string.handle_qr_needs_lens)
