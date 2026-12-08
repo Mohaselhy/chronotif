@@ -116,6 +116,10 @@ open Android's **Settings → Apps → Chronotif → ⋮ → Allow restricted se
 Return to Chronotif and grant access again. On HyperOS, the switch is under
 **App info → Advanced settings**.
 
+On Android 15 or newer, one-time codes show as *Sensitive notification content hidden*, because
+Android hides them from notification listeners it doesn't trust. You can allow Chronotif to see
+them once over adb; the [guide](docs/guide.md#one-time-codes-android-15) has the command.
+
 See the [installation guide](docs/guide.md#install) for screenshots, Xiaomi permissions,
 and help with installation problems. Chronotif checks Releases once a day and installs
 updates by itself unless you turn that off under **Updates**; then a notification asks first. You can always install newer APKs from Releases yourself. Under **Updates**, choose **Stable**

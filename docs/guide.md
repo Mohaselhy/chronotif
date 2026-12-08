@@ -195,6 +195,37 @@ status bar in temporarily, the system handles swipes on it itself, so they open 
 To open Chronotif in fullscreen, use the Quick Settings tile, or turn off the edge handle's
 *Hide in landscape*.
 
+### One-time codes (Android 15+)
+
+From Android 15, the system hides notifications it marks as sensitive, mostly one-time codes,
+from notification listeners it doesn't trust. Chronotif then gets only the app's name and
+**Sensitive notification content hidden**, and shows that. The system shade still shows the
+code. Android trusts a listener that holds a permission only system and preinstalled apps can
+get, so a sideloaded app can't ask for it on screen. You can allow it once over adb from a
+computer, with USB debugging on:
+
+```sh
+adb shell appops set app.chronotif RECEIVE_SENSITIVE_NOTIFICATIONS allow
+```
+
+For the debug build, use `app.chronotif.debug`. The Play build uses `app.chronotif` too.
+
+Android decides whether to trust a listener when it connects, so reconnect Chronotif afterwards:
+turn its notification access off and on, restart the phone, or run
+
+```sh
+adb shell cmd notification disallow_listener app.chronotif/app.chronotif.ListenerService
+adb shell cmd notification allow_listener app.chronotif/app.chronotif.ListenerService
+```
+
+New codes then show in full. `adb shell appops get app.chronotif RECEIVE_SENSITIVE_NOTIFICATIONS`
+shows the current setting: `allow` once granted, `ignore` or `default` otherwise. Updates keep the
+setting; uninstalling Chronotif clears it, so run the command again after a reinstall. To undo it,
+run the first command with `default` instead of `allow`, then reconnect.
+
+The codes are then treated like any other notification: kept in memory on the phone, and on the
+lock-screen view shown or hidden by Android's lock-screen privacy setting.
+
 ## Using it
 
 - **Open the panel**: tap the edge handle, or swipe it down/inward; or use the QS tile. With the
@@ -264,6 +295,8 @@ works **alongside** them:
   to turn that notification off.
 - Custom notification layouts (RemoteViews) are rendered from their text, not pixel-for-pixel.
   When such a notification has no large icon, the biggest photo inside its layout shows instead.
+- On Android 15+, one-time codes show as *Sensitive notification content hidden* until you allow
+  them over adb; see [One-time codes](#one-time-codes-android-15).
 - Apps that refuse input while *any* overlay is on screen (rare, mostly banking) may complain.
   Disable the edge handle and the status-bar swipe, and use the tile instead.
 
