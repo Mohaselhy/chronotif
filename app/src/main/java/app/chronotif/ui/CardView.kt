@@ -20,6 +20,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.Toast
 import app.chronotif.Act
 import app.chronotif.Apps
 import app.chronotif.Content
@@ -193,6 +194,11 @@ class CardView(context: Context, private val cb: CardCallbacks,
         if (inlineLockDetails) {
             details.addView(LinearLayout(context).apply {
                 orientation = VERTICAL
+                // A tap on the reading content is an explicit open request.
+                // ScrollView still intercepts vertical drags; the parent still
+                // handles horizontal swipes. Never launch on MOVE or DOWN.
+                setOnClickListener { openFloatingNotification() }
+                setOnLongClickListener { this@CardView.performLongClick() }
                 addView(detailBody, Ui.lp())
                 addView(lines, Ui.lp())
                 addView(picture, Ui.lp().apply { topMargin = dp(8) })
@@ -217,8 +223,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
             when {
                 tap != null -> tap()
                 e != null && current != null && inlineLockDetails -> {
-                    if ((cardExpanded || current?.redacted == true) && e.n.contentIntent != null) {
-                        cb.onTap(e, current!!)
+                    if (cardExpanded || current?.redacted == true) {
+                        openFloatingNotification()
                     } else if (current?.redacted == false) cb.onToggleExpand(e, id)
                 }
                 e != null && current != null -> cb.onTap(e, current!!)
@@ -234,6 +240,17 @@ class CardView(context: Context, private val cb: CardCallbacks,
         // Floating cards route horizontal gestures at the bounded list, including
         // gestures that start on a scrolling body or a child action button.
         if (!inlineLockDetails) setOnTouchListener(swipe)
+    }
+
+    /** Explicit card open, never a substitute launcher intent or authentication bypass. */
+    private fun openFloatingNotification() {
+        val e = entry ?: return
+        val c = current ?: return
+        if (e.n.contentIntent == null) {
+            Toast.makeText(context, R.string.floating_no_open_action, Toast.LENGTH_SHORT).show()
+            return
+        }
+        cb.onTap(e, c)
     }
 
     /** Programmatic opening of the folded pile is local only, never launches an app. */
@@ -398,9 +415,17 @@ class CardView(context: Context, private val cb: CardCallbacks,
         iconBox.bind(e, c)
         if (inlineLockDetails) {
             val canOpen = e.n.contentIntent != null
-            iconBox.setOnClickListener(if (canOpen) OnClickListener { entry?.let { live -> current?.let { cb.onTap(live, it) } } } else null)
-            iconBox.isClickable = canOpen
+            iconBox.setOnClickListener { openFloatingNotification() }
             iconBox.contentDescription = if (canOpen) context.getString(R.string.floating_open_app, c.appName) else c.appName
+            // In the opened pile a title tap has an unambiguous target.
+            // A grouped row still expands its group first; chevron still
+            // expands/collapses details, and the folded pile keeps its gesture.
+            title.setOnClickListener {
+                val group = tapOverride
+                if (group != null) group() else openFloatingNotification()
+            }
+            title.setOnLongClickListener { performLongClick() }
+            iconBox.setOnLongClickListener { performLongClick() }
         }
 
         val showApp = expanded && !c.redacted
