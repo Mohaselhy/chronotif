@@ -758,6 +758,14 @@ class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetai
     private val sliver2 = View(context)
     private val rearCards = FloatingRearCards(context)
     private var rearCount = 0
+    private var closingPreviewOwnsRear = false
+
+    internal fun suppressRearForClosingPreview(suppress: Boolean) {
+        if (closingPreviewOwnsRear != suppress) {
+            closingPreviewOwnsRear = suppress
+            invalidate()
+        }
+    }
 
     init {
         clipChildren = false
@@ -776,7 +784,7 @@ class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetai
     }
 
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
-        if (inlineLockDetails && rearCount > 0) {
+        if (inlineLockDetails && rearCount > 0 && !closingPreviewOwnsRear) {
             rearCards.draw(canvas, card, card.left.toFloat(), card.top.toFloat(), height.toFloat(), rearCount)
         }
         super.dispatchDraw(canvas)

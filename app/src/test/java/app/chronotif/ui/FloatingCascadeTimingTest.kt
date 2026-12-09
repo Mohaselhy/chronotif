@@ -5,6 +5,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
+    @Test fun rearPreviewStartsOnlyInFinalViewportRange() {
+        assertTrue(!FloatingCascadeTiming.previewReady(180, 229, 48))
+        assertTrue(FloatingCascadeTiming.previewReady(180, 228, 48))
+        assertTrue(FloatingCascadeTiming.previewReady(180, 180, 48))
+        assertTrue(!FloatingCascadeTiming.previewReady(0, 180, 48))
+        assertTrue(!FloatingCascadeTiming.previewReady(180, 179, 48))
+    }
+
     @Test fun openingOffsetCannotPushCardBelowBaseline() {
         assertEquals(20f, FloatingCascadeTiming.boundOpeningOffset(80f, 880f, 900f), .001f)
         assertEquals(0f, FloatingCascadeTiming.boundOpeningOffset(80f, 920f, 900f), .001f)
