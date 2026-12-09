@@ -283,7 +283,12 @@ class CardView(context: Context, private val cb: CardCallbacks,
         return rawY >= at[1] && rawY < at[1] + floatingHeader.height
     }
 
-    internal fun swipeIdentity(): Pair<String, Entry?> = id to entry
+    // A progress update replaces Entry but not the running notification row.
+    // Other cards retain the original strict Entry identity.
+    internal fun swipeIdentity(): Pair<String, Any?> {
+        val e = entry
+        return id to if (e?.kind == Kind.RUNNING) e.key else e
+    }
     internal fun setDepthPressed(pressed: Boolean) { depthEffect?.pressed(pressed) }
     internal fun cancelHeightMorph() {
         if (heightMorph.running) { heightMorph.cancel(); requestLayout() }
@@ -651,10 +656,11 @@ class CardView(context: Context, private val cb: CardCallbacks,
         // authority for execution. Do not infer permission from a button title.
         val restriction = if (!inlineLockDetails || e.isSample ||
             Act.canRunFloatingAction(context, e, a)) null
-            else if (UnlockActionActivity.eligibleAction(e, a)) R.string.floating_action_unlock_label
+            else if (UnlockActionActivity.shouldRequestUnlock(e, a) ||
+                WhatsAppReplyActivity.eligible(e, a)) R.string.floating_action_unlock_label
             else R.string.floating_action_system_label
         // Keep the original app label. The native-authentication marker is
-        // visual only; execution uses the unchanged Stage 13X policy.
+        // visual only; execution follows the same native action routing.
         val label = originalLabel
         val click = OnClickListener { cb.onAction(e, id, index) }
         val chip: View = if (label != null) {

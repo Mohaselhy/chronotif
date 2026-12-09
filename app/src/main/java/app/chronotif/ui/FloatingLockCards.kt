@@ -329,31 +329,31 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         if (!allowed()) return
         if (UnlockNotificationActivity.request(service, e)) {
             hideAll()
-        } else if (service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)) {
-            hideAll()
         } else {
-            Toast.makeText(service, R.string.floating_action_system_only, Toast.LENGTH_SHORT).show()
+            Toast.makeText(service, R.string.floating_action_unavailable, Toast.LENGTH_SHORT).show()
         }
     }
     override fun requestActionUnlock(e: app.chronotif.Entry, action: android.app.Notification.Action, index: Int) {
         if (!allowed() || LockPolicy.visibility(service, e) != LockPolicy.Vis.SHOW) return
-        // Native authentication for a single explicitly tapped action, never
-        // replay it while locked. Remote input and unsupported creators use SystemUI.
-        if (UnlockActionActivity.request(service, e, action, index)) {
+        // An actual text reply needs a keyboard, not the plain action sender.
+        // The dedicated composer is transient and sends only after native unlock.
+        if (WhatsAppReplyActivity.request(service, e, action, index)) {
             hideAll()
             return
         }
-        // If authentication handoff is unavailable, leave the action to SystemUI.
-        // No automatic clicks or confirmation.
-        if (service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)) {
+        // Other supported actions keep the native authentication route.
+        if (UnlockActionActivity.shouldRequestUnlock(e, action) &&
+            UnlockActionActivity.request(service, e, action, index)) {
             hideAll()
-        } else {
-            Toast.makeText(service, R.string.floating_action_system_only, Toast.LENGTH_SHORT).show()
+            return
         }
+        // Unsupported actions must leave the current lock-screen cards in place.
+        // Never open the notification shade as a side effect of a button.
+        Toast.makeText(service, R.string.floating_action_unavailable, Toast.LENGTH_SHORT).show()
     }
     override fun guarded(action: () -> Unit) {
         // Leave the lock screen and its cards unchanged; no authentication prompt.
-        Toast.makeText(service, R.string.floating_action_system_only, Toast.LENGTH_SHORT).show()
+        Toast.makeText(service, R.string.floating_action_unavailable, Toast.LENGTH_SHORT).show()
     }
     private class CardScroll(ctx: Context, private val maxHeight: Int, private val collapsedHeight: Int,
         private val expanded: () -> Boolean, private val open: (Boolean) -> Unit, private val close: () -> Unit,
@@ -383,7 +383,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var startY = 0f
         private var downTime = 0L
         private var swipeTarget: CardView? = null
-        private var swipeIdentity: Pair<String, app.chronotif.Entry?>? = null
+        private var swipeIdentity: Pair<String, Any?>? = null
         private var swipeX = 0f
         private var swipeY = 0f
         private var swipeDirection = FloatingSwipeDirection.UNDECIDED
@@ -396,6 +396,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var liveDrag = false
         private var dragOpening = false
         private var acceptedDrag = false
+        private var peakDragTravel = 0f
         private var consumeDragTail = false
         private var lastDragEvent = 0L
 
@@ -462,6 +463,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             lastDragEvent = android.os.SystemClock.uptimeMillis()
             dragOpening = opening
             acceptedDrag = true
+            peakDragTravel = if (opening) y - e.rawY else e.rawY - y
             cancelSwipe()
             updateLiveDrag(e)
             return true
@@ -470,7 +472,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private fun updateLiveDrag(e: MotionEvent) {
             val travel = if (dragOpening) y - e.rawY else e.rawY - y
             transition.updateDrag(travel - pileSlop)
-            acceptedDrag = releaseSwipe(e, dragOpening)
+            peakDragTravel = maxOf(peakDragTravel, travel)
+            acceptedDrag = FloatingCascadeTiming.retainCommit(
+                acceptedDrag, releaseSwipe(e, dragOpening), travel, peakDragTravel,
+                maxOf(slop, dp(12).toFloat()), pileSlop)
         }
 
         private fun finishLiveDrag(advance: Boolean) {

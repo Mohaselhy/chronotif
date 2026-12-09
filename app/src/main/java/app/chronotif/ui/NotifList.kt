@@ -806,10 +806,15 @@ class NotifList(
                 return
             }
             if (Act.canRunFloatingAction(ctx, current, live)) {
-                source.action(host.context, current, live)
+                // Do not retry a failed send or launch the shade; leave the card available.
+                when (CardSource.Real.dispatchAction(host.context, current, live, showFailure = false)) {
+                    Act.Sent.SENT -> Unit
+                    Act.Sent.OPENS -> host.launched()
+                    Act.Sent.FAILED -> android.widget.Toast.makeText(ctx,
+                        R.string.floating_action_unavailable, android.widget.Toast.LENGTH_SHORT).show()
+                }
             } else {
-                // All other genuine action buttons receive a native-authentication
-                // handoff. The host leaves input-based/unsupported actions to SystemUI.
+                // The host may use native unlock for supported actions, never the shade.
                 host.requestActionUnlock(current, live, index)
             }
             return
@@ -846,6 +851,20 @@ class NotifList(
     }
 
     override fun onDismiss(e: Entry) {
+        if (floatingLock && e.kind == Kind.RUNNING) {
+            // Running work can refresh during a gesture. Resolve the current
+            // notification and honor Android's clearability at release.
+            val live = source.get(e.key)
+            if (live != null && live.kind == Kind.RUNNING && live.clearable &&
+                live.appId == e.appId && LockPolicy.allowsFloatingCards(ctx) &&
+                LockPolicy.visibility(ctx, live) != LockPolicy.Vis.HIDE) {
+                dismissAll(listOf(live))
+            } else {
+                (views["c:${e.key}"] as? CardView)?.let { it.swipe.reset(it) }
+                render()
+            }
+            return
+        }
         if (e.kind != Kind.MEDIA) {
             dismissAll(listOf(e))
             return
@@ -947,6 +966,13 @@ class NotifList(
         // If the system refused (or we lost the listener), bring the cards back.
         container.postDelayed({
             pendingDismiss -= keys.toSet()
+            // A refused Running dismissal must restore even when its cached
+            // look has not changed since the swipe completed.
+            if (floatingLock) for (key in keys) {
+                if (source.get(key)?.kind == Kind.RUNNING) {
+                    (views["c:$key"] as? CardView)?.let { it.swipe.reset(it) }
+                }
+            }
             if (keys.any { source.get(it) != null }) render()
         }, 900)
     }
@@ -1267,7 +1293,10 @@ class NotifList(
         fun drawCard(v: View, l: CardLook) {
             v as CardView
             v.bind(l.e, l.content, l.style, l.open, l.reply, l.today, l.newSince)
-            if (!l.dismissing) v.swipe.reset(v)
+            // Do not interrupt the Running card's exit animation when progress
+            // posts another update before onDismiss has run.
+            if (!l.dismissing && !(v.swipe.floatingMotion && l.e.kind == Kind.RUNNING && v.swipe.dismissing))
+                v.swipe.reset(v)
             v.layoutParams = cardGap(v)
         }
 
