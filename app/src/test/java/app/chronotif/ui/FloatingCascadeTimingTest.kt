@@ -5,6 +5,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
+    @Test fun collapseHeightIsMonotoneAndStopsAtCompactHeight() {
+        var previous = 800
+        for (i in 0..20) {
+            val next = FloatingCascadeTiming.collapseHeight(800, 180, i / 20f)
+            assertTrue(next in 180..previous)
+            previous = next
+        }
+        assertEquals(180, previous)
+        assertEquals(800, FloatingCascadeTiming.collapseHeight(800, 180, -1f))
+        assertEquals(180, FloatingCascadeTiming.collapseHeight(800, 180, 2f))
+    }
+
     @Test fun frontCardRemainsOpaqueAndOtherRowsNeverDisappearCompletely() {
         for (step in 0..10) {
             val travel = step / 10f

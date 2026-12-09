@@ -13,10 +13,11 @@ import android.view.animation.DecelerateInterpolator
 /**
  * Outer pile transitions keep the window visible and move only live rows. Opening
  * switches layout once, then positions the new rows before the first draw. Closing
- * intentionally switches directly to compact layout, isolating window relayout.
+ * uses one paced viewport contraction, without an additional row slide.
  * Inner group transitions retain the previous fade. No notification snapshots.
  */
-internal class FloatingStackTransition(private val view: View) {
+internal class FloatingStackTransition(private val view: View,
+    private val setCollapseCap: (Int?) -> Unit) {
     private var generation = 0
     private val location = IntArray(2)
 
@@ -25,6 +26,11 @@ internal class FloatingStackTransition(private val view: View) {
     private var pendingObserver: ViewTreeObserver? = null
     private var cascadeAnimator: ValueAnimator? = null
     private var movingRows = emptyList<CascadeRow>()
+    private var compactHeight = 0
+    private var collapseAnimator: ValueAnimator? = null
+
+    // A changed notification set can invalidate the old compact measurement.
+    fun invalidateCompactHeight() { compactHeight = 0 }
 
     fun run(valid: () -> Boolean, change: () -> Unit, finished: () -> Unit, opening: Boolean? = null) {
         cancel()
@@ -37,13 +43,49 @@ internal class FloatingStackTransition(private val view: View) {
             return
         }
         if (opening == false) {
-            // Isolation test: no row translation, fade, wait, or second animation.
-            // Let the live compact layout and existing bottom-gravity window resize once.
-            change()
-            if (current()) finished()
+            val start = view.height
+            val target = compactHeight
+            if (target <= 0 || target >= start) {
+                change()
+                if (current()) finished()
+                return
+            }
+            // Animate only the viewport cap. The bottom-gravity window owns the
+            // movement; no card translation or separate end-of-animation slide.
+            var last = start
+            val animation = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = Motion.ms(260L)
+                interpolator = DecelerateInterpolator(1.5f)
+            }
+            collapseAnimator = animation
+            animation.addUpdateListener {
+                if (collapseAnimator !== animation || generation != token || !view.isAttachedToWindow) return@addUpdateListener
+                if (!current()) return@addUpdateListener
+                val next = FloatingCascadeTiming.collapseHeight(start, target, it.animatedValue as Float)
+                if (next != last) {
+                    last = next
+                    setCollapseCap(next)
+                }
+            }
+            animation.addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: Animator) {
+                    if (generation != token || collapseAnimator !== animation) return
+                    collapseAnimator = null
+                    if (current()) {
+                        // Switch to actual compact rows and clear the cap in
+                        // one UI transaction, with no additional animator.
+                        change()
+                        setCollapseCap(null)
+                        if (current()) finished()
+                    } else setCollapseCap(null)
+                }
+            })
+            setCollapseCap(start)
+            animation.start()
             return
         }
         if (opening == true) {
+            compactHeight = view.height
             val old = visibleRows()
             val front = frontRow(old)
             val oldTag = front?.tag
@@ -210,6 +252,10 @@ internal class FloatingStackTransition(private val view: View) {
     fun cancel() {
         generation++
         clearDraw()
+        val closing = collapseAnimator
+        collapseAnimator = null
+        closing?.cancel()
+        setCollapseCap(null)
         val old = cascadeAnimator
         cascadeAnimator = null
         old?.cancel()
@@ -221,6 +267,10 @@ internal class FloatingStackTransition(private val view: View) {
 
 /** Delays are capped so a crowded viewport never makes the transition excessively long. */
 internal object FloatingCascadeTiming {
+    fun collapseHeight(start: Int, target: Int, fraction: Float): Int =
+        (start + (target - start) * fraction.coerceIn(0f, 1f)).toInt()
+            .coerceIn(minOf(start, target), maxOf(start, target))
+
     fun opacity(travel: Float, anchor: Boolean): Float =
         if (anchor) 1f else 1f - .65f * travel.coerceIn(0f, 1f)
 
