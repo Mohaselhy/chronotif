@@ -5,6 +5,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
+    @Test fun outerCountBadgeOnlyForMultipleNotifications() {
+        assertTrue(!FloatingCardAppearance.showOuterCountBadge(0))
+        assertTrue(!FloatingCardAppearance.showOuterCountBadge(1))
+        assertTrue(FloatingCardAppearance.showOuterCountBadge(2))
+        assertTrue(FloatingCardAppearance.showOuterCountBadge(120))
+        assertEquals(18, FloatingCardAppearance.OUTER_BADGE_SIZE)
+        assertEquals(6, FloatingCardAppearance.OUTER_BADGE_GAP)
+        assertTrue(FloatingCardAppearance.outerBadgeTextSize(100) <
+            FloatingCardAppearance.outerBadgeTextSize(5))
+    }
+
     @Test fun singleOuterPileIsIndependentOfNotificationCountAndRetainsAlpha() {
         assertEquals(0, FloatingCardAppearance.outerPilePeekHeight(1))
         assertEquals(6, FloatingCardAppearance.outerPilePeekHeight(2))
