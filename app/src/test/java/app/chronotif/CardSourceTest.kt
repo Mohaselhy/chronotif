@@ -144,12 +144,25 @@ class CardSourceTest {
         val action = Notification.Action.Builder(null, "Reply", opens())
             .addRemoteInput(android.app.RemoteInput.Builder("text").build()).build()
         assertFalse(CardSource.Real.action(context, sample, action))
+        assertEquals(Act.Sent.FAILED,
+            CardSource.Real.dispatchAction(context, sample, action, showFailure = false))
         assertFalse(CardSource.Real.reply(context, sample, action, "hi"))
         assertFalse(CardSource.Real.dismissMedia(context, sample))
         // No crash when an app's reply button has no intent.
         val noIntent = Notification.Action.Builder(null, "Reply", null)
             .addRemoteInput(android.app.RemoteInput.Builder("text").build()).build()
         assertFalse(Act.reply(context, noIntent, "hi"))
+    }
+
+    @Test
+    fun missingLiveActionReportsFailureWithoutDispatching() {
+        val missing = entry("example.chat", "Missing", 2_000)
+        val background = PendingIntent.getBroadcast(context, 9,
+            Intent("test.missing"), PendingIntent.FLAG_IMMUTABLE)
+        val action = Notification.Action.Builder(null, "Mark as read", background).build()
+        assertEquals(Act.Sent.FAILED,
+            CardSource.Real.dispatchAction(context, missing, action, showFailure = false))
+        assertFalse(CardSource.Real.action(context, missing, action))
     }
 
     /** Delivery is told apart from opening, so a button that works in the background still counts as tapped. */

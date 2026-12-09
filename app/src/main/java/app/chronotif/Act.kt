@@ -115,6 +115,7 @@ object Act {
                 title = a.title?.toString().orEmpty(),
                 ongoing = e.n.flags and Notification.FLAG_ONGOING_EVENT != 0,
                 service = pi != null && pi.isService,
+                broadcast = pi != null && pi.isBroadcast,
             ),
         )
         return reason == null

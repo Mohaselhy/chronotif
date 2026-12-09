@@ -144,6 +144,14 @@
             android:taskAffinity="${applicationId}.unlocknotification"
             android:theme="@style/Theme.Chronotif.Panel" />
 
+        <!-- Transient user-initiated WhatsApp text reply; native unlock before sending. -->
+        <activity
+            android:name=".ui.WhatsAppReplyActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="${applicationId}.whatsappreply"
+            android:theme="@style/Theme.Chronotif.Panel" />
+
         <!-- One explicitly tapped notification action, after native authentication only. -->
         <activity
             android:name=".ui.UnlockActionActivity"
