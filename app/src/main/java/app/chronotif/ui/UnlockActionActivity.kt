@@ -10,6 +10,8 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.os.SystemClock
 import android.widget.Toast
+import app.chronotif.Act
+import app.chronotif.core.FloatingActionPolicy
 import app.chronotif.BuildConfig
 import app.chronotif.CardSource
 import app.chronotif.Entry
@@ -42,6 +44,9 @@ class UnlockActionActivity : Activity() {
                 action.remoteInputs.isNullOrEmpty() && action.dataOnlyRemoteInputs.isNullOrEmpty()
         }
 
+        internal fun shouldRequestUnlock(entry: Entry, action: Notification.Action): Boolean =
+            FloatingActionPolicy.useNativeUnlock(Act.needsUnlock(action), eligibleAction(entry, action))
+
         private fun matches(a: Notification.Action, b: Notification.Action): Boolean =
             a.actionIntent != null && a.actionIntent == b.actionIntent &&
                 a.title?.toString() == b.title?.toString() && a.semanticAction == b.semanticAction
@@ -52,7 +57,7 @@ class UnlockActionActivity : Activity() {
             if (!BuildConfig.CUSTOM || !LockPolicy.allowsFloatingCards(context) ||
                 current.pkg != entry.pkg || current.sbn.postTime != entry.sbn.postTime ||
                 LockPolicy.visibility(context, current) != LockPolicy.Vis.SHOW ||
-                !matches(action, live) || !eligibleAction(current, live)) return false
+                !matches(action, live) || !shouldRequestUnlock(current, live)) return false
             pending = Request(current.key, current.pkg, current.sbn.postTime, index, live,
                 SystemClock.elapsedRealtime())
             return try {

@@ -7,6 +7,11 @@ package app.chronotif.core
 internal object FloatingActionPolicy {
     enum class Block { PROFILE, SYSTEM, UNAVAILABLE, LOCAL_POLICY }
 
+    /** Ask for native unlock only for an action the platform metadata says needs it.
+     * Other actions outside the existing direct path are handled by SystemUI itself. */
+    fun useNativeUnlock(platformNeedsUnlock: Boolean, eligibleAfterUnlock: Boolean): Boolean =
+        platformNeedsUnlock && eligibleAfterUnlock
+
     /** Narrow scope for user-tapped, app-authored actions demonstrated in the native shade.
      * Titles alone never qualify. All independent profile/authentication/creator guards still apply.
      */
