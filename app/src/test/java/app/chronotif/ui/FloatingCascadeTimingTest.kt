@@ -5,6 +5,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
+    @Test fun anchorScrollOnlyCorrectsClippingNearCompactViewport() {
+        assertEquals(0, FloatingCascadeTiming.anchorScrollY(56, 120, 400, 600))
+        assertEquals(0, FloatingCascadeTiming.anchorScrollY(56, 120, 176, 600))
+        assertEquals(56, FloatingCascadeTiming.anchorScrollY(56, 120, 120, 600))
+        assertEquals(30, FloatingCascadeTiming.anchorScrollY(56, 120, 120, 30))
+    }
+
     @Test fun collapseHeightIsMonotoneAndStopsAtCompactHeight() {
         var previous = 800
         for (i in 0..20) {
