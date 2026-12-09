@@ -41,7 +41,7 @@ internal class FloatingStackTransition(private val view: View,
         var full = 0
         var distance = 0f
         var progress = 0f
-        var release: Pair<Float, Boolean>? = null
+        var release: Boolean? = null
         var animator: ValueAnimator? = null
         var settling = false
     }
@@ -114,9 +114,9 @@ internal class FloatingStackTransition(private val view: View,
             view.postOnAnimation {
                 if (drag === session && session.valid()) {
                     applyDragDistance(session)
-                    session.release?.let { (velocity, cancelled) ->
+                    session.release?.let { advance ->
                         session.release = null
-                        endDrag(velocity, cancelled)
+                        endDrag(advance)
                     }
                 }
             }
@@ -138,18 +138,30 @@ internal class FloatingStackTransition(private val view: View,
         rows.translationY = view.scrollY - desired
     }
 
-    fun endDrag(velocity: Float, cancelled: Boolean) {
+    fun endDrag(advance: Boolean) {
         val session = drag ?: return
         if (session.settling) return
         if (!session.valid()) { cancel(); return }
         if (session.full <= 0) {
-            session.release = velocity to cancelled
+            session.release = advance
+            // A quick release can precede the first expanded measurement.
+            // Never leave the pile frozen waiting indefinitely for a layout.
+            view.postDelayed({
+                if (drag === session && session.release != null && !session.settling) {
+                    val goal = session.release == true
+                    session.release = null
+                    drag = null
+                    clearClosingAlignment()
+                    if (session.valid()) {
+                        session.change(if (session.opening) goal else !goal)
+                        setCollapseCap(null)
+                        if (session.valid()) session.finished()
+                    } else setCollapseCap(null)
+                }
+            }, 180L)
             return
         }
-        val advance = !cancelled && FloatingCascadeTiming.commitDrag(session.distance,
-            velocity, view.dp(FloatingCascadeTiming.PILE_RELEASE_DP).toFloat(),
-            view.dp(FloatingCascadeTiming.PILE_FLICK_DP_PER_SEC).toFloat(),
-            view.dp(FloatingCascadeTiming.PILE_FLICK_DISTANCE_DP).toFloat())
+        applyDragDistance(session)
         val goal = if (advance) 1f else 0f
         val finalExpanded = if (session.opening) advance else !advance
         session.settling = true
@@ -171,6 +183,8 @@ internal class FloatingStackTransition(private val view: View,
                 if (drag === session) view.postOnAnimation { complete() }
             }
             view.requestLayout()
+            // Idempotent fallback if the final layout produces no pre-draw.
+            view.postDelayed({ complete() }, 120L)
         }
         val remaining = kotlin.math.abs(goal - session.progress)
         if (remaining < .001f || !ValueAnimator.areAnimatorsEnabled()) {
@@ -179,7 +193,10 @@ internal class FloatingStackTransition(private val view: View,
         }
         val clock = ValueAnimator.ofFloat(session.progress, goal).apply {
             duration = (Motion.ms(260L) * remaining).toLong().coerceAtLeast(80L)
-            interpolator = DecelerateInterpolator(1.5f)
+            val easing = DecelerateInterpolator(1.5f)
+            interpolator = android.animation.TimeInterpolator { f ->
+                FloatingCascadeTiming.closingEase(f, easing.getInterpolation(f))
+            }
         }
         session.animator = clock
         clock.addUpdateListener {
