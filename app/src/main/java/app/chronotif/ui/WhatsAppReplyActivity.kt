@@ -51,7 +51,8 @@ class WhatsAppReplyActivity : Activity() {
         }
 
         private fun matches(a: Notification.Action, b: Notification.Action): Boolean =
-            a.actionIntent != null && a.actionIntent == b.actionIntent &&
+            Build.VERSION.SDK_INT >= 31 &&
+                a.actionIntent != null && a.actionIntent == b.actionIntent &&
                 a.title?.toString() == b.title?.toString() && a.semanticAction == b.semanticAction &&
                 a.isAuthenticationRequired == b.isAuthenticationRequired &&
                 a.remoteInputs?.singleOrNull()?.resultKey == b.remoteInputs?.singleOrNull()?.resultKey
