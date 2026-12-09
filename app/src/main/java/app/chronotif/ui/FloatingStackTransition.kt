@@ -146,10 +146,10 @@ internal class FloatingStackTransition(private val view: View,
             session.release = velocity to cancelled
             return
         }
-        val advance = !cancelled && FloatingCascadeTiming.commitDrag(session.progress,
-            session.distance, velocity, session.full - session.compact,
-            view.dp(8).toFloat(), view.dp(22).toFloat(), view.dp(400).toFloat(),
-            view.dp(3).toFloat())
+        val advance = !cancelled && FloatingCascadeTiming.commitDrag(session.distance,
+            velocity, view.dp(FloatingCascadeTiming.PILE_RELEASE_DP).toFloat(),
+            view.dp(FloatingCascadeTiming.PILE_FLICK_DP_PER_SEC).toFloat(),
+            view.dp(FloatingCascadeTiming.PILE_FLICK_DISTANCE_DP).toFloat())
         val goal = if (advance) 1f else 0f
         val finalExpanded = if (session.opening) advance else !advance
         session.settling = true
@@ -567,29 +567,39 @@ internal object FloatingCascadeTiming {
         (compact + (full - compact).coerceAtLeast(0) * progress.coerceIn(0f, 1f)).toInt()
             .coerceIn(compact, maxOf(compact, full))
 
-    // Release earlier in either direction, especially for tall piles. Keep
-    // the measured finger-to-height mapping unchanged while the finger is down.
-    fun commitDrag(progress: Float, distance: Float, velocity: Float, travel: Int,
-        minDistance: Float, maxDistance: Float, flingVelocity: Float,
-        minFlickDistance: Float): Boolean {
-        val threshold = (travel.coerceAtLeast(0) * .16f)
-            .coerceIn(minDistance, maxOf(minDistance, maxDistance))
-        return when {
-            velocity <= -flingVelocity -> false
-            distance >= minFlickDistance && velocity >= flingVelocity -> true
-            else -> progress >= 1f || distance >= threshold
-        }
+    // The release decision is physical travel, not the fraction of the
+    // notification's measured height. A tall front card and a short one
+    // therefore require exactly the same intentional gesture.
+    const val PILE_RELEASE_DP = 12
+    const val PILE_FLICK_DP_PER_SEC = 300
+    const val PILE_FLICK_DISTANCE_DP = 2
+
+    fun commitDrag(distance: Float, velocity: Float, normalDistance: Float,
+        flingVelocity: Float, minFlickDistance: Float): Boolean {
+        if (distance <= 0f || velocity <= -flingVelocity) return false
+        return distance >= normalDistance ||
+            (distance >= minFlickDistance && velocity >= flingVelocity)
     }
 
-    // A very quick flick may have no MOVE event beyond touch slop before UP.
-    // Use the same direction/intent policy for the legacy release path.
+    // Only downward motion at BOTH top edges can transfer from reading
+    // into the outer collapse gesture.
+    fun collapseEdgeAvailable(listCanScrollBack: Boolean, bodyCanScrollBack: Boolean): Boolean =
+        !listCanScrollBack && !bodyCanScrollBack
+
+    fun verticalIntent(vertical: Float, horizontal: Float, pileSlop: Float,
+        normalSlop: Float): Boolean {
+        if (vertical <= pileSlop) return false
+        val dominance = if (vertical < normalSlop) 1.25f else 1f
+        return vertical > kotlin.math.abs(horizontal) * dominance
+    }
+
     fun releaseSwipe(vertical: Float, horizontal: Float, slop: Float, elapsedMs: Long,
-        maxDistance: Float, flingVelocity: Float, minFlickDistance: Float): Boolean {
-        if (vertical <= slop || vertical <= kotlin.math.abs(horizontal)) return false
+        maxDistance: Float, flingVelocity: Float, minFlickDistance: Float,
+        recentVelocity: Float? = null, normalSlop: Float = slop): Boolean {
+        if (!verticalIntent(vertical, horizontal, slop, normalSlop)) return false
         val distance = vertical - slop
-        val velocity = vertical * 1000f / elapsedMs.coerceAtLeast(1L)
-        return distance >= maxDistance ||
-            (distance >= minFlickDistance && velocity >= flingVelocity)
+        val velocity = recentVelocity ?: (vertical * 1000f / elapsedMs.coerceAtLeast(1L))
+        return commitDrag(distance, velocity, maxDistance, flingVelocity, minFlickDistance)
     }
 
     fun collapseHeight(start: Int, target: Int, fraction: Float): Int =
@@ -602,4 +612,37 @@ internal object FloatingCascadeTiming {
     fun delay(index: Int): Float = index.coerceIn(0, 5) * 0.065f
     fun progress(fraction: Float, delay: Float): Float =
         ((fraction - delay) / (1f - delay)).coerceIn(0f, 1f)
+}
+
+/** Keep the most recent meaningful raw-screen movement through a brief UP pause.
+ * A stopped finger and an actual reverse movement must not inherit an old fling.
+ * Samples are fed before claiming the gesture, including batched MOVE history.
+ */
+internal class FloatingVerticalMotion {
+    private var previousY = 0f
+    private var previousTime = 0L
+    private var movementTime = Long.MIN_VALUE
+    private var velocity = 0f
+
+    fun reset(y: Float, time: Long) {
+        previousY = y
+        previousTime = time
+        movementTime = Long.MIN_VALUE
+        velocity = 0f
+    }
+
+    fun sample(y: Float, time: Long) {
+        if (time <= previousTime) return
+        val delta = y - previousY
+        val dt = time - previousTime
+        if (kotlin.math.abs(delta) >= .5f) {
+            velocity = if (dt <= 120L) delta * 1000f / dt else 0f
+            movementTime = time
+        }
+        previousY = y
+        previousTime = time
+    }
+
+    fun velocityAt(time: Long): Float =
+        if (movementTime != Long.MIN_VALUE && time - movementTime in 0L..110L) velocity else 0f
 }
