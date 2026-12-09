@@ -31,6 +31,21 @@ internal class FloatingStackTransition(private val view: View,
     private var compactFrontTag: Any? = null
     private var compactFrontBottomInset = 0
     private var compactFrontLowerGap = 0
+    private var compactRearLayers = 0
+
+    private fun pileRows() = (view as? ViewGroup)?.getChildAt(0) as? FloatingPileRows
+
+    // Only render a preview of the real compact decoration from the same live
+    // front row. A notification change invalidates the recorded layer count.
+    fun updateClosingPilePreview(rows: FloatingPileRows, viewportHeight: Int, scrollY: Int) {
+        val tag = compactFrontTag
+        val ready = collapseAnimator != null && tag != null && compactRearLayers > 0 &&
+            FloatingCascadeTiming.previewReady(compactHeight, viewportHeight, view.dp(48))
+        rows.setClosingPreview(if (ready) tag else null, if (ready) compactRearLayers else 0,
+            scrollY + viewportHeight - rows.top - rows.paddingBottom)
+    }
+
+    private fun clearClosingPilePreview() { pileRows()?.setClosingPreview(null, 0, 0) }
 
     private fun cardFace(row: View): View = if (row is StackView) row.card else row
 
@@ -50,7 +65,11 @@ internal class FloatingStackTransition(private val view: View,
     }
 
     // A changed notification set can invalidate the old compact measurement.
-    fun invalidateCompactHeight() { compactHeight = 0 }
+    fun invalidateCompactHeight() {
+        compactHeight = 0
+        compactRearLayers = 0
+        clearClosingPilePreview()
+    }
 
     fun run(valid: () -> Boolean, change: () -> Unit, finished: () -> Unit, opening: Boolean? = null) {
         cancel()
@@ -88,6 +107,7 @@ internal class FloatingStackTransition(private val view: View,
                 if (generation != token || collapseAnimator !== animation) return
                 collapseAnimator = null
                 if (stopClock) animation.cancel()
+                clearClosingPilePreview()
                 if (current()) {
                     change()
                     setCollapseCap(null)
@@ -119,6 +139,7 @@ internal class FloatingStackTransition(private val view: View,
         }
         if (opening == true) {
             compactHeight = view.height
+            compactRearLayers = pileRows()?.compactRearLayers() ?: 0
             val old = visibleRows()
             val front = frontRow(old)
             val oldTag = front?.tag
@@ -305,6 +326,7 @@ internal class FloatingStackTransition(private val view: View,
         val closing = collapseAnimator
         collapseAnimator = null
         closing?.cancel()
+        clearClosingPilePreview()
         setCollapseCap(null)
         val old = cascadeAnimator
         cascadeAnimator = null
@@ -317,6 +339,9 @@ internal class FloatingStackTransition(private val view: View,
 
 /** Delays are capped so a crowded viewport never makes the transition excessively long. */
 internal object FloatingCascadeTiming {
+    fun previewReady(target: Int, viewport: Int, lead: Int): Boolean =
+        target > 0 && viewport >= target && viewport - target <= lead.coerceAtLeast(0)
+
     fun compactReady(start: Int, target: Int, next: Int, tolerance: Int): Boolean {
         val travel = (start - target).coerceAtLeast(0)
         // Cap the early handoff at 15% of travel and the small pixel tolerance.
