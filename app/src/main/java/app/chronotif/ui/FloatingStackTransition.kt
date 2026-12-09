@@ -570,7 +570,7 @@ internal object FloatingCascadeTiming {
     // The release decision is physical travel, not the fraction of the
     // notification's measured height. A tall front card and a short one
     // therefore require exactly the same intentional gesture.
-    const val PILE_RELEASE_DP = 12
+    const val PILE_RELEASE_DP = 6
     const val PILE_FLICK_DP_PER_SEC = 300
     const val PILE_FLICK_DISTANCE_DP = 2
 
@@ -592,10 +592,10 @@ internal object FloatingCascadeTiming {
 
     fun directFoldFlick(vertical: Float, horizontal: Float, pileSlop: Float,
         normalSlop: Float, velocity: Float, minTravel: Float, maxTravel: Float,
-        minVelocity: Float): Boolean =
+        minVelocity: Float, minFlickDistance: Float = minTravel): Boolean =
         verticalIntent(vertical, horizontal, pileSlop, normalSlop) &&
-            vertical - pileSlop >= minTravel && vertical <= maxTravel &&
-            velocity >= minVelocity
+            vertical <= maxTravel &&
+            commitDrag(vertical - pileSlop, velocity, minTravel, minVelocity, minFlickDistance)
 
     fun verticalIntent(vertical: Float, horizontal: Float, pileSlop: Float,
         normalSlop: Float): Boolean {
