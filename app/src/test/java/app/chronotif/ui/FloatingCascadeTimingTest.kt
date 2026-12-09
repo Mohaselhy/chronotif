@@ -5,6 +5,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
+    @Test fun openingOffsetCannotPushCardBelowBaseline() {
+        assertEquals(20f, FloatingCascadeTiming.boundOpeningOffset(80f, 880f, 900f), .001f)
+        assertEquals(0f, FloatingCascadeTiming.boundOpeningOffset(80f, 920f, 900f), .001f)
+        assertEquals(-20f, FloatingCascadeTiming.boundOpeningOffset(-20f, 920f, 900f), .001f)
+    }
+
+    @Test fun closingAnchorAlsoAccountsForLiveCardHeight() {
+        assertEquals(0, FloatingCascadeTiming.boundedAnchorScrollY(56, 120, 156, 20, 400, 600))
+        assertEquals(96, FloatingCascadeTiming.boundedAnchorScrollY(56, 120, 196, 20, 120, 600))
+        assertEquals(30, FloatingCascadeTiming.boundedAnchorScrollY(56, 120, 196, 20, 120, 30))
+    }
+
     @Test fun compactHandoffOnlyOccursNearFinalHeight() {
         assertTrue(!FloatingCascadeTiming.compactReady(800, 180, 205, 24))
         assertTrue(FloatingCascadeTiming.compactReady(800, 180, 204, 24))
