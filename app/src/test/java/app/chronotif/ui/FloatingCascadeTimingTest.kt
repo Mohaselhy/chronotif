@@ -107,11 +107,22 @@ class FloatingCascadeTimingTest {
     }
 
     @Test fun releaseUsesDirectionVelocityOrDistance() {
-        assertTrue(!FloatingCascadeTiming.commitDrag(.2f, 60f, 0f, 12f, 650f))
-        assertTrue(FloatingCascadeTiming.commitDrag(.6f, 180f, 0f, 12f, 650f))
-        assertTrue(FloatingCascadeTiming.commitDrag(.2f, 60f, 800f, 12f, 650f))
-        assertTrue(!FloatingCascadeTiming.commitDrag(.8f, 240f, -800f, 12f, 650f))
-        assertTrue(!FloatingCascadeTiming.commitDrag(.01f, 3f, 800f, 12f, 650f))
+        assertTrue(!FloatingCascadeTiming.commitDrag(.05f, 15f, 0f, 300, 12f, 32f, 650f))
+        assertTrue(FloatingCascadeTiming.commitDrag(.2f, 60f, 0f, 300, 12f, 32f, 650f))
+        assertTrue(FloatingCascadeTiming.commitDrag(.05f, 15f, 800f, 300, 12f, 32f, 650f))
+        assertTrue(!FloatingCascadeTiming.commitDrag(.8f, 240f, -800f, 300, 12f, 32f, 650f))
+        assertTrue(!FloatingCascadeTiming.commitDrag(.01f, 3f, 800f, 300, 12f, 32f, 650f))
+    }
+
+    @Test fun shortSwipeThresholdIsBoundedAcrossPileHeights() {
+        // Tall lists need only 32dp beyond touch slop, not 40% of the pile.
+        assertTrue(!FloatingCascadeTiming.commitDrag(.03f, 31f, 0f, 1000, 12f, 32f, 650f))
+        assertTrue(FloatingCascadeTiming.commitDrag(.032f, 32f, 0f, 1000, 12f, 32f, 650f))
+        // Short lists remain proportional and intentional.
+        assertTrue(!FloatingCascadeTiming.commitDrag(.2f, 20f, 0f, 100, 12f, 32f, 650f))
+        assertTrue(FloatingCascadeTiming.commitDrag(.23f, 23f, 0f, 100, 12f, 32f, 650f))
+        assertTrue(!FloatingCascadeTiming.commitDrag(.1f, 4f, 0f, 40, 12f, 32f, 650f))
+        assertTrue(FloatingCascadeTiming.commitDrag(1f, 8f, 0f, 8, 12f, 32f, 650f))
     }
 
     @Test fun collapseHeightIsMonotoneAndStopsAtCompactHeight() {
