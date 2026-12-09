@@ -83,6 +83,8 @@
             </group>
             <group heading="@string/floating_appearance_group" when="custom">
                 <setting title="@string/floating_samsung_style" summary="@string/floating_samsung_style_desc" />
+                <setting title="@string/floating_samsung_variant" />
+                <setting title="@string/floating_samsung_opacity" />
                 <setting title="@string/floating_card_shape" summary="@string/floating_card_shape_desc" />
                 <setting title="@string/floating_text_colour" />
                 <setting title="@string/floating_card_font" />
