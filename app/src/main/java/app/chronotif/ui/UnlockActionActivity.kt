@@ -51,6 +51,9 @@ class UnlockActionActivity : Activity() {
                 FloatingActionPolicy.gmailReadHandoff(
                     entry.pkg, action.semanticAction == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ,
                     action.title?.toString().orEmpty(),
+                ) || FloatingActionPolicy.runningCloseHandoff(
+                    entry.kind == app.chronotif.core.Kind.RUNNING,
+                    action.title?.toString().orEmpty(),
                 ),
             )
 
