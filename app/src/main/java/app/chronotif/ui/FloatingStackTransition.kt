@@ -147,7 +147,8 @@ internal class FloatingStackTransition(private val view: View,
             return
         }
         val advance = !cancelled && FloatingCascadeTiming.commitDrag(session.progress,
-            session.distance, velocity, view.dp(12).toFloat(), view.dp(650).toFloat())
+            session.distance, velocity, session.full - session.compact,
+            view.dp(12).toFloat(), view.dp(32).toFloat(), view.dp(650).toFloat())
         val goal = if (advance) 1f else 0f
         val finalExpanded = if (session.opening) advance else !advance
         session.settling = true
@@ -565,11 +566,17 @@ internal object FloatingCascadeTiming {
         (compact + (full - compact).coerceAtLeast(0) * progress.coerceIn(0f, 1f)).toInt()
             .coerceIn(compact, maxOf(compact, full))
 
-    fun commitDrag(progress: Float, distance: Float, velocity: Float,
-        minDistance: Float, flingVelocity: Float): Boolean = when {
-        velocity <= -flingVelocity -> false
-        distance >= minDistance && velocity >= flingVelocity -> true
-        else -> progress >= .4f
+    // Release earlier in either direction, especially for tall piles. Keep
+    // the measured finger-to-height mapping unchanged while the finger is down.
+    fun commitDrag(progress: Float, distance: Float, velocity: Float, travel: Int,
+        minDistance: Float, maxDistance: Float, flingVelocity: Float): Boolean {
+        val threshold = (travel.coerceAtLeast(0) * .22f)
+            .coerceIn(minDistance, maxOf(minDistance, maxDistance))
+        return when {
+            velocity <= -flingVelocity -> false
+            distance >= minDistance && velocity >= flingVelocity -> true
+            else -> progress >= 1f || distance >= threshold
+        }
     }
 
     fun collapseHeight(start: Int, target: Int, fraction: Float): Int =
