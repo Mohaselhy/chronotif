@@ -5,6 +5,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
+    @Test fun compactHandoffOnlyOccursNearFinalHeight() {
+        assertTrue(!FloatingCascadeTiming.compactReady(800, 180, 205, 24))
+        assertTrue(FloatingCascadeTiming.compactReady(800, 180, 204, 24))
+        assertTrue(FloatingCascadeTiming.compactReady(800, 180, 180, 24))
+        assertTrue(!FloatingCascadeTiming.compactReady(200, 180, 183, 24))
+        assertTrue(FloatingCascadeTiming.compactReady(200, 180, 182, 24))
+    }
+
     @Test fun anchorScrollOnlyCorrectsClippingNearCompactViewport() {
         assertEquals(0, FloatingCascadeTiming.anchorScrollY(56, 120, 400, 600))
         assertEquals(0, FloatingCascadeTiming.anchorScrollY(56, 120, 176, 600))
