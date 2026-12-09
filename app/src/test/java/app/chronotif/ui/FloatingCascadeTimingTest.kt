@@ -5,6 +5,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
+    @Test fun stuckTransitionRecoveryDoesNotInterruptNormalAnimation() {
+        assertTrue(!FloatingFoldRecovery.stuck(520L))
+        assertTrue(!FloatingFoldRecovery.stuck(1999L))
+        assertTrue(FloatingFoldRecovery.stuck(2000L))
+        assertTrue(!FloatingFoldRecovery.lostRelease(4999L))
+        assertTrue(FloatingFoldRecovery.lostRelease(5000L))
+    }
+
     @Test fun floatingRunningCardsFollowOuterPileWhileOriginalPanelKeepsDisclosure() {
         assertTrue(!FloatingRunningSection.showCards(true, true, false))
         assertTrue(!FloatingRunningSection.showCards(true, true, true))

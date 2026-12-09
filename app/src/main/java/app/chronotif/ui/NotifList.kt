@@ -789,13 +789,22 @@ class NotifList(
     override fun onAction(e: Entry, id: String, index: Int) {
         val a = e.n.actions?.getOrNull(index) ?: return
         if (floatingLock) {
-            val current = source.get(e.key) ?: return
+            if (source !== CardSource.Real || !LockPolicy.allowsFloatingCards(ctx)) return
+            val current = source.get(e.key)
+            if (current == null) {
+                android.widget.Toast.makeText(ctx, R.string.notification_action_gone,
+                    android.widget.Toast.LENGTH_SHORT).show()
+                return
+            }
+            if (LockPolicy.visibility(ctx, current) != LockPolicy.Vis.SHOW) return
             val live = current.n.actions?.getOrNull(index)
-            if (source !== CardSource.Real || !LockPolicy.allowsFloatingCards(ctx) ||
-                LockPolicy.visibility(ctx, current) != LockPolicy.Vis.SHOW) return
             if (live == null || live.actionIntent != a.actionIntent ||
                 live.title?.toString() != a.title?.toString() ||
-                live.semanticAction != a.semanticAction) return
+                live.semanticAction != a.semanticAction) {
+                android.widget.Toast.makeText(ctx, R.string.notification_action_changed,
+                    android.widget.Toast.LENGTH_SHORT).show()
+                return
+            }
             if (Act.canRunFloatingAction(ctx, current, live)) {
                 source.action(host.context, current, live)
             } else {
