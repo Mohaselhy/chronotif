@@ -806,17 +806,15 @@ class NotifList(
                 return
             }
             if (Act.canRunFloatingAction(ctx, current, live)) {
-                // A background send is not an activity launch, but it can still
-                // succeed. Offer the native shade only on actual dispatch failure;
-                // never resend a delivered action or simulate its outcome.
+                // Do not retry a failed send or launch the shade; leave the card available.
                 when (CardSource.Real.dispatchAction(host.context, current, live, showFailure = false)) {
                     Act.Sent.SENT -> Unit
                     Act.Sent.OPENS -> host.launched()
-                    Act.Sent.FAILED -> host.requestActionUnlock(current, live, index)
+                    Act.Sent.FAILED -> android.widget.Toast.makeText(ctx,
+                        R.string.floating_action_unavailable, android.widget.Toast.LENGTH_SHORT).show()
                 }
             } else {
-                // For actions outside the direct path, the host uses native unlock
-                // when required and otherwise lets the system shade handle the action.
+                // The host may use native unlock for supported actions, never the shade.
                 host.requestActionUnlock(current, live, index)
             }
             return
