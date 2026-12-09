@@ -1297,7 +1297,7 @@ class NotifList(
             v.bind(l.e, l.content, l.style, l.open, l.reply, l.today, l.newSince)
             // Do not interrupt the Running card's exit animation when progress
             // posts another update before onDismiss has run.
-            if (!l.dismissing && !(l.e.kind == Kind.RUNNING && v.swipe.dismissing))
+            if (!l.dismissing && !(v.swipe.floatingMotion && l.e.kind == Kind.RUNNING && v.swipe.dismissing))
                 v.swipe.reset(v)
             v.layoutParams = cardGap(v)
         }
