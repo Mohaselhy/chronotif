@@ -325,6 +325,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var mediaCancelled = false
         private var readingGesture = false
         private var readingBody: CardDetailScroll? = null
+        private var headerDrag = false
+        private var startedOnCard = false
+        private var startX = 0f
+        private var startY = 0f
         private var downTime = 0L
         private var swipeTarget: CardView? = null
         private var swipeIdentity: Pair<String, app.chronotif.Entry?>? = null
@@ -398,6 +402,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             gesture = 0
             readingGesture = false
             readingBody = null
+            headerDrag = false
+            startedOnCard = false
             clearDepthPress()
             cancelSwipe()
         }
@@ -563,13 +569,25 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             return null
         }
 
-        private fun collapseEdgeAvailable(): Boolean {
-            val body = readingBody
-            return FloatingCascadeTiming.collapseEdgeAvailable(
-                canScrollVertically(-1),
-                body != null && body.isAttachedToWindow && body.ownsReadingGesture() &&
-                    body.canScrollVertically(-1))
+        private fun bodyCanScrollBack(): Boolean {
+            val body = readingBody ?: return false
+            return body.isAttachedToWindow && body.ownsReadingGesture() &&
+                body.canScrollVertically(-1)
         }
+
+        private fun collapseEdgeAvailable(): Boolean =
+            FloatingCascadeTiming.collapseFromPosition(headerDrag,
+                canScrollVertically(-1), bodyCanScrollBack())
+
+        // A short, deliberate flick from the card outside its reading region
+        // may fold even when the outer list has been scrolled. Longer gestures
+        // remain ordinary list navigation. Keep the true DOWN origin separate
+        // from the edge-handoff origin so scrolling does not erase a flick.
+        private fun directCloseFlick(e: MotionEvent): Boolean =
+            startedOnCard && readingBody == null && !mediaTouch &&
+                FloatingCascadeTiming.directFoldFlick(e.rawY - startY, e.rawX - startX,
+                    pileSlop, slop, verticalMotion.velocityAt(e.eventTime),
+                    dp(2).toFloat(), dp(48).toFloat(), dp(300).toFloat())
 
         // Distance already used to scroll text/the list is not a collapse
         // gesture. Start a fresh displacement once both reach their top.
@@ -577,7 +595,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             x = e.rawX
             y = e.rawY
             downTime = e.eventTime
-            verticalMotion.reset(e.rawY, e.eventTime)
         }
 
         override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
@@ -641,6 +658,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     gesture = 0
                     readingGesture = false
                     readingBody = null
+                    headerDrag = false
+                    startedOnCard = false
                     cancelSwipe()
                 }
                 return true
@@ -707,6 +726,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     readingBody = findReadingBody(this, e)
                     readingGesture = readingBody != null
                     mediaTouch = hitsMedia(e)
+                    val card = hitCard(this, e)
+                    startedOnCard = card != null
+                    headerDrag = card?.isFloatingHeaderTouch(e.rawX, e.rawY) == true &&
+                        !readingGesture && !mediaTouch
+                    startX = e.rawX
+                    startY = e.rawY
                     atTop = collapseEdgeAvailable()
                     gesture = 0
                     single = true
@@ -714,11 +739,14 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
                     single = false
                     readingBody = null
+                    headerDrag = false
+                    startedOnCard = false
                     if (gesture != 0) { gesture = 0; return true }
                 }
                 MotionEvent.ACTION_MOVE -> if (single && gesture == 0) {
-                    // A long text body may own vertical reading while it
-                    // can scroll backward, but not a downward pull at its top.
+                    // Header drags are an explicit fold affordance at any
+                    // scroll position. Ordinary reading/list drags retain the
+                    // edge handoff when there is still content to scroll.
                     val edgeNow = collapseEdgeAvailable()
                     if (!edgeNow || !atTop) resetCollapseOrigin(e)
                     atTop = edgeNow
@@ -743,8 +771,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     }
                     // A short, fast DOWN-to-UP gesture can skip an eligible
                     // MOVE entirely. Preserve media and internal reading taps.
-                    if (single && atTop && collapseEdgeAvailable() && !mediaTouch &&
-                        releaseSwipe(e, false)) {
+                    if (single && !mediaTouch &&
+                        ((atTop && collapseEdgeAvailable() && releaseSwipe(e, false)) ||
+                            directCloseFlick(e))) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
                         super.dispatchTouchEvent(cancel)

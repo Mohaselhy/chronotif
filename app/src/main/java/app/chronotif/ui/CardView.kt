@@ -94,6 +94,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var depthEffect: FloatingCardDepth? = FloatingCardDepth(this, inlineLockDetails)
     private var replyIndex = -1
 
+    private val floatingHeader = LinearLayout(context)
+
     /** Owners (e.g. a collapsed stack) can redirect gestures. */
     var tapOverride: (() -> Unit)? = null
     var swipeAllowed: () -> Boolean = { entry?.clearable == true }
@@ -122,7 +124,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
             } else if (e != null) cb.onToggleExpand(e, id)
         }
 
-        val head = LinearLayout(context).apply {
+        val head = floatingHeader.apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(title, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
@@ -268,6 +270,17 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val tap = tapOverride
         if (tap != null) tap()
         else if (current?.redacted == false && !cardExpanded) cb.onToggleExpand(e, id)
+    }
+
+    // Match the existing title/time/chevron band, without adding a new
+    // touch surface or changing the header's normal click behavior.
+    internal fun isFloatingHeaderTouch(rawX: Float, rawY: Float): Boolean {
+        if (!inlineLockDetails || !floatingHeader.isShown) return false
+        val at = IntArray(2)
+        getLocationOnScreen(at)
+        if (rawX < at[0] || rawX >= at[0] + width) return false
+        floatingHeader.getLocationOnScreen(at)
+        return rawY >= at[1] && rawY < at[1] + floatingHeader.height
     }
 
     internal fun swipeIdentity(): Pair<String, Entry?> = id to entry
