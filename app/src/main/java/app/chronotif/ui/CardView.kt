@@ -111,7 +111,16 @@ class CardView(context: Context, private val cb: CardCallbacks,
         chevron.imageTintList = ColorStateList.valueOf(pal.textSecondary)
         chevron.contentDescription = context.getString(R.string.expand)
         chevron.setPadding(dp(4), dp(2), 0, dp(2))
-        chevron.setOnClickListener { entry?.let { cb.onToggleExpand(it, id) } }
+        chevron.setOnClickListener {
+            val e = entry
+            val group = tapOverride
+            // Group previews use a synthetic "#top" ID. Toggling that
+            // ID cannot expand a real message row. Open the group through
+            // the same local path as its card tap, including latest details.
+            if (inlineLockDetails && group != null) {
+                if (current?.redacted == false) group()
+            } else if (e != null) cb.onToggleExpand(e, id)
+        }
 
         val head = LinearLayout(context).apply {
             orientation = HORIZONTAL
