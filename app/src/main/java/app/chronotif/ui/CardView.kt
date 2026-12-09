@@ -651,7 +651,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
         // authority for execution. Do not infer permission from a button title.
         val restriction = if (!inlineLockDetails || e.isSample ||
             Act.canRunFloatingAction(context, e, a)) null
-            else if (UnlockActionActivity.shouldRequestUnlock(e, a)) R.string.floating_action_unlock_label
+            else if (UnlockActionActivity.shouldRequestUnlock(e, a) ||
+                WhatsAppReplyActivity.eligible(e, a)) R.string.floating_action_unlock_label
             else R.string.floating_action_system_label
         // Keep the original app label. The native-authentication marker is
         // visual only; execution follows the same native action routing.
