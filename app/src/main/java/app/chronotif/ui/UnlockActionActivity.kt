@@ -34,7 +34,7 @@ class UnlockActionActivity : Activity() {
 
         // Authorization comes from native unlock, not the title of a button.
         // Only original same-profile, same-application intents without input may replay.
-        private fun eligibleAction(entry: Entry, action: Notification.Action): Boolean {
+        internal fun eligibleAction(entry: Entry, action: Notification.Action): Boolean {
             val pi = action.actionIntent ?: return false
             return android.os.Build.VERSION.SDK_INT >= 31 &&
                 !entry.isSample && entry.sbn.user == android.os.Process.myUserHandle() &&
