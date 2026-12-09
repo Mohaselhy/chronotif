@@ -7,6 +7,16 @@ package app.chronotif.core
 internal object FloatingActionPolicy {
     enum class Block { PROFILE, SYSTEM, UNAVAILABLE, LOCAL_POLICY }
 
+    /** Gmail's original read action may continue after native authentication
+     * rather than require a second tap in the shade. Direct eligibility is unchanged. */
+    fun gmailReadHandoff(packageName: String, markAsRead: Boolean, title: String): Boolean =
+        packageName == "com.google.android.gm" &&
+            (markAsRead || title.trim().equals("Mark as read", ignoreCase = true))
+
+    fun useNativeUnlock(platformNeedsUnlock: Boolean, eligibleAfterUnlock: Boolean,
+        gmailReadHandoff: Boolean = false): Boolean =
+        eligibleAfterUnlock && (platformNeedsUnlock || gmailReadHandoff)
+
     /** Narrow scope for user-tapped, app-authored actions demonstrated in the native shade.
      * Titles alone never qualify. All independent profile/authentication/creator guards still apply.
      */

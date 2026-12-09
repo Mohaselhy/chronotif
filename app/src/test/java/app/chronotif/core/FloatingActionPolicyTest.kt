@@ -12,6 +12,24 @@ class FloatingActionPolicyTest {
         knownBenignAction: Boolean = false) =
         FloatingActionPolicy.block(sameProfile, auth, reply, intent, creator, background, media, secure, knownBenignAction)
 
+    @Test fun nativeUnlockRoutingUsesPlatformMetadataAndEligibility() {
+        assertTrue(FloatingActionPolicy.useNativeUnlock(true, true))
+        assertFalse(FloatingActionPolicy.useNativeUnlock(false, true))
+        assertFalse(FloatingActionPolicy.useNativeUnlock(true, false))
+        assertFalse(FloatingActionPolicy.useNativeUnlock(false, false))
+    }
+
+    @Test fun gmailReadHandoffIsNarrowAndStillRequiresEligibleNativeUnlock() {
+        val read = FloatingActionPolicy.gmailReadHandoff("com.google.android.gm", false, "Mark as read")
+        assertTrue(read)
+        assertTrue(FloatingActionPolicy.gmailReadHandoff("com.google.android.gm", true, "Read"))
+        assertFalse(FloatingActionPolicy.gmailReadHandoff("com.google.android.gm", false, "Delete"))
+        assertFalse(FloatingActionPolicy.gmailReadHandoff("example.other", false, "Mark as read"))
+        assertTrue(FloatingActionPolicy.useNativeUnlock(false, true, read))
+        assertFalse(FloatingActionPolicy.useNativeUnlock(false, false, read))
+        assertEquals(Block.LOCAL_POLICY, block())
+    }
+
     @Test fun ordinaryExternalActionOnSecureLockRemainsSystemOnly() =
         assertEquals(Block.LOCAL_POLICY, block())
 
