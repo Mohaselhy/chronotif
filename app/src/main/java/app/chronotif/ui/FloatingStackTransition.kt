@@ -28,6 +28,20 @@ internal class FloatingStackTransition(private val view: View,
     private var movingRows = emptyList<CascadeRow>()
     private var compactHeight = 0
     private var collapseAnimator: ValueAnimator? = null
+    private var compactFrontTag: Any? = null
+    private var compactFrontBottomInset = 0
+
+    // During the final contraction, keep the actual front row inside the shrinking
+    // viewport. Section headers in the expanded list must not clip it out.
+    fun closingScrollY(rows: ViewGroup, viewportHeight: Int): Int? {
+        if (collapseAnimator == null || compactFrontBottomInset <= 0 || viewportHeight <= 0) return null
+        val children = (0 until rows.childCount).map { rows.getChildAt(it) }
+        val front = children.firstOrNull { it.tag == compactFrontTag && it.visibility == View.VISIBLE }
+            ?: frontRow(children.filter { it.visibility == View.VISIBLE && (it is CardView || it is StackView || it.tag == "p:running") })
+            ?: return null
+        return FloatingCascadeTiming.anchorScrollY(rows.top + front.top, compactFrontBottomInset,
+            viewportHeight, (rows.bottom - viewportHeight).coerceAtLeast(0))
+    }
 
     // A changed notification set can invalidate the old compact measurement.
     fun invalidateCompactHeight() { compactHeight = 0 }
@@ -90,6 +104,8 @@ internal class FloatingStackTransition(private val view: View,
             val front = frontRow(old)
             val oldTag = front?.tag
             val oldY = front?.let(::screenY)
+            compactFrontTag = oldTag
+            compactFrontBottomInset = oldY?.let { (screenY(view) + view.height - it).toInt().coerceIn(0, view.height) } ?: 0
             view.alpha = 1f
             change()
             if (!current()) return
@@ -267,6 +283,10 @@ internal class FloatingStackTransition(private val view: View,
 
 /** Delays are capped so a crowded viewport never makes the transition excessively long. */
 internal object FloatingCascadeTiming {
+    // No scrolling until the row's compact bottom inset would be clipped.
+    fun anchorScrollY(rowTop: Int, bottomInset: Int, viewportHeight: Int, maxScroll: Int): Int =
+        (rowTop + bottomInset - viewportHeight).coerceIn(0, maxScroll.coerceAtLeast(0))
+
     fun collapseHeight(start: Int, target: Int, fraction: Float): Int =
         (start + (target - start) * fraction.coerceIn(0f, 1f)).toInt()
             .coerceIn(minOf(start, target), maxOf(start, target))
