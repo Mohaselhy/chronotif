@@ -30,6 +30,9 @@ internal class FloatingStackTransition(private val view: View,
     private var collapseAnimator: ValueAnimator? = null
     private var compactFrontTag: Any? = null
     private var compactFrontBottomInset = 0
+    private var compactFrontLowerGap = 0
+
+    private fun cardFace(row: View): View = if (row is StackView) row.card else row
 
     // During the final contraction, keep the actual front row inside the shrinking
     // viewport. Section headers in the expanded list must not clip it out.
@@ -39,7 +42,10 @@ internal class FloatingStackTransition(private val view: View,
         val front = children.firstOrNull { it.tag == compactFrontTag && it.visibility == View.VISIBLE }
             ?: frontRow(children.filter { it.visibility == View.VISIBLE && (it is CardView || it is StackView || it.tag == "p:running") })
             ?: return null
-        return FloatingCascadeTiming.anchorScrollY(rows.top + front.top, compactFrontBottomInset,
+        val face = cardFace(front)
+        val faceBottom = rows.top + front.top + (if (face === front) front.height else face.bottom)
+        return FloatingCascadeTiming.boundedAnchorScrollY(
+            rows.top + front.top, compactFrontBottomInset, faceBottom, compactFrontLowerGap,
             viewportHeight, (rows.bottom - viewportHeight).coerceAtLeast(0))
     }
 
@@ -119,6 +125,10 @@ internal class FloatingStackTransition(private val view: View,
             val oldY = front?.let(::screenY)
             compactFrontTag = oldTag
             compactFrontBottomInset = oldY?.let { (screenY(view) + view.height - it).toInt().coerceIn(0, view.height) } ?: 0
+            compactFrontLowerGap = front?.let {
+                val face = cardFace(it)
+                (screenY(view) + view.height - screenY(face) - face.height).toInt().coerceIn(0, view.height)
+            } ?: 0
             view.alpha = 1f
             change()
             if (!current()) return
@@ -227,11 +237,16 @@ internal class FloatingStackTransition(private val view: View,
     private fun cascade(visible: List<View>, anchor: View?, targetY: Float, token: Int, finished: () -> Unit) {
         val rows = (view as? ViewGroup)?.getChildAt(0) as? ViewGroup
         val limit = view.height.toFloat().coerceAtLeast(1f)
+        val baseline = screenY(view) + view.height
         movingRows = visible.mapIndexed { i, child ->
             val main = child === anchor
             val destination = targetY + (if (main) 0 else view.dp(i.coerceAtMost(4) * 5))
-            CascadeRow(child, (destination - screenY(child)).coerceIn(-limit, limit),
-                if (main) 0f else FloatingCascadeTiming.delay(i), main)
+            val face = cardFace(child)
+            val lowerBound = baseline - if (main) compactFrontLowerGap else 0
+            val desired = (destination - screenY(child)).coerceIn(-limit, limit)
+            val offset = FloatingCascadeTiming.boundOpeningOffset(desired,
+                screenY(face) + face.height, lowerBound)
+            CascadeRow(child, offset, if (main) 0f else FloatingCascadeTiming.delay(i), main)
         }
         if (movingRows.isEmpty()) {
             finished()
@@ -243,7 +258,13 @@ internal class FloatingStackTransition(private val view: View,
                 if (row.view.parent !== rows) continue
                 val progress = easing.getInterpolation(FloatingCascadeTiming.progress(fraction, row.delay))
                 val travel = 1f - progress
-                row.view.translationY = row.offset * travel
+                val face = cardFace(row.view)
+                val lowerBound = screenY(view) + view.height - if (row.anchor) compactFrontLowerGap else 0
+                // Re-evaluate after layout changes. getLocationOnScreen includes
+                // the previous translation; remove it to recover the live base.
+                val naturalBottom = screenY(face) + face.height - row.view.translationY
+                row.view.translationY = FloatingCascadeTiming.boundOpeningOffset(
+                    row.offset * travel, naturalBottom, lowerBound)
                 // The front stays opaque throughout. Secondary cards only soften,
                 // never make the entire window disappear.
                 row.view.alpha = FloatingCascadeTiming.opacity(travel, row.anchor)
@@ -307,6 +328,17 @@ internal object FloatingCascadeTiming {
     // No scrolling until the row's compact bottom inset would be clipped.
     fun anchorScrollY(rowTop: Int, bottomInset: Int, viewportHeight: Int, maxScroll: Int): Int =
         (rowTop + bottomInset - viewportHeight).coerceIn(0, maxScroll.coerceAtLeast(0))
+
+    // Only limit added downward animation travel, never move an otherwise
+    // naturally clipped/scrollable row upward on its own.
+    fun boundOpeningOffset(desired: Float, naturalBottom: Float, baseline: Float): Float =
+        if (desired <= 0f) desired else minOf(desired, (baseline - naturalBottom).coerceAtLeast(0f))
+
+    fun boundedAnchorScrollY(rowTop: Int, topInset: Int, faceBottom: Int,
+        lowerGap: Int, viewportHeight: Int, maxScroll: Int): Int =
+        maxOf(anchorScrollY(rowTop, topInset, viewportHeight, maxScroll),
+            faceBottom + lowerGap.coerceAtLeast(0) - viewportHeight)
+            .coerceIn(0, maxScroll.coerceAtLeast(0))
 
     fun collapseHeight(start: Int, target: Int, fraction: Float): Int =
         (start + (target - start) * fraction.coerceIn(0f, 1f)).toInt()
