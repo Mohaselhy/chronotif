@@ -31,6 +31,13 @@ internal object FloatingActionPolicy {
                 title.trim().equals("Delete", ignoreCase = true)) ||
             (packageName == "com.termux" && ongoing && service && title == "Exit")
 
+    /** Eligibility for opening a composer only; sending still requires native unlock. */
+    fun whatsAppReplyCandidate(packageName: String, singleTextInput: Boolean,
+        noDataOnlyInput: Boolean, mutable: Boolean, background: Boolean,
+        sameProfile: Boolean, sameCreator: Boolean): Boolean =
+        packageName == "com.whatsapp" && singleTextInput && noDataOnlyInput &&
+            mutable && background && sameProfile && sameCreator
+
     fun block(sameProfile: Boolean, requiresAuthentication: Boolean, hasRemoteInput: Boolean,
         hasIntent: Boolean, sameCreator: Boolean, backgroundOnly: Boolean,
         media: Boolean, secure: Boolean, knownBenignAction: Boolean = false): Block? = when {
