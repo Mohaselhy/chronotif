@@ -107,29 +107,52 @@ class FloatingCascadeTimingTest {
     }
 
     @Test fun releaseUsesDirectionVelocityOrDistance() {
-        assertTrue(!FloatingCascadeTiming.commitDrag(.02f, 6f, 0f, 300, 8f, 22f, 400f, 3f))
-        assertTrue(FloatingCascadeTiming.commitDrag(.08f, 24f, 0f, 300, 8f, 22f, 400f, 3f))
-        assertTrue(FloatingCascadeTiming.commitDrag(.015f, 4.5f, 450f, 300, 8f, 22f, 400f, 3f))
-        assertTrue(!FloatingCascadeTiming.commitDrag(.8f, 240f, -450f, 300, 8f, 22f, 400f, 3f))
-        assertTrue(!FloatingCascadeTiming.commitDrag(.005f, 1.5f, 800f, 300, 8f, 22f, 400f, 3f))
+        assertTrue(!FloatingCascadeTiming.commitDrag(.01f, 3f, 0f, 300, 4f, 10f, 240f, 1f))
+        assertTrue(FloatingCascadeTiming.commitDrag(.04f, 12f, 0f, 300, 4f, 10f, 240f, 1f))
+        assertTrue(FloatingCascadeTiming.commitDrag(.005f, 1.5f, 300f, 300, 4f, 10f, 240f, 1f))
+        assertTrue(!FloatingCascadeTiming.commitDrag(.8f, 240f, -300f, 300, 4f, 10f, 240f, 1f))
+        assertTrue(!FloatingCascadeTiming.commitDrag(.001f, .5f, 800f, 300, 4f, 10f, 240f, 1f))
     }
 
     @Test fun shortSwipeThresholdIsBoundedAcrossPileHeights() {
-        assertTrue(!FloatingCascadeTiming.commitDrag(.021f, 21f, 0f, 1000, 8f, 22f, 400f, 3f))
-        assertTrue(FloatingCascadeTiming.commitDrag(.022f, 22f, 0f, 1000, 8f, 22f, 400f, 3f))
-        assertTrue(!FloatingCascadeTiming.commitDrag(.15f, 15f, 0f, 100, 8f, 22f, 400f, 3f))
-        assertTrue(FloatingCascadeTiming.commitDrag(.16f, 16f, 0f, 100, 8f, 22f, 400f, 3f))
-        assertTrue(!FloatingCascadeTiming.commitDrag(.1f, 4f, 0f, 40, 8f, 22f, 400f, 3f))
-        assertTrue(FloatingCascadeTiming.commitDrag(1f, 5f, 0f, 5, 8f, 22f, 400f, 3f))
+        assertTrue(!FloatingCascadeTiming.commitDrag(.009f, 9f, 0f, 1000, 4f, 10f, 240f, 1f))
+        assertTrue(FloatingCascadeTiming.commitDrag(.01f, 10f, 0f, 1000, 4f, 10f, 240f, 1f))
+        assertTrue(!FloatingCascadeTiming.commitDrag(.09f, 9f, 0f, 100, 4f, 10f, 240f, 1f))
+        assertTrue(FloatingCascadeTiming.commitDrag(.1f, 10f, 0f, 100, 4f, 10f, 240f, 1f))
+        assertTrue(!FloatingCascadeTiming.commitDrag(.075f, 3f, 0f, 40, 4f, 10f, 240f, 1f))
+        assertTrue(FloatingCascadeTiming.commitDrag(1f, 3f, 0f, 3, 4f, 10f, 240f, 1f))
+    }
+
+    @Test fun earlyVerticalClaimRejectsDiagonalAndJitter() {
+        assertTrue(FloatingCascadeTiming.verticalIntent(5f, 2f, 4f, 8f))
+        assertTrue(!FloatingCascadeTiming.verticalIntent(5f, 4.5f, 4f, 8f))
+        assertTrue(!FloatingCascadeTiming.verticalIntent(3f, 0f, 4f, 8f))
+        assertTrue(!FloatingCascadeTiming.verticalIntent(-8f, 0f, 4f, 8f))
     }
 
     @Test fun quickReleaseWithoutMoveRespectsSlopAndDirection() {
-        assertTrue(FloatingCascadeTiming.releaseSwipe(12f, 2f, 8f, 20L, 22f, 400f, 3f))
-        assertTrue(!FloatingCascadeTiming.releaseSwipe(12f, 2f, 8f, 200L, 22f, 400f, 3f))
-        assertTrue(!FloatingCascadeTiming.releaseSwipe(10f, 0f, 8f, 10L, 22f, 400f, 3f))
-        assertTrue(!FloatingCascadeTiming.releaseSwipe(12f, 14f, 8f, 20L, 22f, 400f, 3f))
-        assertTrue(!FloatingCascadeTiming.releaseSwipe(-20f, 0f, 8f, 20L, 22f, 400f, 3f))
-        assertTrue(FloatingCascadeTiming.releaseSwipe(30f, 4f, 8f, 300L, 22f, 400f, 3f))
+        assertTrue(FloatingCascadeTiming.releaseSwipe(6f, 1f, 4f, 20L, 10f, 240f, 1f))
+        assertTrue(!FloatingCascadeTiming.releaseSwipe(6f, 1f, 4f, 200L, 10f, 240f, 1f))
+        assertTrue(!FloatingCascadeTiming.releaseSwipe(4.5f, 0f, 4f, 10L, 10f, 240f, 1f))
+        assertTrue(!FloatingCascadeTiming.releaseSwipe(6f, 7f, 4f, 20L, 10f, 240f, 1f))
+        assertTrue(!FloatingCascadeTiming.releaseSwipe(-20f, 0f, 4f, 20L, 10f, 240f, 1f))
+        assertTrue(FloatingCascadeTiming.releaseSwipe(14f, 4f, 4f, 300L, 10f, 240f, 1f))
+        assertTrue(!FloatingCascadeTiming.releaseSwipe(20f, 4f, 4f, 300L, 10f, 240f, 1f, -300f))
+    }
+
+    @Test fun recentMotionSurvivesRepeatedUpButExpiresWhenStopped() {
+        val motion = FloatingVerticalMotion()
+        motion.reset(100f, 1000L)
+        motion.sample(100f, 1200L)
+        motion.sample(106f, 1210L)
+        motion.sample(106f, 1240L)
+        assertEquals(600f, motion.velocityAt(1240L), .001f)
+        assertEquals(0f, motion.velocityAt(1330L), .001f)
+        motion.sample(102f, 1250L)
+        assertEquals(-400f, motion.velocityAt(1250L), .001f)
+        motion.reset(100f, 2000L)
+        motion.sample(94f, 2020L)
+        assertEquals(-300f, motion.velocityAt(2020L), .001f)
     }
 
     @Test fun collapseHeightIsMonotoneAndStopsAtCompactHeight() {
