@@ -455,7 +455,10 @@ class NotifList(
 
         // Always-running services and other background work: out of the way unless asked for.
         if (running.isNotEmpty()) {
-            if (!runningRevealed) {
+            // The floating pile has one expansion state. Running uses its
+            // existing header and cards in the full list, not a second hidden
+            // expansion state that can make a successful swipe look inert.
+            if (!FloatingRunningSection.showCards(floatingLock, floatingCollapsed, runningRevealed)) {
                 rows += pill("p:running", ctx.getString(R.string.running_count, running.size)) {
                     runningRevealed = true
                     render()

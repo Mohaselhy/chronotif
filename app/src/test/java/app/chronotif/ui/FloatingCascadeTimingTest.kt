@@ -5,6 +5,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
+    @Test fun floatingRunningCardsFollowOuterPileWhileOriginalPanelKeepsDisclosure() {
+        assertTrue(!FloatingRunningSection.showCards(true, true, false))
+        assertTrue(!FloatingRunningSection.showCards(true, true, true))
+        assertTrue(FloatingRunningSection.showCards(true, false, false))
+        assertTrue(FloatingRunningSection.showCards(true, false, true))
+        assertTrue(!FloatingRunningSection.showCards(false, false, false))
+        assertTrue(FloatingRunningSection.showCards(false, false, true))
+    }
+
+    @Test fun runningPillAndHeaderShareAnchorWithoutMatchingOrdinaryCards() {
+        assertTrue(FloatingRunningSection.anchorMatches("p:running", "h:running"))
+        assertTrue(FloatingRunningSection.anchorMatches("h:running", "p:running"))
+        assertTrue(FloatingRunningSection.anchorMatches("c:example", "c:example"))
+        assertTrue(!FloatingRunningSection.anchorMatches("p:running", "c:example"))
+        assertTrue(!FloatingRunningSection.anchorMatches(null, null))
+        assertTrue(FloatingRunningSection.isSectionRow("h:running"))
+        assertTrue(!FloatingRunningSection.isSectionRow("h:earlier"))
+    }
+
     @Test fun outerCountBadgeOnlyForMultipleNotifications() {
         assertTrue(!FloatingCardAppearance.showOuterCountBadge(0))
         assertTrue(!FloatingCardAppearance.showOuterCountBadge(1))
