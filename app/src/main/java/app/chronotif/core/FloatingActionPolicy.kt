@@ -19,12 +19,16 @@ internal object FloatingActionPolicy {
 
     /** Narrow scope for user-tapped, app-authored actions demonstrated in the native shade.
      * Gmail's specific read label is accepted when its semantic hint is missing.
+     * ClearSMS's original Delete action is an explicit broadcast; only its exact
+     * package, label and broadcast type qualify for the existing action path.
      * The caller still checks profile, visibility, authentication, creator and intent type.
      */
     fun knownBenignAction(packageName: String, markAsRead: Boolean, title: String,
-        ongoing: Boolean, service: Boolean): Boolean =
+        ongoing: Boolean, service: Boolean, broadcast: Boolean = false): Boolean =
         markAsRead ||
             gmailReadHandoff(packageName, markAsRead, title) ||
+            (packageName == "app.clearsms" && broadcast &&
+                title.trim().equals("Delete", ignoreCase = true)) ||
             (packageName == "com.termux" && ongoing && service && title == "Exit")
 
     fun block(sameProfile: Boolean, requiresAuthentication: Boolean, hasRemoteInput: Boolean,
