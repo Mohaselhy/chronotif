@@ -35,6 +35,164 @@ internal class FloatingStackTransition(private val view: View,
     private var closingTargetHeight = 0
     private var closingStartScroll = 0
     private var closingRows: ViewGroup? = null
+    private class Drag(val opening: Boolean, val compact: Int, val maximum: Int,
+        val expandedScroll: Int, val valid: () -> Boolean,
+        val change: (Boolean) -> Unit, val finished: () -> Unit) {
+        var full = 0
+        var distance = 0f
+        var progress = 0f
+        var release: Pair<Float, Boolean>? = null
+        var animator: ValueAnimator? = null
+        var settling = false
+    }
+    private var drag: Drag? = null
+
+    private fun rememberCompactAnchor() {
+        compactHeight = view.height
+        val front = frontRow(visibleRows())
+        compactFrontTag = front?.tag
+        compactFrontBottomInset = front?.let {
+            (screenY(view) + view.height - screenY(it)).toInt().coerceIn(0, view.height)
+        } ?: 0
+        compactFrontLowerGap = front?.let {
+            val face = cardFace(it)
+            (screenY(view) + view.height - screenY(face) - face.height).toInt().coerceIn(0, view.height)
+        } ?: 0
+    }
+
+    // Use the real bounded viewport for both directions. Never snapshot cards or
+    // run the tap cascade on top of a finger-controlled transition.
+    fun beginDrag(opening: Boolean, maximum: Int, valid: () -> Boolean,
+        change: (Boolean) -> Unit, finished: () -> Unit): Boolean {
+        if (!view.isAttachedToWindow || !valid() || view.height <= 0) return false
+        if (!opening && (compactHeight <= 0 || compactHeight >= view.height)) return false
+        cancel()
+        if (opening) rememberCompactAnchor()
+        val session = Drag(opening, compactHeight, maximum, if (opening) 0 else view.scrollY,
+            valid, change, finished)
+        drag = session
+        if (!opening) {
+            session.full = view.height
+        } else {
+            // Cap before exposing the expanded list so its first frame stays compact.
+            setCollapseCap(session.compact)
+            change(true)
+        }
+        if (drag !== session || !valid()) return false
+        setCollapseCap(if (opening) session.compact else session.full)
+        view.requestLayout()
+        return true
+    }
+
+    fun updateDrag(distance: Float) {
+        val session = drag ?: return
+        if (session.settling || !session.valid()) return
+        session.distance = distance
+        applyDragDistance(session)
+    }
+
+    private fun applyDragDistance(session: Drag) {
+        if (drag !== session || session.full <= 0) return
+        session.progress = FloatingCascadeTiming.dragProgress(session.distance, session.full - session.compact)
+        setDragCap(session)
+    }
+
+    private fun setDragCap(session: Drag) {
+        val fraction = if (session.opening) session.progress else 1f - session.progress
+        setCollapseCap(FloatingCascadeTiming.dragHeight(session.compact, session.full, fraction))
+    }
+
+    // The child is measured naturally by UnboundedHeightScrollView even while
+    // the viewport is capped. Use its live measured height, not a fixed guess.
+    fun alignDragRows(rows: ViewGroup, viewportHeight: Int) {
+        val session = drag ?: return
+        if (!session.valid()) return
+        if (session.full <= 0) {
+            session.full = minOf(session.maximum, rows.height + view.paddingTop + view.paddingBottom)
+                .coerceAtLeast(session.compact)
+            // Request the new cap after layout, without recursively measuring.
+            view.postOnAnimation {
+                if (drag === session && session.valid()) {
+                    applyDragDistance(session)
+                    session.release?.let { (velocity, cancelled) ->
+                        session.release = null
+                        endDrag(velocity, cancelled)
+                    }
+                }
+            }
+        }
+        val front = (0 until rows.childCount).map { rows.getChildAt(it) }
+            .firstOrNull { it.tag == compactFrontTag && it.visibility == View.VISIBLE }
+            ?: frontRow((0 until rows.childCount).map { rows.getChildAt(it) }
+                .filter { it.visibility == View.VISIBLE && (it is CardView || it is StackView || it.tag == "p:running") })
+            ?: return
+        val targetScroll = rows.top + front.top + compactFrontBottomInset - session.compact
+        val desired = FloatingCascadeTiming.closingAnchorOffset(session.full,
+            session.compact, viewportHeight, session.expandedScroll, targetScroll)
+        val scroll = desired.toInt().coerceIn(0, (rows.bottom - viewportHeight).coerceAtLeast(0))
+        view.scrollTo(0, scroll)
+        if (closingRows !== rows) {
+            closingRows?.translationY = 0f
+            closingRows = rows
+        }
+        rows.translationY = view.scrollY - desired
+    }
+
+    fun endDrag(velocity: Float, cancelled: Boolean) {
+        val session = drag ?: return
+        if (session.settling) return
+        if (!session.valid()) { cancel(); return }
+        if (session.full <= 0) {
+            session.release = velocity to cancelled
+            return
+        }
+        val advance = !cancelled && FloatingCascadeTiming.commitDrag(session.progress,
+            session.distance, velocity, view.dp(12).toFloat(), view.dp(650).toFloat())
+        val goal = if (advance) 1f else 0f
+        val finalExpanded = if (session.opening) advance else !advance
+        session.settling = true
+        fun complete() {
+            if (drag !== session) return
+            drag = null
+            clearClosingAlignment()
+            if (session.valid()) {
+                session.change(finalExpanded)
+                setCollapseCap(null)
+                if (session.valid()) session.finished()
+            } else setCollapseCap(null)
+        }
+        fun finishAtEndpoint() {
+            if (drag !== session) return
+            session.progress = goal
+            setDragCap(session)
+            beforeDraw {
+                if (drag === session) view.postOnAnimation { complete() }
+            }
+            view.requestLayout()
+        }
+        val remaining = kotlin.math.abs(goal - session.progress)
+        if (remaining < .001f || !ValueAnimator.areAnimatorsEnabled()) {
+            finishAtEndpoint()
+            return
+        }
+        val clock = ValueAnimator.ofFloat(session.progress, goal).apply {
+            duration = (Motion.ms(260L) * remaining).toLong().coerceAtLeast(80L)
+            interpolator = DecelerateInterpolator(1.5f)
+        }
+        session.animator = clock
+        clock.addUpdateListener {
+            if (drag === session && session.valid()) {
+                session.progress = it.animatedValue as Float
+                setDragCap(session)
+            }
+        }
+        clock.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(a: Animator) {
+                if (drag === session) finishAtEndpoint()
+            }
+        })
+        clock.start()
+    }
 
     private fun cardFace(row: View): View = if (row is StackView) row.card else row
 
@@ -43,6 +201,10 @@ internal class FloatingStackTransition(private val view: View,
     // to the compact front position, including the signed scroll residual.
     // A non-negative ScrollView offset alone cannot represent that geometry.
     fun alignClosingRows(rows: ViewGroup, viewportHeight: Int) {
+        if (drag != null) {
+            alignDragRows(rows, viewportHeight)
+            return
+        }
         if (collapseAnimator == null || compactFrontBottomInset <= 0 ||
             closingStartHeight <= closingTargetHeight || viewportHeight <= 0) return
         val children = (0 until rows.childCount).map { rows.getChildAt(it) }
@@ -336,6 +498,9 @@ internal class FloatingStackTransition(private val view: View,
     fun cancel() {
         generation++
         clearDraw()
+        val previousDrag = drag
+        drag = null
+        previousDrag?.animator?.cancel()
         val closing = collapseAnimator
         collapseAnimator = null
         closing?.cancel()
@@ -392,6 +557,20 @@ internal object FloatingCascadeTiming {
 
     fun closingEase(fraction: Float, eased: Float): Float =
         (.25f * fraction.coerceIn(0f, 1f) + .75f * eased.coerceIn(0f, 1f))
+
+    fun dragProgress(distance: Float, travel: Int): Float =
+        (distance / travel.coerceAtLeast(1)).coerceIn(0f, 1f)
+
+    fun dragHeight(compact: Int, full: Int, progress: Float): Int =
+        (compact + (full - compact).coerceAtLeast(0) * progress.coerceIn(0f, 1f)).toInt()
+            .coerceIn(compact, maxOf(compact, full))
+
+    fun commitDrag(progress: Float, distance: Float, velocity: Float,
+        minDistance: Float, flingVelocity: Float): Boolean = when {
+        velocity <= -flingVelocity -> false
+        distance >= minDistance && velocity >= flingVelocity -> true
+        else -> progress >= .4f
+    }
 
     fun collapseHeight(start: Int, target: Int, fraction: Float): Int =
         (start + (target - start) * fraction.coerceIn(0f, 1f)).toInt()
