@@ -324,6 +324,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var mediaTouch = false
         private var mediaCancelled = false
         private var readingGesture = false
+        private var readingBody: CardDetailScroll? = null
         private var downTime = 0L
         private var swipeTarget: CardView? = null
         private var swipeIdentity: Pair<String, app.chronotif.Entry?>? = null
@@ -332,32 +333,48 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var swipeDirection = FloatingSwipeDirection.UNDECIDED
         private var swipeClaimed = false
         private val slop = ViewConfiguration.get(ctx).scaledTouchSlop.toFloat()
+        // Only the outer vertical gesture uses a smaller touch threshold.
+        // Horizontal dismissal and Android child scrolling retain their own slop.
+        private val pileSlop = minOf(slop, maxOf(dp(3).toFloat(), slop * .45f), dp(4).toFloat())
+        private val verticalMotion = FloatingVerticalMotion()
         private var interactive = false
         private var dragOpening = false
         private var dragDistance = 0f
-        private var dragVelocity = 0f
-        private var dragTime = 0L
         private var dragPointer = -1
         private var consumeDragTail = false
 
+        private fun recordVerticalMotion(e: MotionEvent) {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> verticalMotion.reset(e.rawY, e.eventTime)
+                MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                    if (e.pointerCount != 1) return
+                    // Convert batched local coordinates to the screen origin
+                    // for this event; the viewport itself can move mid-drag.
+                    val offset = e.rawY - e.y
+                    for (i in 0 until e.historySize)
+                        verticalMotion.sample(e.getHistoricalY(0, i) + offset, e.getHistoricalEventTime(i))
+                    verticalMotion.sample(e.rawY, e.eventTime)
+                }
+            }
+        }
+
+        private fun verticalIntent(dy: Float, dx: Float): Boolean =
+            FloatingCascadeTiming.verticalIntent(dy, dx, pileSlop, slop)
+
         private fun trackDrag(e: MotionEvent) {
-            val index = e.findPointerIndex(dragPointer)
-            if (index < 0) return
-            // rawY is independent of the moving overlay's local origin.
-            // Only a single pointer is admitted to an interactive gesture.
+            if (e.findPointerIndex(dragPointer) < 0) return
             val dy = e.rawY - y
-            val distance = (if (dragOpening) -dy else dy) - slop
-            val dt = e.eventTime - dragTime
-            if (dt > 0) dragVelocity = if (dt > 100L) 0f else (distance - dragDistance) * 1000f / dt
-            dragTime = e.eventTime
-            dragDistance = distance
-            transition.updateDrag(distance)
+            dragDistance = (if (dragOpening) -dy else dy) - pileSlop
+            transition.updateDrag(dragDistance)
         }
 
         private fun releaseSwipe(e: MotionEvent, opening: Boolean): Boolean {
             val vertical = if (opening) y - e.rawY else e.rawY - y
-            return FloatingCascadeTiming.releaseSwipe(vertical, e.rawX - x, slop,
-                e.eventTime - downTime, dp(22).toFloat(), dp(400).toFloat(), dp(3).toFloat())
+            val velocity = verticalMotion.velocityAt(e.eventTime) * if (opening) -1f else 1f
+            return FloatingCascadeTiming.releaseSwipe(vertical, e.rawX - x, pileSlop,
+                e.eventTime - downTime, dp(FloatingCascadeTiming.PILE_RELEASE_DP).toFloat(),
+                dp(FloatingCascadeTiming.PILE_FLICK_DP_PER_SEC).toFloat(),
+                dp(FloatingCascadeTiming.PILE_FLICK_DISTANCE_DP).toFloat(), velocity, slop)
         }
 
         private fun claimDrag(e: MotionEvent, opening: Boolean): Boolean {
@@ -365,25 +382,22 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             interactive = true
             dragOpening = opening
             dragPointer = e.getPointerId(0)
-            // Distance is measured after touch slop; the first velocity
-            // sample must still include the initial physical travel.
-            dragDistance = -slop
-            dragVelocity = 0f
-            dragTime = downTime
             cancelSwipe()
             trackDrag(e)
             return true
         }
 
-        private fun finishInteractive(cancelled: Boolean) {
+        private fun finishInteractive(cancelled: Boolean, eventTime: Long) {
             if (!interactive) return
             interactive = false
-            transition.endDrag(dragVelocity, cancelled)
+            val velocity = verticalMotion.velocityAt(eventTime) * if (dragOpening) -1f else 1f
+            transition.endDrag(velocity, cancelled)
             dragPointer = -1
             collapsedTouch = false
             single = false
             gesture = 0
             readingGesture = false
+            readingBody = null
             clearDepthPress()
             cancelSwipe()
         }
@@ -445,6 +459,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
 
         override fun onDetachedFromWindow() {
             transition.cancel()
+            readingBody = null
             clearDepthPress()
             super.onDetachedFromWindow()
         }
@@ -534,18 +549,35 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             return swipeClaimed
         }
 
-        private fun hitsReadingBody(view: View, e: MotionEvent): Boolean {
-            if (!view.isShown) return false
+        private fun findReadingBody(view: View, e: MotionEvent): CardDetailScroll? {
+            if (!view.isShown) return null
             val at = IntArray(2)
             view.getLocationOnScreen(at)
             if (e.rawX < at[0] || e.rawX >= at[0] + view.width ||
-                e.rawY < at[1] || e.rawY >= at[1] + view.height) return false
-            if (view is CardDetailScroll) return view.ownsReadingGesture()
+                e.rawY < at[1] || e.rawY >= at[1] + view.height) return null
+            if (view is CardDetailScroll) return view.takeIf { it.ownsReadingGesture() }
             if (view is android.view.ViewGroup) {
-                for (i in 0 until view.childCount)
-                    if (hitsReadingBody(view.getChildAt(i), e)) return true
+                for (i in view.childCount - 1 downTo 0)
+                    findReadingBody(view.getChildAt(i), e)?.let { return it }
             }
-            return false
+            return null
+        }
+
+        private fun collapseEdgeAvailable(): Boolean {
+            val body = readingBody
+            return FloatingCascadeTiming.collapseEdgeAvailable(
+                canScrollVertically(-1),
+                body != null && body.isAttachedToWindow && body.ownsReadingGesture() &&
+                    body.canScrollVertically(-1))
+        }
+
+        // Distance already used to scroll text/the list is not a collapse
+        // gesture. Start a fresh displacement once both reach their top.
+        private fun resetCollapseOrigin(e: MotionEvent) {
+            x = e.rawX
+            y = e.rawY
+            downTime = e.eventTime
+            verticalMotion.reset(e.rawY, e.eventTime)
         }
 
         override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
@@ -573,21 +605,19 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     return true
                 }
             }
+            recordVerticalMotion(e)
             if (interactive) {
                 when (e.actionMasked) {
                     MotionEvent.ACTION_MOVE -> trackDrag(e)
                     MotionEvent.ACTION_UP -> {
-                        // Keep recent motion velocity if UP repeats the last coordinates.
-                        if (e.eventTime - dragTime > 100L) dragVelocity = 0f
-                        val distance = (if (dragOpening) y - e.rawY else e.rawY - y) - slop
-                        if (distance != dragDistance) trackDrag(e)
-                        finishInteractive(false)
+                        trackDrag(e)
+                        finishInteractive(false, e.eventTime)
                     }
                     MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
                         consumeDragTail = true
-                        finishInteractive(true)
+                        finishInteractive(true, e.eventTime)
                     }
-                    MotionEvent.ACTION_CANCEL -> finishInteractive(true)
+                    MotionEvent.ACTION_CANCEL -> finishInteractive(true, e.eventTime)
                 }
                 return true
             }
@@ -610,6 +640,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     single = false
                     gesture = 0
                     readingGesture = false
+                    readingBody = null
                     cancelSwipe()
                 }
                 return true
@@ -629,7 +660,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         val dx = e.rawX - x
                         val dy = e.rawY - y
                         if (abs(dx) > slop || abs(dy) > slop) moved = true
-                        if (!mediaTouch && single && -dy > slop && -dy > abs(dx) &&
+                        if (!mediaTouch && single && verticalIntent(-dy, dx) &&
                             claimDrag(e, true)) return true
                         if (mediaTouch && !mediaCancelled && single && -dy > dp(32) && -dy > abs(dx)) {
                             val cancel = MotionEvent.obtain(e)
@@ -673,20 +704,26 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 MotionEvent.ACTION_DOWN -> {
                     x = e.rawX; y = e.rawY
                     downTime = e.eventTime
-                    readingGesture = hitsReadingBody(this, e)
+                    readingBody = findReadingBody(this, e)
+                    readingGesture = readingBody != null
                     mediaTouch = hitsMedia(e)
-                    atTop = !canScrollVertically(-1)
+                    atTop = collapseEdgeAvailable()
                     gesture = 0
                     single = true
                 }
                 MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
                     single = false
+                    readingBody = null
                     if (gesture != 0) { gesture = 0; return true }
                 }
                 MotionEvent.ACTION_MOVE -> if (single && gesture == 0) {
-                    val dy = e.rawY - y
-                    if (expanded() && !readingGesture && atTop && dy > slop &&
-                        dy > abs(e.rawX - x) && !mediaTouch) {
+                    // A long text body may own vertical reading while it
+                    // can scroll backward, but not a downward pull at its top.
+                    val edgeNow = collapseEdgeAvailable()
+                    if (!edgeNow || !atTop) resetCollapseOrigin(e)
+                    atTop = edgeNow
+                    if (expanded() && edgeNow && !mediaTouch &&
+                        verticalIntent(e.rawY - y, e.rawX - x)) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
                         super.dispatchTouchEvent(cancel)
@@ -706,7 +743,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     }
                     // A short, fast DOWN-to-UP gesture can skip an eligible
                     // MOVE entirely. Preserve media and internal reading taps.
-                    if (single && atTop && !readingGesture && !mediaTouch &&
+                    if (single && atTop && collapseEdgeAvailable() && !mediaTouch &&
                         releaseSwipe(e, false)) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
