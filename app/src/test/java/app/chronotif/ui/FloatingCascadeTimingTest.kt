@@ -140,6 +140,17 @@ class FloatingCascadeTimingTest {
         assertTrue(FloatingCascadeTiming.collapseFromPosition(false, false, false))
     }
 
+    @Test fun acceptedShortSwipeDoesNotDependOnPreviewProgress() {
+        for (height in listOf(100, 400, 1000)) {
+            val preview = FloatingCascadeTiming.dragProgress(6f, height)
+            assertTrue(preview < .1f)
+            assertTrue(FloatingCascadeTiming.releaseSwipe(10f, 0f, 4f,
+                300L, 6f, 300f, 2f, 0f, 8f))
+        }
+        assertTrue(!FloatingCascadeTiming.releaseSwipe(10f, 0f, 4f,
+            300L, 6f, 300f, 2f, -500f, 8f))
+    }
+
     @Test fun shortReleaseCompletesWithoutFullTravel() {
         assertTrue(FloatingCascadeTiming.releaseSwipe(10f, 0f, 4f, 300L, 6f, 300f, 2f, 0f, 8f))
         assertTrue(FloatingCascadeTiming.releaseSwipe(6f, 0f, 4f, 20L, 6f, 300f, 2f, 500f, 8f))
