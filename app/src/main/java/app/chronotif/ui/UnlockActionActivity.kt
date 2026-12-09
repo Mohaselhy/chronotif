@@ -45,7 +45,14 @@ class UnlockActionActivity : Activity() {
         }
 
         internal fun shouldRequestUnlock(entry: Entry, action: Notification.Action): Boolean =
-            FloatingActionPolicy.useNativeUnlock(Act.needsUnlock(action), eligibleAction(entry, action))
+            FloatingActionPolicy.useNativeUnlock(
+                Act.needsUnlock(action),
+                eligibleAction(entry, action),
+                FloatingActionPolicy.gmailReadHandoff(
+                    entry.pkg, action.semanticAction == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ,
+                    action.title?.toString().orEmpty(),
+                ),
+            )
 
         private fun matches(a: Notification.Action, b: Notification.Action): Boolean =
             a.actionIntent != null && a.actionIntent == b.actionIntent &&
