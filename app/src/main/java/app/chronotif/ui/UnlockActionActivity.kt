@@ -94,7 +94,10 @@ class UnlockActionActivity : Activity() {
         asked = true
         val km = getSystemService(KeyguardManager::class.java)
         if (!km.isKeyguardLocked && !km.isDeviceLocked) {
-            finish()
+            // A fingerprint or another native unlock can finish before this activity
+            // gains focus. The explicit tap is still subject to every live request,
+            // expiry, visibility, profile and lock-state check in executeOnce().
+            executeOnce()
             return
         }
         try {
