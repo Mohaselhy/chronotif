@@ -13,7 +13,7 @@ import android.view.animation.DecelerateInterpolator
 /**
  * Outer pile transitions keep the window visible and move only live rows. Opening
  * switches layout once, then positions the new rows before the first draw. Closing
- * moves visible rows toward the compact pile and switches once at the end.
+ * intentionally switches directly to compact layout, isolating window relayout.
  * Inner group transitions retain the previous fade. No notification snapshots.
  */
 internal class FloatingStackTransition(private val view: View) {
@@ -25,10 +25,6 @@ internal class FloatingStackTransition(private val view: View) {
     private var pendingObserver: ViewTreeObserver? = null
     private var cascadeAnimator: ValueAnimator? = null
     private var movingRows = emptyList<CascadeRow>()
-    // Measured compact anchor, relative to the fixed bottom of the safe window.
-    private var compactAnchorTag: Any? = null
-    private var compactAnchorInset: Float? = null
-    private var pinnedRows: View? = null
 
     fun run(valid: () -> Boolean, change: () -> Unit, finished: () -> Unit, opening: Boolean? = null) {
         cancel()
@@ -40,48 +36,32 @@ internal class FloatingStackTransition(private val view: View) {
             if (current()) finished()
             return
         }
-        if (opening != null) {
-            // Keep the front card's screen position before the single layout switch.
+        if (opening == false) {
+            // Isolation test: no row translation, fade, wait, or second animation.
+            // Let the live compact layout and existing bottom-gravity window resize once.
+            change()
+            if (current()) finished()
+            return
+        }
+        if (opening == true) {
             val old = visibleRows()
             val front = frontRow(old)
             val oldTag = front?.tag
             val oldY = front?.let(::screenY)
             view.alpha = 1f
-            if (opening) {
-                compactAnchorTag = oldTag
-                compactAnchorInset = oldY?.let { screenY(view) + view.height - it }
-                change()
-                if (!current()) return
-                // Apply translations before the first new layout is drawn. Do not
-                // wait for several invisible frames or hide the whole window.
-                beforeDraw {
-                    if (!current()) return@beforeDraw
-                    val now = visibleRows()
-                    val anchor = now.firstOrNull { it.tag == oldTag } ?: frontRow(now)
-                    val origin = oldY ?: anchor?.let(::screenY) ?: screenY(view)
-                    cascade(now, anchor, origin, true, token) {
-                        if (current()) finished()
-                    }
-                }
-                view.requestLayout()
-            } else {
-                val bottom = screenY(view) + view.height
-                val anchor = old.firstOrNull { it.tag == compactAnchorTag } ?: front
-                val fallback = (anchor?.height ?: 0) + view.dp(12).toFloat()
-                val target = FloatingCascadeTiming.collapseTarget(bottom, compactAnchorInset, fallback)
-                    .coerceIn(screenY(view), bottom)
-                cascade(old, anchor, target, false, token) {
-                    if (current()) {
-                        // Do not restore the expanded positions before the compact
-                        // layout replaces them. That produces a visible second drop.
-                        change()
-                        if (current()) {
-                            pinCompactBottom(bottom, ::current, finished)
-                            view.requestLayout()
-                        } else resetRows()
-                    } else resetRows()
+            change()
+            if (!current()) return
+            // Preserve the user-approved opening trajectory and timing.
+            beforeDraw {
+                if (!current()) return@beforeDraw
+                val now = visibleRows()
+                val anchor = now.firstOrNull { it.tag == oldTag } ?: frontRow(now)
+                val origin = oldY ?: anchor?.let(::screenY) ?: screenY(view)
+                cascade(now, anchor, origin, token) {
+                    if (current()) finished()
                 }
             }
+            view.requestLayout()
             return
         }
 
@@ -165,57 +145,6 @@ internal class FloatingStackTransition(private val view: View) {
         view.invalidate()
     }
 
-    /**
-     * WindowManager can report the new compact height before its bottom-gravity
-     * position has caught up. Keep the whole compact pile (including its rear
-     * decoration) anchored to the old safe bottom throughout that handoff.
-     * No second animator and no whole-window fade. Touch stays blocked until
-     * completion, and the window is never enlarged for this correction.
-     */
-    private fun pinCompactBottom(bottom: Float, valid: () -> Boolean, finished: () -> Unit) {
-        clearDraw()
-        val rows = (view as? ViewGroup)?.getChildAt(0)
-        if (rows == null) {
-            resetRows()
-            if (valid()) finished()
-            return
-        }
-        var frames = 0
-        var stable = 0
-        val observer = view.viewTreeObserver
-        val listener = ViewTreeObserver.OnPreDrawListener {
-            if (!valid()) {
-                clearDraw()
-                resetRows()
-                releasePin()
-            } else {
-                // Discard old row transforms only when drawing the compact layout.
-                resetRows()
-                val actualBottom = screenY(view) + view.height
-                val delta = FloatingCascadeTiming.bottomCorrection(bottom, actualBottom, view.height.toFloat())
-                pinnedRows = rows
-                rows.translationY = delta
-                frames++
-                stable = if (kotlin.math.abs(delta) <= 1f && !view.isLayoutRequested) stable + 1 else 0
-                if (stable >= 2 || frames >= 12) {
-                    clearDraw()
-                    releasePin()
-                    if (valid()) finished()
-                } else view.postInvalidateOnAnimation()
-            }
-            true
-        }
-        pendingDraw = listener
-        pendingObserver = observer
-        observer.addOnPreDrawListener(listener)
-        view.invalidate()
-    }
-
-    private fun releasePin() {
-        pinnedRows?.translationY = 0f
-        pinnedRows = null
-    }
-
     private fun clearDraw() {
         val listener = pendingDraw
         pendingDraw = null
@@ -224,11 +153,10 @@ internal class FloatingStackTransition(private val view: View) {
         if (listener != null && observer?.isAlive == true) observer.removeOnPreDrawListener(listener)
     }
 
-    private fun cascade(visible: List<View>, anchor: View?, targetY: Float, opening: Boolean, token: Int, finished: () -> Unit) {
+    private fun cascade(visible: List<View>, anchor: View?, targetY: Float, token: Int, finished: () -> Unit) {
         val rows = (view as? ViewGroup)?.getChildAt(0) as? ViewGroup
-        val ordered = if (opening) visible else visible.asReversed()
         val limit = view.height.toFloat().coerceAtLeast(1f)
-        movingRows = ordered.mapIndexed { i, child ->
+        movingRows = visible.mapIndexed { i, child ->
             val main = child === anchor
             val destination = targetY + (if (main) 0 else view.dp(i.coerceAtMost(4) * 5))
             CascadeRow(child, (destination - screenY(child)).coerceIn(-limit, limit),
@@ -243,17 +171,16 @@ internal class FloatingStackTransition(private val view: View) {
             for (row in movingRows) {
                 if (row.view.parent !== rows) continue
                 val progress = easing.getInterpolation(FloatingCascadeTiming.progress(fraction, row.delay))
-                val travel = if (opening) 1f - progress else progress
+                val travel = 1f - progress
                 row.view.translationY = row.offset * travel
                 // The front stays opaque throughout. Secondary cards only soften,
                 // never make the entire window disappear.
-                row.view.alpha = if (opening) FloatingCascadeTiming.opacity(travel, row.anchor)
-                    else FloatingCascadeTiming.closingOpacity(travel, row.anchor)
+                row.view.alpha = FloatingCascadeTiming.opacity(travel, row.anchor)
             }
         }
         apply(0f)
         val animation = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = Motion.ms(if (opening) 260L else 220L)
+            duration = Motion.ms(260L)
             interpolator = LinearInterpolator()
         }
         cascadeAnimator = animation
@@ -265,10 +192,8 @@ internal class FloatingStackTransition(private val view: View) {
             override fun onAnimationEnd(a: Animator) {
                 if (generation != token || cascadeAnimator !== animation) return
                 cascadeAnimator = null
-                // Closing retains its terminal transforms until the compact
-                // layout's pre-draw. Opening still finishes exactly as in 13D.
-                if (opening) resetRows()
-                if (view.isAttachedToWindow) finished() else resetRows()
+                resetRows()
+                if (view.isAttachedToWindow) finished()
             }
         })
         animation.start()
@@ -285,7 +210,6 @@ internal class FloatingStackTransition(private val view: View) {
     fun cancel() {
         generation++
         clearDraw()
-        releasePin()
         val old = cascadeAnimator
         cascadeAnimator = null
         old?.cancel()
@@ -297,15 +221,6 @@ internal class FloatingStackTransition(private val view: View) {
 
 /** Delays are capped so a crowded viewport never makes the transition excessively long. */
 internal object FloatingCascadeTiming {
-    fun collapseTarget(bottom: Float, compactInset: Float?, fallback: Float): Float =
-        bottom - (compactInset ?: fallback).coerceAtLeast(0f)
-
-    fun bottomCorrection(expected: Float, actual: Float, height: Float): Float =
-        (expected - actual).coerceIn(-height.coerceAtLeast(0f), height.coerceAtLeast(0f))
-
-    fun closingOpacity(travel: Float, anchor: Boolean): Float =
-        if (anchor) 1f else (1f - travel.coerceIn(0f, 1f) * 1.2f).coerceAtLeast(0f)
-
     fun opacity(travel: Float, anchor: Boolean): Float =
         if (anchor) 1f else 1f - .65f * travel.coerceIn(0f, 1f)
 
