@@ -53,7 +53,8 @@ internal object FloatingCardAppearance {
 
     /** Two restrained rear layers at most; a single card needs none. */
     const val OUTER_BADGE_SIZE = 18
-    const val OUTER_BADGE_GAP = 6
+    const val OUTER_BADGE_GAP = 4
+    fun centerInk(center: Float, low: Int, high: Int): Float = center - (low + high) / 2f
     fun showOuterCountBadge(count: Int): Boolean = count > 1
     fun outerBadgeTextSize(count: Int): Float = when {
         count < 10 -> 11f
