@@ -1074,7 +1074,29 @@ class SetupActivity : Activity() {
                     StatusBarSwipe.instance?.refresh()
                     reshow()
                 }
-                if (!Prefs.floatingSamsungStyle) {
+                if (Prefs.floatingSamsungStyle) {
+                    segmented(R.string.floating_samsung_variant, listOf(
+                        getString(R.string.floating_samsung_variant_dark),
+                        getString(R.string.floating_samsung_variant_light)),
+                        if (Prefs.floatingSamsungLight) 1 else 0) {
+                        Prefs.floatingSamsungLight = it == 1
+                        Prefs.floatingSamsungBackground = "auto"
+                        Prefs.floatingSamsungText = "auto"
+                        floatingPreview.refresh()
+                        changed()
+                        StatusBarSwipe.instance?.refresh()
+                        reshow()
+                    }
+                    item(R.string.floating_background_colour, floatingColourLabel(Prefs.floatingSamsungBackground),
+                        onClick = { chooseFloatingColour(floatingPreview, glass = false, background = true) })
+                    item(R.string.floating_text_colour, floatingColourLabel(Prefs.floatingSamsungText),
+                        onClick = { chooseFloatingColour(floatingPreview, glass = false) })
+                    slider(R.string.floating_samsung_opacity, 100, Prefs.floatingSamsungOpacity,
+                        label = { getString(R.string.floating_samsung_opacity_value, it) }) {
+                        Prefs.floatingSamsungOpacity = it
+                        floatingPreview.refresh()
+                    }
+                } else {
                 tiles(R.string.floating_card_shape, floatingShapeLabels().map { getString(it) to null },
                     columns = 2, selected = Prefs.floatingCardShape, note = getString(R.string.floating_card_shape_desc)) {
                     Prefs.floatingCardShape = it
@@ -1153,9 +1175,9 @@ class SetupActivity : Activity() {
 
     private fun chooseFloatingColour(preview: FloatingCardPreview, glass: Boolean, background: Boolean = false) {
         val current = when {
-            background -> Prefs.floatingBackgroundColour
+            background -> if (Prefs.floatingSamsungStyle) Prefs.floatingSamsungBackground else Prefs.floatingBackgroundColour
             glass -> Prefs.floatingGlassColour
-            else -> Prefs.floatingTextColour
+            else -> if (Prefs.floatingSamsungStyle) Prefs.floatingSamsungText else Prefs.floatingTextColour
         }
         val presets = listOf("auto", "#FFFFFF", "#000000", "#BDBDBD", "#A6D5FF", "#B8E8D0", "#EEDCA7", "#E3C5FF") +
             if (background) listOf("#2F2F2F") else emptyList()
@@ -1168,9 +1190,11 @@ class SetupActivity : Activity() {
             .takeIf { it >= 0 } ?: presets.size
         fun applyColour(value: String) {
             when {
-                background -> Prefs.floatingBackgroundColour = value
+                background -> if (Prefs.floatingSamsungStyle) Prefs.floatingSamsungBackground = value
+                    else Prefs.floatingBackgroundColour = value
                 glass -> Prefs.floatingGlassColour = value
-                else -> Prefs.floatingTextColour = value
+                else -> if (Prefs.floatingSamsungStyle) Prefs.floatingSamsungText = value
+                    else Prefs.floatingTextColour = value
             }
             preview.refresh()
             changed()
@@ -2162,6 +2186,7 @@ class SetupActivity : Activity() {
                                 R.string.appearance_blur -> blurLabel(Prefs.blur)
                                 R.string.appearance_dim -> getString(R.string.appearance_dim, dimNow())
                                 R.string.appearance_opacity -> getString(R.string.appearance_opacity, Prefs.cardOpacity)
+                                R.string.floating_samsung_opacity -> getString(R.string.floating_samsung_opacity_value, Prefs.floatingSamsungOpacity)
                                 R.string.floating_glass_intensity -> getString(R.string.floating_glass_intensity_value, FloatingCardAppearance.displayedOpacity(Prefs.floatingGlassOpacity, Prefs.floatingGlassIntensity))
                                 R.string.floating_card_depth -> getString(R.string.floating_card_depth_value, Prefs.floatingCardDepth)
                                 R.string.floating_text_opacity -> getString(R.string.floating_text_opacity_value, Prefs.floatingTextOpacity)
@@ -2230,9 +2255,10 @@ class SetupActivity : Activity() {
             R.string.appearance_finish -> picked(finishes, Prefs.finish)
             R.string.appearance_card_colour -> picked(cardColours, Prefs.cardColour)
             R.string.floating_card_shape -> getString(floatingShapeLabels()[Prefs.floatingCardShape])
-            R.string.floating_background_colour -> floatingColourLabel(Prefs.floatingBackgroundColour)
+            R.string.floating_samsung_variant -> getString(if (Prefs.floatingSamsungLight) R.string.floating_samsung_variant_light else R.string.floating_samsung_variant_dark)
+            R.string.floating_background_colour -> floatingColourLabel(if (Prefs.floatingSamsungStyle) Prefs.floatingSamsungBackground else Prefs.floatingBackgroundColour)
             R.string.floating_glass_colour -> floatingColourLabel(Prefs.floatingGlassColour)
-            R.string.floating_text_colour -> floatingTextColourLabel()
+            R.string.floating_text_colour -> if (Prefs.floatingSamsungStyle) floatingColourLabel(Prefs.floatingSamsungText) else floatingTextColourLabel()
             R.string.floating_glass_tint -> getString(if (Prefs.floatingGlassTint == 1) R.string.floating_glass_cool else R.string.floating_glass_neutral)
             R.string.appearance_accent -> picked(accents, Prefs.accent)
             R.string.animation_speed -> getString(when (Prefs.animationSpeed) {
