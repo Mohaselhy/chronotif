@@ -22,6 +22,9 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Toast
 import app.chronotif.Act
+import app.chronotif.LockPolicy
+import app.chronotif.CardSource
+import app.chronotif.core.FloatingActionPolicy
 import app.chronotif.Apps
 import app.chronotif.Content
 import app.chronotif.Entry
@@ -691,10 +694,10 @@ class CardView(context: Context, private val cb: CardCallbacks,
         // from a diagnostic long press.
         if (inlineLockDetails && !e.isSample) {
             chip.setOnLongClickListener {
-                if (!app.chronotif.LockPolicy.allowsFloatingCards(context)) return@setOnLongClickListener true
-                val current = app.chronotif.CardSource.Real.get(e.key)
+                if (!LockPolicy.allowsFloatingCards(context)) return@setOnLongClickListener true
+                val current = CardSource.Real.get(e.key)
                 if (current == null ||
-                    app.chronotif.LockPolicy.visibility(context, current) != app.chronotif.LockPolicy.Vis.SHOW)
+                    LockPolicy.visibility(context, current) != LockPolicy.Vis.SHOW)
                     return@setOnLongClickListener true
                 val live = current.n.actions?.getOrNull(index)
                 val message = if (live == null || live.actionIntent != a.actionIntent ||
@@ -704,13 +707,13 @@ class CardView(context: Context, private val cb: CardCallbacks,
                 } else {
                     when (Act.floatingActionBlock(context, current, live)) {
                         null -> R.string.floating_diagnostic_direct
-                        app.chronotif.core.FloatingActionPolicy.Block.LOCAL_POLICY ->
+                        FloatingActionPolicy.Block.LOCAL_POLICY ->
                             R.string.floating_diagnostic_local
-                        app.chronotif.core.FloatingActionPolicy.Block.UNAVAILABLE ->
+                        FloatingActionPolicy.Block.UNAVAILABLE ->
                             R.string.floating_diagnostic_unavailable
-                        app.chronotif.core.FloatingActionPolicy.Block.PROFILE ->
+                        FloatingActionPolicy.Block.PROFILE ->
                             R.string.floating_diagnostic_profile
-                        app.chronotif.core.FloatingActionPolicy.Block.SYSTEM ->
+                        FloatingActionPolicy.Block.SYSTEM ->
                             if (Act.needsUnlock(live)) R.string.floating_diagnostic_authentication
                             else R.string.floating_diagnostic_system
                     }
