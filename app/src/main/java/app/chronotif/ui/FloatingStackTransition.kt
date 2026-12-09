@@ -122,9 +122,10 @@ internal class FloatingStackTransition(private val view: View,
             }
         }
         val front = (0 until rows.childCount).map { rows.getChildAt(it) }
-            .firstOrNull { it.tag == compactFrontTag && it.visibility == View.VISIBLE }
+            .firstOrNull { FloatingRunningSection.anchorMatches(compactFrontTag, it.tag) &&
+                it.visibility == View.VISIBLE }
             ?: frontRow((0 until rows.childCount).map { rows.getChildAt(it) }
-                .filter { it.visibility == View.VISIBLE && (it is CardView || it is StackView || it.tag == "p:running") })
+                .filter { it.visibility == View.VISIBLE && (it is CardView || it is StackView || FloatingRunningSection.isSectionRow(it.tag)) })
             ?: return
         val targetScroll = rows.top + front.top + compactFrontBottomInset - session.compact
         val desired = FloatingCascadeTiming.closingAnchorOffset(session.full,
@@ -227,9 +228,10 @@ internal class FloatingStackTransition(private val view: View,
         if (collapseAnimator == null || compactFrontBottomInset <= 0 ||
             closingStartHeight <= closingTargetHeight || viewportHeight <= 0) return
         val children = (0 until rows.childCount).map { rows.getChildAt(it) }
-        val front = children.firstOrNull { it.tag == compactFrontTag && it.visibility == View.VISIBLE }
+        val front = children.firstOrNull { FloatingRunningSection.anchorMatches(compactFrontTag, it.tag) &&
+            it.visibility == View.VISIBLE }
             ?: frontRow(children.filter { it.visibility == View.VISIBLE &&
-                (it is CardView || it is StackView || it.tag == "p:running") }) ?: return
+                (it is CardView || it is StackView || FloatingRunningSection.isSectionRow(it.tag)) }) ?: return
         val targetScroll = rows.top + front.top + compactFrontBottomInset - closingTargetHeight
         val desired = FloatingCascadeTiming.closingAnchorOffset(closingStartHeight,
             closingTargetHeight, viewportHeight, closingStartScroll, targetScroll)
@@ -326,6 +328,7 @@ internal class FloatingStackTransition(private val view: View,
                         } else commitCompact()
                     }
                     view.requestLayout()
+                    view.postDelayed({ commitCompact() }, 120L)
                 }
             })
             setCollapseCap(start)
@@ -348,16 +351,24 @@ internal class FloatingStackTransition(private val view: View,
             change()
             if (!current()) return
             // Preserve the user-approved opening trajectory and timing.
-            beforeDraw {
-                if (!current()) return@beforeDraw
+            var started = false
+            fun startOpening() {
+                if (started || !current()) return
+                started = true
+                clearDraw()
                 val now = visibleRows()
-                val anchor = now.firstOrNull { it.tag == oldTag } ?: frontRow(now)
+                val anchor = now.firstOrNull { FloatingRunningSection.anchorMatches(oldTag, it.tag) }
+                    ?: frontRow(now)
                 val origin = oldY ?: anchor?.let(::screenY) ?: screenY(view)
                 cascade(now, anchor, origin, token) {
                     if (current()) finished()
                 }
             }
+            beforeDraw { startOpening() }
             view.requestLayout()
+            // A Running-only relayout can replace the compact pill with a
+            // header. Do not leave input blocked if no pre-draw arrives.
+            view.postDelayed({ startOpening() }, 180L)
             return
         }
 
@@ -532,6 +543,17 @@ internal class FloatingStackTransition(private val view: View,
         view.animate().withEndAction(null).cancel()
         view.alpha = 1f
     }
+}
+
+/** One outer floating expansion state, while the original panel keeps its independent Running disclosure. */
+internal object FloatingRunningSection {
+    fun showCards(floating: Boolean, collapsed: Boolean, revealed: Boolean): Boolean =
+        if (floating) !collapsed else revealed
+
+    fun isSectionRow(tag: Any?): Boolean = tag == "p:running" || tag == "h:running"
+
+    fun anchorMatches(compact: Any?, row: Any?): Boolean =
+        compact != null && (compact == row || (isSectionRow(compact) && isSectionRow(row)))
 }
 
 /** Delays are capped so a crowded viewport never makes the transition excessively long. */
