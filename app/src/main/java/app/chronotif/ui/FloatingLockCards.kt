@@ -318,9 +318,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 if (child != null) scrollTo(0, maxOf(0, child.height - height))
             } else if (collapseCap != null) {
                 // Only while the existing closing animator contracts the viewport.
-                // Keep the live front row visible without any row translations.
+                // Align the live list to the compact front using the actual
+                // measured height, including the compact-only count badge.
                 val rows = getChildAt(0) as? android.view.ViewGroup
-                if (rows != null) transition.closingScrollY(rows, height)?.let { scrollTo(0, it) }
+                if (rows != null) transition.alignClosingRows(rows, height)
             }
         }
 

@@ -13,7 +13,7 @@ import android.view.animation.DecelerateInterpolator
 /**
  * Outer pile transitions keep the window visible and move only live rows. Opening
  * switches layout once, then positions the new rows before the first draw. Closing
- * uses one paced viewport contraction, without an additional row slide.
+ * uses one paced viewport contraction with live-list alignment on that same clock.
  * Inner group transitions retain the previous fade. No notification snapshots.
  */
 internal class FloatingStackTransition(private val view: View,
@@ -31,22 +31,45 @@ internal class FloatingStackTransition(private val view: View,
     private var compactFrontTag: Any? = null
     private var compactFrontBottomInset = 0
     private var compactFrontLowerGap = 0
+    private var closingStartHeight = 0
+    private var closingTargetHeight = 0
+    private var closingStartScroll = 0
+    private var closingRows: ViewGroup? = null
 
     private fun cardFace(row: View): View = if (row is StackView) row.card else row
 
-    // During the final contraction, keep the actual front row inside the shrinking
-    // viewport. Section headers in the expanded list must not clip it out.
-    fun closingScrollY(rows: ViewGroup, viewportHeight: Int): Int? {
-        if (collapseAnimator == null || compactFrontBottomInset <= 0 || viewportHeight <= 0) return null
+    // The collapsed badge occupies space ABOVE the front card, but the
+    // expanded list has no corresponding row. Align the live list continuously
+    // to the compact front position, including the signed scroll residual.
+    // A non-negative ScrollView offset alone cannot represent that geometry.
+    fun alignClosingRows(rows: ViewGroup, viewportHeight: Int) {
+        if (collapseAnimator == null || compactFrontBottomInset <= 0 ||
+            closingStartHeight <= closingTargetHeight || viewportHeight <= 0) return
         val children = (0 until rows.childCount).map { rows.getChildAt(it) }
         val front = children.firstOrNull { it.tag == compactFrontTag && it.visibility == View.VISIBLE }
-            ?: frontRow(children.filter { it.visibility == View.VISIBLE && (it is CardView || it is StackView || it.tag == "p:running") })
-            ?: return null
-        val face = cardFace(front)
-        val faceBottom = rows.top + front.top + (if (face === front) front.height else face.bottom)
-        return FloatingCascadeTiming.boundedAnchorScrollY(
-            rows.top + front.top, compactFrontBottomInset, faceBottom, compactFrontLowerGap,
-            viewportHeight, (rows.bottom - viewportHeight).coerceAtLeast(0))
+            ?: frontRow(children.filter { it.visibility == View.VISIBLE &&
+                (it is CardView || it is StackView || it.tag == "p:running") }) ?: return
+        val targetScroll = rows.top + front.top + compactFrontBottomInset - closingTargetHeight
+        val desired = FloatingCascadeTiming.closingAnchorOffset(closingStartHeight,
+            closingTargetHeight, viewportHeight, closingStartScroll, targetScroll)
+        val scroll = desired.toInt().coerceIn(0, (rows.bottom - viewportHeight).coerceAtLeast(0))
+        view.scrollTo(0, scroll)
+        // Keep the entire live list together; the viewport clips at its existing
+        // safe bounds. Never move or enlarge the window into the sensor area.
+        val residual = view.scrollY - desired
+        if (closingRows !== rows) {
+            closingRows?.translationY = 0f
+            closingRows = rows
+        }
+        rows.translationY = residual
+    }
+
+    private fun clearClosingAlignment() {
+        closingRows?.translationY = 0f
+        closingRows = null
+        closingStartHeight = 0
+        closingTargetHeight = 0
+        closingStartScroll = 0
     }
 
     // A changed notification set can invalidate the old compact measurement.
@@ -72,12 +95,19 @@ internal class FloatingStackTransition(private val view: View,
                 if (current()) finished()
                 return
             }
-            // Animate only the viewport cap. The bottom-gravity window owns the
-            // movement; no card translation or separate end-of-animation slide.
+            // One clock drives both the viewport and its live list alignment.
+            // Keep the opening trajectory and configured animation duration.
+            closingStartHeight = start
+            closingTargetHeight = target
+            closingStartScroll = view.scrollY
             var last = start
             val animation = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = Motion.ms(260L)
-                interpolator = DecelerateInterpolator(1.5f)
+                val easing = DecelerateInterpolator(1.5f)
+                // Retain smooth deceleration without a nearly stationary tail.
+                interpolator = android.animation.TimeInterpolator { f ->
+                    FloatingCascadeTiming.closingEase(f, easing.getInterpolation(f))
+                }
             }
             collapseAnimator = animation
             // The former early handoff skipped the last pixels of travel.
@@ -86,6 +116,7 @@ internal class FloatingStackTransition(private val view: View,
             fun commitCompact() {
                 if (generation != token || collapseAnimator !== animation) return
                 collapseAnimator = null
+                clearClosingAlignment()
                 if (current()) {
                     change()
                     setCollapseCap(null)
@@ -308,6 +339,7 @@ internal class FloatingStackTransition(private val view: View,
         val closing = collapseAnimator
         collapseAnimator = null
         closing?.cancel()
+        clearClosingAlignment()
         setCollapseCap(null)
         val old = cascadeAnimator
         cascadeAnimator = null
@@ -347,6 +379,19 @@ internal object FloatingCascadeTiming {
         maxOf(anchorScrollY(rowTop, topInset, viewportHeight, maxScroll),
             faceBottom + lowerGap.coerceAtLeast(0) - viewportHeight)
             .coerceIn(0, maxScroll.coerceAtLeast(0))
+
+    // Interpolate the signed content offset on the actual measured viewport.
+    // Negative values are meaningful: the compact-only badge can place the
+    // card farther down than a scroll offset of zero in the expanded list.
+    fun closingAnchorOffset(start: Int, target: Int, viewport: Int,
+        startScroll: Int, targetScroll: Int): Float {
+        val distance = (start - target).coerceAtLeast(1)
+        val fraction = ((start - viewport).toFloat() / distance).coerceIn(0f, 1f)
+        return startScroll + (targetScroll - startScroll) * fraction
+    }
+
+    fun closingEase(fraction: Float, eased: Float): Float =
+        (.25f * fraction.coerceIn(0f, 1f) + .75f * eased.coerceIn(0f, 1f))
 
     fun collapseHeight(start: Int, target: Int, fraction: Float): Int =
         (start + (target - start) * fraction.coerceIn(0f, 1f)).toInt()

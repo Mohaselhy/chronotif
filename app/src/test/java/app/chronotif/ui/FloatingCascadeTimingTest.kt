@@ -71,6 +71,32 @@ class FloatingCascadeTimingTest {
         assertEquals(30, FloatingCascadeTiming.anchorScrollY(56, 120, 120, 30))
     }
 
+    @Test fun closingAnchorIncludesNegativeBadgeOffsetWithoutLastFrameJump() {
+        assertEquals(0f, FloatingCascadeTiming.closingAnchorOffset(400, 120, 400, 0, -22), .001f)
+        assertEquals(-11f, FloatingCascadeTiming.closingAnchorOffset(400, 120, 260, 0, -22), .001f)
+        assertEquals(-22f, FloatingCascadeTiming.closingAnchorOffset(400, 120, 120, 0, -22), .001f)
+        // As the viewport shrinks, the live front approaches its final screen
+        // position continuously even when normal ScrollView cannot scroll negative.
+        var previous = -400f
+        for (height in 399 downTo 120) {
+            val offset = FloatingCascadeTiming.closingAnchorOffset(400, 120, height, 0, -22)
+            val position = -height - offset
+            assertTrue(position >= previous)
+            assertTrue(position - previous <= 1.1f)
+            previous = position
+        }
+        assertEquals(-98f, previous, .001f)
+    }
+
+    @Test fun closingAnchorHandlesPositiveScrollAndAlreadyScrolledList() {
+        assertEquals(40f, FloatingCascadeTiming.closingAnchorOffset(500, 180, 500, 40, 100), .001f)
+        assertEquals(70f, FloatingCascadeTiming.closingAnchorOffset(500, 180, 340, 40, 100), .001f)
+        assertEquals(100f, FloatingCascadeTiming.closingAnchorOffset(500, 180, 180, 40, 100), .001f)
+        assertEquals(0f, FloatingCascadeTiming.closingEase(0f, 0f), .001f)
+        assertEquals(1f, FloatingCascadeTiming.closingEase(1f, 1f), .001f)
+        assertTrue(FloatingCascadeTiming.closingEase(.99f, 1f) < 1f)
+    }
+
     @Test fun collapseHeightIsMonotoneAndStopsAtCompactHeight() {
         var previous = 800
         for (i in 0..20) {
