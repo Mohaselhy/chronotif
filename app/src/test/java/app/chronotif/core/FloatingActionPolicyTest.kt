@@ -30,6 +30,18 @@ class FloatingActionPolicyTest {
         assertEquals(Block.LOCAL_POLICY, block())
     }
 
+    @Test fun runningCloseUsesNativeUnlockAndDoesNotExpandDirectPolicy() {
+        assertTrue(FloatingActionPolicy.runningCloseHandoff(true, "Close"))
+        assertTrue(FloatingActionPolicy.runningCloseHandoff(true, " STOP "))
+        assertTrue(FloatingActionPolicy.runningCloseHandoff(true, "Exit"))
+        assertFalse(FloatingActionPolicy.runningCloseHandoff(false, "Close"))
+        assertFalse(FloatingActionPolicy.runningCloseHandoff(true, "Stop all"))
+        assertFalse(FloatingActionPolicy.runningCloseHandoff(true, "Open"))
+        assertTrue(FloatingActionPolicy.useNativeUnlock(false, true, true))
+        assertFalse(FloatingActionPolicy.useNativeUnlock(false, false, true))
+        assertEquals(Block.LOCAL_POLICY, block())
+    }
+
     @Test fun ordinaryExternalActionOnSecureLockRemainsSystemOnly() =
         assertEquals(Block.LOCAL_POLICY, block())
 
