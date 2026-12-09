@@ -97,6 +97,23 @@ class FloatingCascadeTimingTest {
         assertTrue(FloatingCascadeTiming.closingEase(.99f, 1f) < 1f)
     }
 
+    @Test fun dragHeightFollowsDistanceAndReversesWithoutOvershoot() {
+        assertEquals(0f, FloatingCascadeTiming.dragProgress(-20f, 300), .001f)
+        assertEquals(.5f, FloatingCascadeTiming.dragProgress(150f, 300), .001f)
+        assertEquals(250, FloatingCascadeTiming.dragHeight(100, 400, .5f))
+        assertEquals(175, FloatingCascadeTiming.dragHeight(100, 400, .25f))
+        assertEquals(400, FloatingCascadeTiming.dragHeight(100, 400, 2f))
+        assertEquals(100, FloatingCascadeTiming.dragHeight(100, 400, -1f))
+    }
+
+    @Test fun releaseUsesDirectionVelocityOrDistance() {
+        assertTrue(!FloatingCascadeTiming.commitDrag(.2f, 60f, 0f, 12f, 650f))
+        assertTrue(FloatingCascadeTiming.commitDrag(.6f, 180f, 0f, 12f, 650f))
+        assertTrue(FloatingCascadeTiming.commitDrag(.2f, 60f, 800f, 12f, 650f))
+        assertTrue(!FloatingCascadeTiming.commitDrag(.8f, 240f, -800f, 12f, 650f))
+        assertTrue(!FloatingCascadeTiming.commitDrag(.01f, 3f, 800f, 12f, 650f))
+    }
+
     @Test fun collapseHeightIsMonotoneAndStopsAtCompactHeight() {
         var previous = 800
         for (i in 0..20) {
