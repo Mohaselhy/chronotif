@@ -135,10 +135,16 @@ class WhatsAppReplyActivity : Activity() {
             .setOnCancelListener { abandon() }
             .create()
         dialog = d
+        // Configure the dialog before its first layout. A single IME request
+        // avoids an initial center-position layout followed by two adjustments.
+        d.window?.apply {
+            addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            setWindowAnimations(0)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        input.requestFocus()
         d.show()
-        d.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val text = input.text?.toString()?.trim().orEmpty()
             if (text.isEmpty() || done || asking) return@setOnClickListener
@@ -151,11 +157,7 @@ class WhatsAppReplyActivity : Activity() {
             // Native authentication runs when the activity itself regains window focus.
             window.decorView.post { if (hasWindowFocus()) authenticate() }
         }
-        input.requestFocus()
-        input.post {
-            if (dialog === d && !isFinishing)
-                getSystemService(InputMethodManager::class.java).showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
-        }
+
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
