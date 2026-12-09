@@ -75,7 +75,9 @@ internal class FloatingStackTransition(private val view: View,
             // The easing curve has a long, nearly stationary tail. Commit the
             // real compact layout when only its small final decoration-sized
             // distance remains, rather than leave expanded labels on screen.
-            val tolerance = view.dp(8).coerceAtLeast(1)
+            // A small additional lead lets the real rear layers appear before
+            // the closing motion looks stationary, without another animator.
+            val tolerance = view.dp(12).coerceAtLeast(1)
             fun commitCompact(stopClock: Boolean) {
                 if (generation != token || collapseAnimator !== animation) return
                 collapseAnimator = null
@@ -296,9 +298,9 @@ internal class FloatingStackTransition(private val view: View,
 internal object FloatingCascadeTiming {
     fun compactReady(start: Int, target: Int, next: Int, tolerance: Int): Boolean {
         val travel = (start - target).coerceAtLeast(0)
-        // Cap the early handoff at 10% of travel and the small pixel tolerance.
+        // Cap the early handoff at 15% of travel and the small pixel tolerance.
         // Short transitions still run essentially to their natural endpoint.
-        val allowed = minOf(tolerance.coerceAtLeast(0), travel / 10)
+        val allowed = minOf(tolerance.coerceAtLeast(0), (travel * 0.15f).toInt())
         return next <= target + allowed
     }
 
