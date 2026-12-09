@@ -486,8 +486,8 @@ class NotifList(
             // including grouped cards. Media and hidden running work do not count.
             val visibleCount = s.calls.size + priority.sumOf { it.msgs?.size ?: 1 } +
                 fresh.sumOf { it.msgs?.size ?: 1 } + earlier.sumOf { it.msgs?.size ?: 1 }
-            val layers = FloatingCardAppearance.pileLayers(visibleCount)
-            if (front != null && front.id != "m:access" && layers > 0) {
+            val peekHeight = FloatingCardAppearance.outerPilePeekHeight(visibleCount)
+            if (front != null && front.id != "m:access" && peekHeight > 0) {
                 compact += Row("pile:peek", {
                     View(ctx).apply {
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -495,9 +495,8 @@ class NotifList(
                         isFocusable = false
                     }
                 }) { v ->
-                    // Reserve exactly the same space as before; FloatingPileRows
-                    // draws actual rounded rear silhouettes around the front card.
-                    v.layoutParams = LinearLayout.LayoutParams(-1, dp(FloatingCardAppearance.pilePeekHeight(visibleCount)))
+                    // Reserve a single, consistent outer rear extension.
+                    v.layoutParams = LinearLayout.LayoutParams(-1, dp(peekHeight))
                     container.invalidate()
                 }
             }

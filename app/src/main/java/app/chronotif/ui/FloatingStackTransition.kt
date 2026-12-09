@@ -40,7 +40,7 @@ internal class FloatingStackTransition(private val view: View,
     fun updateClosingPilePreview(rows: FloatingPileRows, viewportHeight: Int, scrollY: Int) {
         val tag = compactFrontTag
         val ready = collapseAnimator != null && tag != null && compactRearLayers > 0 &&
-            FloatingCascadeTiming.previewReady(compactHeight, viewportHeight, view.dp(48))
+            FloatingCascadeTiming.previewReady(compactHeight, viewportHeight, view.dp(64))
         rows.setClosingPreview(if (ready) tag else null, if (ready) compactRearLayers else 0,
             scrollY + viewportHeight - rows.top - rows.paddingBottom)
     }
@@ -339,6 +339,8 @@ internal class FloatingStackTransition(private val view: View,
 
 /** Delays are capped so a crowded viewport never makes the transition excessively long. */
 internal object FloatingCascadeTiming {
+    fun previewSpace(faceBottom: Int, limitBottom: Int): Boolean = faceBottom < limitBottom
+
     fun previewReady(target: Int, viewport: Int, lead: Int): Boolean =
         target > 0 && viewport >= target && viewport - target <= lead.coerceAtLeast(0)
 

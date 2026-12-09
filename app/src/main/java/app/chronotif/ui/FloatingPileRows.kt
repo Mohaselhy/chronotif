@@ -20,7 +20,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         val spacer = (0 until childCount).map { getChildAt(it) }.firstOrNull { it.tag == "pile:peek" }
             ?: return 0
         if (spacer.visibility != View.VISIBLE || spacer.height <= 0) return 0
-        return if (spacer.height >= context.dp(FloatingCardAppearance.pilePeekHeight(3))) 2 else 1
+        return 1
     }
 
     fun setClosingPreview(tag: Any?, count: Int, limitBottom: Int) {
@@ -33,12 +33,12 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
             is StackView -> next.card
             else -> null
         }
-        // Wait until the live card and its decoration actually fit within the
-        // current viewport. Never extend the window or draw over the fingerprint.
+        // Allow the single rear hint to enter progressively as space becomes
+        // available. The renderer clips to the actual live viewport.
         val faceBottom = if (next == null || face == null) Int.MAX_VALUE else
             next.top + if (face === next) next.height else face.bottom
         val fit = next?.takeIf {
-            faceBottom <= limitBottom - context.dp(FloatingCardAppearance.pilePeekHeight(count + 1))
+            FloatingCascadeTiming.previewSpace(faceBottom, limitBottom)
         }
         if (previewRow !== fit) {
             (previewRow as? StackView)?.suppressRearForClosingPreview(false)
@@ -53,8 +53,10 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     }
 
     override fun dispatchDraw(canvas: Canvas) {
-        drawRearCards(canvas)
+        // Compact and preview use the same single decoration. During collapse,
+        // draw the exposed rear hint last so another live row cannot hide it.
         super.dispatchDraw(canvas)
+        drawRearCards(canvas)
     }
 
     private fun drawRearCards(canvas: Canvas) {
@@ -71,7 +73,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
             }
             val left = (if (row === card) row.left else row.left + card.left).toFloat()
             val top = (if (row === card) row.top else row.top + card.top).toFloat()
-            rearCards.draw(canvas, card, left, top, previewLimit.toFloat(), previewCount)
+            rearCards.draw(canvas, card, left, top, previewLimit.toFloat(), previewCount, outerPile = true)
             return
         }
         val spacer = getChildAt(index)
@@ -84,8 +86,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         }
         val left = (if (row === card) row.left else row.left + card.left).toFloat()
         val top = (if (row === card) row.top else row.top + card.top).toFloat()
-        val count = if (spacer.height >= context.dp(FloatingCardAppearance.pilePeekHeight(3))) 2 else 1
-        rearCards.draw(canvas, card, left, top, spacer.bottom.toFloat(), count)
+        rearCards.draw(canvas, card, left, top, spacer.bottom.toFloat(), 1, outerPile = true)
     }
 }
 
@@ -97,7 +98,8 @@ internal class FloatingRearCards(private val context: Context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pal = Palette(context)
 
-    fun draw(canvas: Canvas, card: CardView, left: Float, top: Float, limitBottom: Float, count: Int) {
+    fun draw(canvas: Canvas, card: CardView, left: Float, top: Float, limitBottom: Float, count: Int,
+        outerPile: Boolean = false) {
         if (count !in 1..2 || card.width <= 0 || card.height <= 0 || card.pileRadius <= 0f) return
         val right = left + card.width
         val bottom = top + card.height
@@ -108,7 +110,8 @@ internal class FloatingRearCards(private val context: Context) {
 
         var offset = 0f
         for (layer in 0 until count) {
-            offset += context.dp(FloatingCardAppearance.pileLayerHeight(layer))
+            offset += context.dp(if (outerPile) FloatingCardAppearance.outerPilePeekHeight(2)
+                else FloatingCardAppearance.pileLayerHeight(layer))
             val inset = context.dp(FloatingCardAppearance.pileLayerInset(layer)).toFloat()
             bounds.set(left + inset, top + offset, right - inset, bottom + offset)
             if (bounds.width() <= 0f) return
@@ -118,14 +121,16 @@ internal class FloatingRearCards(private val context: Context) {
         }
 
         // Draw the visible portions only, avoiding dark overlaps through translucent
-        // cards. The real front card is drawn normally by LinearLayout afterwards.
+        // cards. For the outer pile the front outline is excluded even when
+        // painting after the live children; only the exposed extension is drawn.
         val saved = canvas.save()
         canvas.clipRect(left, bottom - radius, right, minOf(bottom + offset, limitBottom))
         canvas.clipOutPath(frontOutline)
         for (layer in count - 1 downTo 0) {
             val clip = canvas.save()
             if (layer == 1) canvas.clipOutPath(rearOutlines[0])
-            paint.color = FloatingGlass.pilePeekColour(FloatingGlass.text(pal.text), card.pileColour, layer)
+            val colour = FloatingGlass.pilePeekColour(FloatingGlass.text(pal.text), card.pileColour, layer)
+            paint.color = if (outerPile) FloatingCardAppearance.outerPileColour(colour) else colour
             canvas.drawPath(rearOutlines[layer], paint)
             canvas.restoreToCount(clip)
         }

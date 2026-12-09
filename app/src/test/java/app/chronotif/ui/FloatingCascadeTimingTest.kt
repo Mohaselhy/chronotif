@@ -5,6 +5,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
+    @Test fun singleOuterPileIsIndependentOfNotificationCountAndRetainsAlpha() {
+        assertEquals(0, FloatingCardAppearance.outerPilePeekHeight(1))
+        assertEquals(6, FloatingCardAppearance.outerPilePeekHeight(2))
+        assertEquals(6, FloatingCardAppearance.outerPilePeekHeight(10))
+        val original = 0x80303030.toInt()
+        val lighter = FloatingCardAppearance.outerPileColour(original)
+        assertEquals(original ushr 24, lighter ushr 24)
+        assertTrue((lighter and 255) > (original and 255))
+        assertTrue(FloatingCascadeTiming.previewSpace(100, 101))
+        assertTrue(!FloatingCascadeTiming.previewSpace(100, 100))
+    }
+
     @Test fun rearPreviewStartsOnlyInFinalViewportRange() {
         assertTrue(!FloatingCascadeTiming.previewReady(180, 229, 48))
         assertTrue(FloatingCascadeTiming.previewReady(180, 228, 48))
