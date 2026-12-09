@@ -354,12 +354,20 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             transition.updateDrag(distance)
         }
 
+        private fun releaseSwipe(e: MotionEvent, opening: Boolean): Boolean {
+            val vertical = if (opening) y - e.rawY else e.rawY - y
+            return FloatingCascadeTiming.releaseSwipe(vertical, e.rawX - x, slop,
+                e.eventTime - downTime, dp(22).toFloat(), dp(400).toFloat(), dp(3).toFloat())
+        }
+
         private fun claimDrag(e: MotionEvent, opening: Boolean): Boolean {
             if (!beginInteractive(opening)) return false
             interactive = true
             dragOpening = opening
             dragPointer = e.getPointerId(0)
-            dragDistance = 0f
+            // Distance is measured after touch slop; the first velocity
+            // sample must still include the initial physical travel.
+            dragDistance = -slop
             dragVelocity = 0f
             dragTime = downTime
             cancelSwipe()
@@ -638,7 +646,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     MotionEvent.ACTION_UP -> {
                         val dx = e.rawX - x
                         val dy = e.rawY - y
-                        val swipe = -dy > dp(32) && -dy > abs(dx)
+                        val swipe = if (mediaTouch) -dy > dp(32) && -dy > abs(dx)
+                            else releaseSwipe(e, true)
                         val tap = !moved && abs(dx) <= slop && abs(dy) <= slop &&
                             e.eventTime - downTime < ViewConfiguration.getLongPressTimeout()
                         collapsedTouch = false
@@ -665,6 +674,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     x = e.rawX; y = e.rawY
                     downTime = e.eventTime
                     readingGesture = hitsReadingBody(this, e)
+                    mediaTouch = hitsMedia(e)
                     atTop = !canScrollVertically(-1)
                     gesture = 0
                     single = true
@@ -676,7 +686,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 MotionEvent.ACTION_MOVE -> if (single && gesture == 0) {
                     val dy = e.rawY - y
                     if (expanded() && !readingGesture && atTop && dy > slop &&
-                        dy > abs(e.rawX - x) && !hitsMedia(e)) {
+                        dy > abs(e.rawX - x) && !mediaTouch) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
                         super.dispatchTouchEvent(cancel)
@@ -687,11 +697,25 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         gesture = -1
                     }
                 }
-                MotionEvent.ACTION_UP -> if (gesture != 0) {
-                    val action = gesture
-                    gesture = 0
-                    if (action < 0 && e.rawY - y > dp(48)) close()
-                    return true
+                MotionEvent.ACTION_UP -> {
+                    if (gesture != 0) {
+                        val action = gesture
+                        gesture = 0
+                        if (action < 0 && releaseSwipe(e, false)) close()
+                        return true
+                    }
+                    // A short, fast DOWN-to-UP gesture can skip an eligible
+                    // MOVE entirely. Preserve media and internal reading taps.
+                    if (single && atTop && !readingGesture && !mediaTouch &&
+                        releaseSwipe(e, false)) {
+                        val cancel = MotionEvent.obtain(e)
+                        cancel.action = MotionEvent.ACTION_CANCEL
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        single = false
+                        close()
+                        return true
+                    }
                 }
             }
             return if (gesture != 0) true else super.dispatchTouchEvent(e)

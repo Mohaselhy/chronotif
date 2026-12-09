@@ -148,7 +148,8 @@ internal class FloatingStackTransition(private val view: View,
         }
         val advance = !cancelled && FloatingCascadeTiming.commitDrag(session.progress,
             session.distance, velocity, session.full - session.compact,
-            view.dp(12).toFloat(), view.dp(32).toFloat(), view.dp(650).toFloat())
+            view.dp(8).toFloat(), view.dp(22).toFloat(), view.dp(400).toFloat(),
+            view.dp(3).toFloat())
         val goal = if (advance) 1f else 0f
         val finalExpanded = if (session.opening) advance else !advance
         session.settling = true
@@ -569,14 +570,26 @@ internal object FloatingCascadeTiming {
     // Release earlier in either direction, especially for tall piles. Keep
     // the measured finger-to-height mapping unchanged while the finger is down.
     fun commitDrag(progress: Float, distance: Float, velocity: Float, travel: Int,
-        minDistance: Float, maxDistance: Float, flingVelocity: Float): Boolean {
-        val threshold = (travel.coerceAtLeast(0) * .22f)
+        minDistance: Float, maxDistance: Float, flingVelocity: Float,
+        minFlickDistance: Float): Boolean {
+        val threshold = (travel.coerceAtLeast(0) * .16f)
             .coerceIn(minDistance, maxOf(minDistance, maxDistance))
         return when {
             velocity <= -flingVelocity -> false
-            distance >= minDistance && velocity >= flingVelocity -> true
+            distance >= minFlickDistance && velocity >= flingVelocity -> true
             else -> progress >= 1f || distance >= threshold
         }
+    }
+
+    // A very quick flick may have no MOVE event beyond touch slop before UP.
+    // Use the same direction/intent policy for the legacy release path.
+    fun releaseSwipe(vertical: Float, horizontal: Float, slop: Float, elapsedMs: Long,
+        maxDistance: Float, flingVelocity: Float, minFlickDistance: Float): Boolean {
+        if (vertical <= slop || vertical <= kotlin.math.abs(horizontal)) return false
+        val distance = vertical - slop
+        val velocity = vertical * 1000f / elapsedMs.coerceAtLeast(1L)
+        return distance >= maxDistance ||
+            (distance >= minFlickDistance && velocity >= flingVelocity)
     }
 
     fun collapseHeight(start: Int, target: Int, fraction: Float): Int =
