@@ -90,16 +90,17 @@ object Act {
      * Do not add privileges, cross profiles, or send authentication-required actions.
      */
     fun canRunFloatingAction(context: Context, e: Entry, a: Notification.Action): Boolean =
-        floatingActionEligible(context, e, a)
+        floatingActionBlock(context, e, a) == null
 
-    private fun floatingActionEligible(context: Context, e: Entry, a: Notification.Action): Boolean {
+    internal fun floatingActionBlock(context: Context, e: Entry, a: Notification.Action):
+        app.chronotif.core.FloatingActionPolicy.Block? {
         if (Build.VERSION.SDK_INT < 31 || e.isSample ||
             !LockPolicy.allowsFloatingCards(context) ||
             LockPolicy.visibility(context, e) != LockPolicy.Vis.SHOW)
-            return false
+            return app.chronotif.core.FloatingActionPolicy.Block.SYSTEM
         val pi = a.actionIntent
         val km = context.getSystemService(android.app.KeyguardManager::class.java)
-        val reason = app.chronotif.core.FloatingActionPolicy.block(
+        return app.chronotif.core.FloatingActionPolicy.block(
             sameProfile = e.sbn.user == android.os.Process.myUserHandle(),
             requiresAuthentication = a.isAuthenticationRequired,
             hasRemoteInput = !a.remoteInputs.isNullOrEmpty() || !a.dataOnlyRemoteInputs.isNullOrEmpty(),
@@ -117,7 +118,6 @@ object Act {
                 service = pi != null && pi.isService,
             ),
         )
-        return reason == null
     }
 
     /** Send the existing background action without lending activity-launch privileges. */
