@@ -12,6 +12,13 @@ class FloatingActionPolicyTest {
         knownBenignAction: Boolean = false) =
         FloatingActionPolicy.block(sameProfile, auth, reply, intent, creator, background, media, secure, knownBenignAction)
 
+    @Test fun nativeUnlockRoutingUsesPlatformMetadataAndEligibility() {
+        assertTrue(FloatingActionPolicy.useNativeUnlock(true, true))
+        assertFalse(FloatingActionPolicy.useNativeUnlock(false, true))
+        assertFalse(FloatingActionPolicy.useNativeUnlock(true, false))
+        assertFalse(FloatingActionPolicy.useNativeUnlock(false, false))
+    }
+
     @Test fun ordinaryExternalActionOnSecureLockRemainsSystemOnly() =
         assertEquals(Block.LOCAL_POLICY, block())
 
