@@ -287,7 +287,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     // Other cards retain the original strict Entry identity.
     internal fun swipeIdentity(): Pair<String, Any?> {
         val e = entry
-        return id to if (e?.kind == app.chronotif.core.Kind.RUNNING) e.key else e
+        return id to if (e?.kind == Kind.RUNNING) e.key else e
     }
     internal fun setDepthPressed(pressed: Boolean) { depthEffect?.pressed(pressed) }
     internal fun cancelHeightMorph() {
