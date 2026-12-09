@@ -586,6 +586,17 @@ internal object FloatingCascadeTiming {
     fun collapseEdgeAvailable(listCanScrollBack: Boolean, bodyCanScrollBack: Boolean): Boolean =
         !listCanScrollBack && !bodyCanScrollBack
 
+    fun collapseFromPosition(header: Boolean, listCanScrollBack: Boolean,
+        bodyCanScrollBack: Boolean): Boolean =
+        !bodyCanScrollBack && (header || collapseEdgeAvailable(listCanScrollBack, bodyCanScrollBack))
+
+    fun directFoldFlick(vertical: Float, horizontal: Float, pileSlop: Float,
+        normalSlop: Float, velocity: Float, minTravel: Float, maxTravel: Float,
+        minVelocity: Float): Boolean =
+        verticalIntent(vertical, horizontal, pileSlop, normalSlop) &&
+            vertical - pileSlop >= minTravel && vertical <= maxTravel &&
+            velocity >= minVelocity
+
     fun verticalIntent(vertical: Float, horizontal: Float, pileSlop: Float,
         normalSlop: Float): Boolean {
         if (vertical <= pileSlop) return false
