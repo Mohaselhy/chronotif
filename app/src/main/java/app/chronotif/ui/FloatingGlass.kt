@@ -11,7 +11,8 @@ internal object FloatingGlass {
     fun backgroundRgb(): Int? = FloatingCardAppearance.rgb(Prefs.floatingBackgroundColour)
     private fun customRgb(): Int? = backgroundRgb() ?: FloatingCardAppearance.rgb(Prefs.floatingGlassColour)
 
-    fun solidColour(fallback: Int): Int = if (Prefs.floatingSamsungStyle) 0xFF2F2F2F.toInt()
+    fun solidColour(fallback: Int): Int = if (Prefs.floatingSamsungStyle)
+        FloatingCardAppearance.samsungSurface(backgroundRgb() ?: 0x2F2F2F, Prefs.floatingSamsungOpacity)
         else FloatingCardAppearance.surfaceColour(fallback, backgroundRgb())
 
     fun text(default: Int): Int {
@@ -53,7 +54,8 @@ internal object FloatingGlass {
     fun pilePeekColour(fg: Int, fallback: Int, layer: Int = 0): Int {
         val strength = if (layer == 0) 100 else 80
         backgroundRgb()?.let { rgb ->
-            val alpha = if (Prefs.floatingCardShape == 3) surfaceAlpha() else fallback ushr 24
+            val alpha = if (Prefs.floatingSamsungStyle) FloatingCardAppearance.opacityAlpha(Prefs.floatingSamsungOpacity)
+                else if (Prefs.floatingCardShape == 3) surfaceAlpha() else fallback ushr 24
             val tint = FloatingCardAppearance.customRearRgb(rgb, layer)
             return FloatingCardAppearance.withOpacity((alpha shl 24) or tint, strength)
         }

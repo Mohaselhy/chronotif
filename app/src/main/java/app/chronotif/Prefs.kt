@@ -633,18 +633,38 @@ object Prefs {
         get() = sp.getBoolean("floating_samsung_style", false)
         set(v) = sp.edit().putBoolean("floating_samsung_style", v).apply()
 
+    var floatingSamsungLight: Boolean
+        get() = sp.getBoolean("floating_samsung_light", false)
+        set(v) = sp.edit().putBoolean("floating_samsung_light", v).apply()
+
+    var floatingSamsungBackground: String
+        get() = sp.getString("floating_samsung_background", "auto") ?: "auto"
+        set(v) = sp.edit().putString("floating_samsung_background", v).apply()
+
+    var floatingSamsungOpacity: Int
+        get() = sp.getInt("floating_samsung_opacity", 100).coerceIn(0, 100)
+        set(v) = sp.edit().putInt("floating_samsung_opacity", v.coerceIn(0, 100)).apply()
+
+    var floatingSamsungText: String
+        get() = sp.getString("floating_samsung_text", "auto") ?: "auto"
+        set(v) = sp.edit().putString("floating_samsung_text", v).apply()
+
     var floatingCardShape: Int
         get() = if (floatingSamsungStyle) 2 else sp.getInt("floating_card_shape", 0).coerceIn(0, 3)
         set(v) = sp.edit().putInt("floating_card_shape", v.coerceIn(0, 3)).apply()
 
     /** Automatic or a custom RGB background shared by all floating card shapes. */
     var floatingBackgroundColour: String
-        get() = if (floatingSamsungStyle) "#2F2F2F" else sp.getString("floating_background_colour", "auto") ?: "auto"
+        get() = if (floatingSamsungStyle) (floatingSamsungBackground.takeUnless { it.equals("auto", true) }
+            ?: if (floatingSamsungLight) "#F2F2F2" else "#2F2F2F")
+            else sp.getString("floating_background_colour", "auto") ?: "auto"
         set(v) = sp.edit().putString("floating_background_colour", v).apply()
 
     /** Automatic or an opaque #RRGGBB colour, local to floating notification text. */
     var floatingTextColour: String
-        get() = if (floatingSamsungStyle) "#E5E5E5" else sp.getString("floating_text_colour", "auto") ?: "auto"
+        get() = if (floatingSamsungStyle) (floatingSamsungText.takeUnless { it.equals("auto", true) }
+            ?: if (!floatingSamsungLight && floatingSamsungBackground.equals("auto", true)) "#E5E5E5" else "auto")
+            else sp.getString("floating_text_colour", "auto") ?: "auto"
         set(v) = sp.edit().putString("floating_text_colour", v).apply()
 
     var floatingGlassIntensity: Int
@@ -675,6 +695,8 @@ object Prefs {
 
     fun resetFloatingAppearance() {
         sp.edit().putBoolean("floating_samsung_style", false).putInt("floating_card_shape", 0)
+            .putBoolean("floating_samsung_light", false).putString("floating_samsung_background", "auto")
+            .putInt("floating_samsung_opacity", 100).putString("floating_samsung_text", "auto")
             .putInt("floating_card_font", 15).putInt("floating_action_gap", 16)
             .putString("floating_text_colour", "auto").putString("floating_background_colour", "auto")
             .putInt("floating_glass_intensity", 50).putInt("floating_glass_tint", 0)

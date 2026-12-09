@@ -49,6 +49,13 @@ class FloatingCardAppearanceTest {
         assertEquals(0, FloatingCardAppearance.opacityAlpha(-1))
         assertEquals(255, FloatingCardAppearance.opacityAlpha(110))
     }
+    @Test fun samsungSurfacePreservesOriginalDarkAndUsesIndependentAlpha() {
+        assertEquals(0xFF2F2F2F.toInt(), FloatingCardAppearance.samsungSurface(0x2F2F2F, 100))
+        assertEquals(0xFFF2F2F2.toInt(), FloatingCardAppearance.samsungSurface(0xF2F2F2, 100))
+        assertEquals(0x80A6D5FF.toInt(), FloatingCardAppearance.samsungSurface(0xA6D5FF, 50))
+        assertEquals(0x00F2F2F2, FloatingCardAppearance.samsungSurface(0xF2F2F2, 0))
+    }
+
     @Test fun opacityMigrationAndFontAlpha() {
         assertEquals(85, FloatingCardAppearance.displayedOpacity(-1, 50))
         assertEquals(0, FloatingCardAppearance.displayedOpacity(0, 50))
