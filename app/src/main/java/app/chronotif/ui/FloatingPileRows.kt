@@ -7,9 +7,59 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.widget.LinearLayout
+import android.view.View
+import android.graphics.Rect
+import android.graphics.Typeface
+import android.util.TypedValue
 
 /** Floating list container. Outer counts are real rows; inner group silhouettes remain local. */
 internal class FloatingPileRows(context: Context) : LinearLayout(context)
+
+/** Draw the actual numeral's ink bounds at the circle's geometric centre. */
+internal class OuterCountBadgeView(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ink = Rect()
+    private var label = ""
+    private var textSizeSp = 11f
+
+    init {
+        isClickable = false
+        isFocusable = false
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    fun bind(count: Int) {
+        val next = count.toString()
+        if (label == next) return
+        label = next
+        textSizeSp = FloatingCardAppearance.outerBadgeTextSize(count)
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (width <= 0 || height <= 0 || label.isEmpty()) return
+        val cx = width / 2f
+        val cy = height / 2f
+        val radius = minOf(cx, cy)
+        paint.color = 0xFFFF4148.toInt()
+        canvas.drawCircle(cx, cy, radius, paint)
+        paint.color = 0xFF000000.toInt()
+        paint.typeface = Typeface.DEFAULT_BOLD
+        paint.textAlign = Paint.Align.LEFT
+        paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
+            textSizeSp, resources.displayMetrics)
+        paint.getTextBounds(label, 0, label.length, ink)
+        val limit = radius * 1.6f
+        val extent = maxOf(ink.width(), ink.height()).toFloat()
+        if (extent > limit && extent > 0f) {
+            paint.textSize *= limit / extent
+            paint.getTextBounds(label, 0, label.length, ink)
+        }
+        canvas.drawText(label, FloatingCardAppearance.centerInk(cx, ink.left, ink.right),
+            FloatingCardAppearance.centerInk(cy, ink.top, ink.bottom), paint)
+    }
+}
 
 /** Same non-overlapping rounded silhouettes for compact piles and expanded-list groups. */
 internal class FloatingRearCards(private val context: Context) {

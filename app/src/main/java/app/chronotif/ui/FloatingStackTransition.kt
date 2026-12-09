@@ -80,14 +80,12 @@ internal class FloatingStackTransition(private val view: View,
                 interpolator = DecelerateInterpolator(1.5f)
             }
             collapseAnimator = animation
-            // The easing curve has a long, nearly stationary tail. Commit the
-            // real compact layout when only a small final distance remains.
-            // The compact count badge is bound in that same transaction.
-            val tolerance = view.dp(12).coerceAtLeast(1)
-            fun commitCompact(stopClock: Boolean) {
+            // The former early handoff skipped the last pixels of travel.
+            // Keep the same clock and live anchor until the exact compact
+            // viewport has been laid out and presented; then swap layouts.
+            fun commitCompact() {
                 if (generation != token || collapseAnimator !== animation) return
                 collapseAnimator = null
-                if (stopClock) animation.cancel()
                 if (current()) {
                     change()
                     setCollapseCap(null)
@@ -98,17 +96,24 @@ internal class FloatingStackTransition(private val view: View,
                 if (collapseAnimator !== animation || generation != token || !view.isAttachedToWindow) return@addUpdateListener
                 if (!current()) return@addUpdateListener
                 val next = FloatingCascadeTiming.collapseHeight(start, target, it.animatedValue as Float)
-                if (FloatingCascadeTiming.compactReady(start, target, next, tolerance)) {
-                    // One transaction: switch to the compact row and count badge.
-                    commitCompact(true)
-                } else if (next != last) {
+                if (next != last) {
                     last = next
                     setCollapseCap(next)
                 }
             }
             animation.addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(a: Animator) {
-                    commitCompact(false)
+                    if (generation != token || collapseAnimator !== animation) return
+                    setCollapseCap(target)
+                    // A layout request is asynchronous. Keep closingScrollY
+                    // active through the terminal measured frame. The next
+                    // frame can replace it with the real compact rows.
+                    beforeDraw {
+                        if (current() && collapseAnimator === animation) {
+                            view.postOnAnimation { commitCompact() }
+                        } else commitCompact()
+                    }
+                    view.requestLayout()
                 }
             })
             setCollapseCap(start)

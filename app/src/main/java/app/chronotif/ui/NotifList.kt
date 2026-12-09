@@ -490,17 +490,7 @@ class NotifList(
                         isClickable = false
                         isFocusable = false
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                        addView(TextView(ctx).apply {
-                            gravity = Gravity.CENTER
-                            includeFontPadding = false
-                            setTextColor(0xFF000000.toInt())
-                            setTypeface(typeface, android.graphics.Typeface.BOLD)
-                            background = Ui.rounded(0xFFFF4148.toInt(),
-                                dp(FloatingCardAppearance.OUTER_BADGE_SIZE).toFloat() / 2f)
-                            isClickable = false
-                            isFocusable = false
-                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                        }, android.widget.FrameLayout.LayoutParams(
+                        addView(OuterCountBadgeView(ctx), android.widget.FrameLayout.LayoutParams(
                             dp(FloatingCardAppearance.OUTER_BADGE_SIZE),
                             dp(FloatingCardAppearance.OUTER_BADGE_SIZE),
                             Gravity.LEFT or Gravity.TOP).apply { leftMargin = dp(10) })
@@ -508,9 +498,8 @@ class NotifList(
                 }) { v ->
                     v.layoutParams = LinearLayout.LayoutParams(-1, dp(
                         FloatingCardAppearance.OUTER_BADGE_SIZE + FloatingCardAppearance.OUTER_BADGE_GAP))
-                    val badge = (v as android.widget.FrameLayout).getChildAt(0) as TextView
-                    badge.text = visibleCount.toString()
-                    badge.setTextSize(FloatingCardAppearance.outerBadgeTextSize(visibleCount))
+                    val badge = (v as android.widget.FrameLayout).getChildAt(0) as OuterCountBadgeView
+                    badge.bind(visibleCount)
                 }
             }
             if (front != null) compact += front
