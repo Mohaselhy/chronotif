@@ -630,6 +630,16 @@ internal object FloatingCascadeTiming {
             (distance >= minFlickDistance && velocity >= flingVelocity)
     }
 
+    // A recognized flick must not be undone merely because UP has zero
+    // velocity or a small coordinate wobble. Deliberate retreat still cancels.
+    fun retainCommit(accepted: Boolean, qualifies: Boolean, travel: Float,
+        peak: Float, reversalDistance: Float, slop: Float): Boolean {
+        if (accepted) {
+            return !(peak - travel >= reversalDistance && travel <= slop)
+        }
+        return qualifies
+    }
+
     // Only downward motion at BOTH top edges can transfer from reading
     // into the outer collapse gesture.
     fun collapseEdgeAvailable(listCanScrollBack: Boolean, bodyCanScrollBack: Boolean): Boolean =
