@@ -7,12 +7,28 @@ package app.chronotif.core
 internal object FloatingActionPolicy {
     enum class Block { PROFILE, SYSTEM, UNAVAILABLE, LOCAL_POLICY }
 
+    /** Gmail's original read action may continue after native authentication
+     * rather than require a second tap in the shade. Direct eligibility is unchanged. */
+    fun gmailReadHandoff(packageName: String, markAsRead: Boolean, title: String): Boolean =
+        packageName == "com.google.android.gm" &&
+            (markAsRead || title.trim().equals("Mark as read", ignoreCase = true))
+
+    fun useNativeUnlock(platformNeedsUnlock: Boolean, eligibleAfterUnlock: Boolean,
+        gmailReadHandoff: Boolean = false): Boolean =
+        eligibleAfterUnlock && (platformNeedsUnlock || gmailReadHandoff)
+
     /** Narrow scope for user-tapped, app-authored actions demonstrated in the native shade.
-     * Titles alone never qualify. All independent profile/authentication/creator guards still apply.
+     * Gmail's specific read label is accepted when its semantic hint is missing.
+     * ClearSMS's original Delete action is an explicit broadcast; only its exact
+     * package, label and broadcast type qualify for the existing action path.
+     * The caller still checks profile, visibility, authentication, creator and intent type.
      */
     fun knownBenignAction(packageName: String, markAsRead: Boolean, title: String,
-        ongoing: Boolean, service: Boolean): Boolean =
+        ongoing: Boolean, service: Boolean, broadcast: Boolean = false): Boolean =
         markAsRead ||
+            gmailReadHandoff(packageName, markAsRead, title) ||
+            (packageName == "app.clearsms" && broadcast &&
+                title.trim().equals("Delete", ignoreCase = true)) ||
             (packageName == "com.termux" && ongoing && service && title == "Exit")
 
     fun block(sameProfile: Boolean, requiresAuthentication: Boolean, hasRemoteInput: Boolean,
