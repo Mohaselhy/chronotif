@@ -72,26 +72,37 @@ internal class FloatingStackTransition(private val view: View,
                 interpolator = DecelerateInterpolator(1.5f)
             }
             collapseAnimator = animation
+            // The easing curve has a long, nearly stationary tail. Commit the
+            // real compact layout when only its small final decoration-sized
+            // distance remains, rather than leave expanded labels on screen.
+            val tolerance = view.dp(8).coerceAtLeast(1)
+            fun commitCompact(stopClock: Boolean) {
+                if (generation != token || collapseAnimator !== animation) return
+                collapseAnimator = null
+                if (stopClock) animation.cancel()
+                if (current()) {
+                    change()
+                    setCollapseCap(null)
+                    if (current()) finished()
+                } else setCollapseCap(null)
+            }
             animation.addUpdateListener {
                 if (collapseAnimator !== animation || generation != token || !view.isAttachedToWindow) return@addUpdateListener
                 if (!current()) return@addUpdateListener
                 val next = FloatingCascadeTiming.collapseHeight(start, target, it.animatedValue as Float)
-                if (next != last) {
+                if (FloatingCascadeTiming.compactReady(start, target, next, tolerance)) {
+                    // One transaction: remove section headers and create the
+                    // existing pile:peek decoration together. Do not draw a
+                    // final expanded-only frame at the compact height.
+                    commitCompact(true)
+                } else if (next != last) {
                     last = next
                     setCollapseCap(next)
                 }
             }
             animation.addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(a: Animator) {
-                    if (generation != token || collapseAnimator !== animation) return
-                    collapseAnimator = null
-                    if (current()) {
-                        // Switch to actual compact rows and clear the cap in
-                        // one UI transaction, with no additional animator.
-                        change()
-                        setCollapseCap(null)
-                        if (current()) finished()
-                    } else setCollapseCap(null)
+                    commitCompact(false)
                 }
             })
             setCollapseCap(start)
@@ -283,6 +294,14 @@ internal class FloatingStackTransition(private val view: View,
 
 /** Delays are capped so a crowded viewport never makes the transition excessively long. */
 internal object FloatingCascadeTiming {
+    fun compactReady(start: Int, target: Int, next: Int, tolerance: Int): Boolean {
+        val travel = (start - target).coerceAtLeast(0)
+        // Cap the early handoff at 10% of travel and the small pixel tolerance.
+        // Short transitions still run essentially to their natural endpoint.
+        val allowed = minOf(tolerance.coerceAtLeast(0), travel / 10)
+        return next <= target + allowed
+    }
+
     // No scrolling until the row's compact bottom inset would be clipped.
     fun anchorScrollY(rowTop: Int, bottomInset: Int, viewportHeight: Int, maxScroll: Int): Int =
         (rowTop + bottomInset - viewportHeight).coerceIn(0, maxScroll.coerceAtLeast(0))

@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13i"
+                versionNameSuffix = "-custom-stage13j"
             }
             isMinifyEnabled = true
             isShrinkResources = true
@@ -168,7 +168,7 @@ androidComponents {
     // main already ran from the Gradle build cache (build.yml).
     onVariants(selector().withBuildType("release")) { variant ->
         if (customRelease && nightlyBuild == null) {
-            variant.outputs.forEach { it.versionCode.set(android.defaultConfig.versionCode!! + 80) }
+            variant.outputs.forEach { it.versionCode.set(android.defaultConfig.versionCode!! + 81) }
         }
         if (nightlyBuild != null) {
             val stable = android.defaultConfig
