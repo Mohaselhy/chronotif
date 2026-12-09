@@ -653,8 +653,9 @@ class CardView(context: Context, private val cb: CardCallbacks,
             Act.canRunFloatingAction(context, e, a)) null
             else if (UnlockActionActivity.eligibleAction(e, a)) R.string.floating_action_unlock_label
             else R.string.floating_action_system_label
-        val label = if (restriction != null && originalLabel != null)
-            context.getString(restriction, originalLabel) else originalLabel
+        // Keep the original app label. The native-authentication marker is
+        // visual only; execution uses the unchanged Stage 13X policy.
+        val label = originalLabel
         val click = OnClickListener { cb.onAction(e, id, index) }
         val chip: View = if (label != null) {
             Ui.text(context, if (inlineLockDetails) cardFont(14f).coerceAtMost(18f) else 14f,
@@ -685,6 +686,35 @@ class CardView(context: Context, private val cb: CardCallbacks,
             chip.contentDescription = context.getString(restriction, originalLabel ?: "")
         }
         chip.setOnClickListener(click)
+        if (restriction == R.string.floating_action_unlock_label) {
+            val marker = context.getDrawable(android.R.drawable.ic_lock_lock)?.mutate()?.apply {
+                setTint(cardText(pal.text))
+                setBounds(0, 0, dp(9), dp(9))
+            }
+            if (marker != null) {
+                if (chip is android.widget.TextView) {
+                    chip.compoundDrawablePadding = dp(2)
+                    chip.setCompoundDrawablesRelative(null, null, marker, null)
+                } else {
+                    // A native icon-only button keeps its original icon and
+                    // click target, with a passive miniature lock in the corner.
+                    return FrameLayout(context).apply {
+                        addView(chip, FrameLayout.LayoutParams(-1, -1))
+                        addView(ImageView(context).apply {
+                            setImageDrawable(marker)
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                            isClickable = false
+                            isFocusable = false
+                        }, FrameLayout.LayoutParams(dp(9), dp(9), Gravity.TOP or Gravity.END).apply {
+                            topMargin = dp(4)
+                            marginEnd = dp(4)
+                        })
+                        minimumHeight = chip.minimumHeight
+                    }
+                }
+            }
+        }
         return chip
     }
 
