@@ -653,8 +653,10 @@ class CardView(context: Context, private val cb: CardCallbacks,
             Act.canRunFloatingAction(context, e, a)) null
             else if (UnlockActionActivity.eligibleAction(e, a)) R.string.floating_action_unlock_label
             else R.string.floating_action_system_label
-        val label = if (restriction != null && originalLabel != null)
-            context.getString(restriction, originalLabel) else originalLabel
+        // Keep the app's original visible label, as in the native shade.
+        // Accessibility still announces the restriction; an explicit unlock
+        // requirement gets a small lock rather than changing the button name.
+        val label = originalLabel
         val click = OnClickListener { cb.onAction(e, id, index) }
         val chip: View = if (label != null) {
             Ui.text(context, if (inlineLockDetails) cardFont(14f).coerceAtMost(18f) else 14f,
@@ -683,6 +685,15 @@ class CardView(context: Context, private val cb: CardCallbacks,
         chip.background = Ui.pressable(actionSurface(), dp(if (inlineLockDetails) 20 else 17).toFloat(), pal.ripple)
         if (restriction != null) {
             chip.contentDescription = context.getString(restriction, originalLabel ?: "")
+            if (chip is android.widget.TextView && Act.needsUnlock(a) &&
+                restriction == R.string.floating_action_unlock_label) {
+                val lock = context.getDrawable(android.R.drawable.ic_lock_lock)?.mutate()?.apply {
+                    setTint(cardText(pal.text))
+                    setBounds(0, 0, dp(12), dp(12))
+                }
+                chip.compoundDrawablePadding = dp(3)
+                chip.setCompoundDrawablesRelative(null, null, lock, null)
+            }
         }
         chip.setOnClickListener(click)
         return chip
