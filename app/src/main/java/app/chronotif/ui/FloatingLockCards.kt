@@ -337,19 +337,29 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
     override fun requestActionUnlock(e: app.chronotif.Entry, action: android.app.Notification.Action, index: Int) {
         if (!allowed() || LockPolicy.visibility(service, e) != LockPolicy.Vis.SHOW) return
-        // Native authentication for a single explicitly tapped action, never
-        // replay it while locked. Remote input and unsupported creators use SystemUI.
-        if (UnlockActionActivity.request(service, e, action, index)) {
+        // Chronotif's direct-action policy is unchanged. If a background
+        // action is not eligible here, let the native shade make its own
+        // authorization decision instead of forcing an extra unlock first.
+        // The user must explicitly tap the original system button.
+        fun openSystemPanel(): Boolean {
+            if (!service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)) return false
+            hideAll()
+            Toast.makeText(service, R.string.floating_action_continue_in_system, Toast.LENGTH_SHORT).show()
+            return true
+        }
+
+        val canAuthenticate = UnlockActionActivity.eligibleAction(e, action)
+        val nativeFirst = !canAuthenticate || !app.chronotif.Act.needsUnlock(action)
+        if (nativeFirst && openSystemPanel()) return
+
+        // Native authentication remains mandatory for actions handled here
+        // that are not eligible for direct execution. No auto-clicking SystemUI.
+        if (canAuthenticate && UnlockActionActivity.request(service, e, action, index)) {
             hideAll()
             return
         }
-        // If authentication handoff is unavailable, leave the action to SystemUI.
-        // No automatic clicks or confirmation.
-        if (service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)) {
-            hideAll()
-        } else {
-            Toast.makeText(service, R.string.floating_action_system_only, Toast.LENGTH_SHORT).show()
-        }
+        if (!nativeFirst && openSystemPanel()) return
+        Toast.makeText(service, R.string.floating_action_system_only, Toast.LENGTH_SHORT).show()
     }
     override fun guarded(action: () -> Unit) {
         // Leave the lock screen and its cards unchanged; no authentication prompt.
