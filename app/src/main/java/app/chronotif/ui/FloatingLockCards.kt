@@ -572,6 +572,19 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             return null
         }
 
+        private fun hitsRunningLabel(e: MotionEvent): Boolean {
+            val rows = getChildAt(0) as? LinearLayout ?: return false
+            val at = IntArray(2)
+            for (i in 0 until rows.childCount) {
+                val child = rows.getChildAt(i)
+                if (!child.isShown || !FloatingRunningSection.isSectionRow(child.tag)) continue
+                child.getLocationOnScreen(at)
+                if (e.rawX >= at[0] && e.rawX < at[0] + child.width &&
+                    e.rawY >= at[1] && e.rawY < at[1] + child.height) return true
+            }
+            return false
+        }
+
         private fun bodyCanScrollBack(): Boolean {
             val body = readingBody ?: return false
             return body.isAttachedToWindow && body.ownsReadingGesture() &&
@@ -742,8 +755,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     readingGesture = readingBody != null
                     mediaTouch = hitsMedia(e)
                     val card = hitCard(this, e)
-                    startedOnCard = card != null
-                    headerDrag = card?.isFloatingHeaderTouch(e.rawX, e.rawY) == true &&
+                    val runningLabel = hitsRunningLabel(e)
+                    startedOnCard = card != null || runningLabel
+                    headerDrag = (runningLabel ||
+                        card?.isFloatingHeaderTouch(e.rawX, e.rawY) == true) &&
                         !readingGesture && !mediaTouch
                     startX = e.rawX
                     startY = e.rawY
