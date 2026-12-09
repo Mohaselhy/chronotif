@@ -97,6 +97,27 @@ class FloatingActionPolicyTest {
         assertEquals(Block.UNAVAILABLE, block(intent = false, knownBenignAction = gmailRead))
     }
 
+    @Test fun clearSmsDeleteOnlyMatchesExactAppActionAndBroadcast() {
+        fun known(pkg: String = "app.clearsms", title: String = "Delete",
+            broadcast: Boolean = true) =
+            FloatingActionPolicy.knownBenignAction(pkg, false, title, false, false, broadcast)
+        val delete = known()
+        assertTrue(delete)
+        assertTrue(known(title = "DELETE"))
+        assertFalse(known(pkg = "com.google.android.gm"))
+        assertFalse(known(pkg = "example.other"))
+        assertFalse(known(title = "Delete all"))
+        assertFalse(known(title = "Block"))
+        assertFalse(known(broadcast = false))
+        assertNull(block(knownBenignAction = delete))
+        assertEquals(Block.SYSTEM, block(auth = true, knownBenignAction = delete))
+        assertEquals(Block.SYSTEM, block(reply = true, knownBenignAction = delete))
+        assertEquals(Block.SYSTEM, block(background = false, knownBenignAction = delete))
+        assertEquals(Block.SYSTEM, block(creator = false, knownBenignAction = delete))
+        assertEquals(Block.PROFILE, block(sameProfile = false, knownBenignAction = delete))
+        assertEquals(Block.UNAVAILABLE, block(intent = false, knownBenignAction = delete))
+    }
+
     @Test fun exhaustivePolicyMatrixPreservesAllIndependentGuards() {
         for (mask in 0 until 512) {
             fun bit(n: Int) = mask and (1 shl n) != 0
