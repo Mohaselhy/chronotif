@@ -118,6 +118,24 @@ class FloatingActionPolicyTest {
         assertEquals(Block.UNAVAILABLE, block(intent = false, knownBenignAction = delete))
     }
 
+    @Test fun whatsAppReplyComposerRequiresActualTextActionAndIndependentGuards() {
+        fun eligible(pkg: String = "com.whatsapp", text: Boolean = true,
+            noData: Boolean = true, mutable: Boolean = true, background: Boolean = true,
+            sameProfile: Boolean = true, sameCreator: Boolean = true) =
+            FloatingActionPolicy.whatsAppReplyCandidate(pkg, text, noData,
+                mutable, background, sameProfile, sameCreator)
+        assertTrue(eligible())
+        assertFalse(eligible(pkg = "example.other"))
+        assertFalse(eligible(text = false))
+        assertFalse(eligible(noData = false))
+        assertFalse(eligible(mutable = false))
+        assertFalse(eligible(background = false))
+        assertFalse(eligible(sameProfile = false))
+        assertFalse(eligible(sameCreator = false))
+        // This is not an exception to the plain locked-action policy.
+        assertEquals(Block.SYSTEM, block(reply = true, knownBenignAction = true))
+    }
+
     @Test fun exhaustivePolicyMatrixPreservesAllIndependentGuards() {
         for (mask in 0 until 512) {
             fun bit(n: Int) = mask and (1 shl n) != 0
