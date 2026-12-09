@@ -18,11 +18,13 @@ internal object FloatingActionPolicy {
         eligibleAfterUnlock && (platformNeedsUnlock || gmailReadHandoff)
 
     /** Narrow scope for user-tapped, app-authored actions demonstrated in the native shade.
-     * Titles alone never qualify. All independent profile/authentication/creator guards still apply.
+     * Gmail's specific read label is accepted when its semantic hint is missing.
+     * The caller still checks profile, visibility, authentication, creator and intent type.
      */
     fun knownBenignAction(packageName: String, markAsRead: Boolean, title: String,
         ongoing: Boolean, service: Boolean): Boolean =
         markAsRead ||
+            gmailReadHandoff(packageName, markAsRead, title) ||
             (packageName == "com.termux" && ongoing && service && title == "Exit")
 
     fun block(sameProfile: Boolean, requiresAuthentication: Boolean, hasRemoteInput: Boolean,
