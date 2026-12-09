@@ -52,6 +52,16 @@ internal object FloatingCardAppearance {
     fun shadowGutter(depth: Int): Int = if (depth > 0) 12 else 0
 
     /** Two restrained rear layers at most; a single card needs none. */
+    const val OUTER_BADGE_SIZE = 18
+    const val OUTER_BADGE_GAP = 6
+    fun showOuterCountBadge(count: Int): Boolean = count > 1
+    fun outerBadgeTextSize(count: Int): Float = when {
+        count < 10 -> 11f
+        count < 100 -> 9f
+        count < 1000 -> 7f
+        else -> 6f
+    }
+
     fun pileLayers(count: Int): Int = (count.coerceIn(1, 3) - 1)
     fun pileLayerHeight(layer: Int): Int = if (layer == 0) 4 else 3
     fun pileLayerInset(layer: Int): Int = if (layer == 0) 5 else 10
