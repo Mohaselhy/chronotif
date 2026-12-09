@@ -389,7 +389,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var startY = 0f
         private var downTime = 0L
         private var swipeTarget: CardView? = null
-        private var swipeIdentity: Pair<String, app.chronotif.Entry?>? = null
+        private var swipeIdentity: Pair<String, Any?>? = null
         private var swipeX = 0f
         private var swipeY = 0f
         private var swipeDirection = FloatingSwipeDirection.UNDECIDED
