@@ -132,8 +132,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             setBackgroundColor(Color.TRANSPARENT)
         }
         val scroll = CardScroll(context, g.bottom - g.top, g.collapsedHeight, { expanded },
-            { detail -> setExpanded(true, detail) }, { setExpanded(false) }, { folding },
-            { opening -> beginInteractiveStack(opening) }).apply {
+            { detail -> setExpanded(true, detail) }, { setExpanded(false) }, { folding }).apply {
             setBackgroundColor(Color.TRANSPARENT)
             if (shadowGutter > 0) clipToPadding = false
             isVerticalScrollBarEnabled = false
@@ -164,32 +163,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         if (!allowed()) { hideAll(); return }
         if (panel == null || expanded == value || folding) return
         animateStackChange(value) { applyExpanded(value, openFront) }
-    }
-
-    private fun beginInteractiveStack(opening: Boolean): Boolean {
-        if (!allowed() || folding || expanded == opening) return false
-        val v = panel ?: return false
-        val cards = list ?: return false
-        val g = activeGeometry ?: return false
-        folding = true
-        cards.suspendFloatingMotion(true)
-        val started = v.transition.beginDrag(opening, g.bottom - g.top,
-            valid = { panel === v && allowed() },
-            change = { value ->
-                cards.cancelFloatingCardMorphs()
-                applyExpanded(value, false)
-            },
-            finished = {
-                if (panel === v) {
-                    folding = false
-                    cards.suspendFloatingMotion(false)
-                }
-            })
-        if (!started && panel === v) {
-            folding = false
-            cards.suspendFloatingMotion(false)
-        }
-        return started
     }
 
     override fun animateStackChange(change: () -> Unit) = animateStackChange(null, change)
@@ -305,8 +278,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
     private class CardScroll(ctx: Context, private val maxHeight: Int, private val collapsedHeight: Int,
         private val expanded: () -> Boolean, private val open: (Boolean) -> Unit, private val close: () -> Unit,
-        private val folding: () -> Boolean,
-        private val beginInteractive: (Boolean) -> Boolean) : UnboundedHeightScrollView(ctx) {
+        private val folding: () -> Boolean) : UnboundedHeightScrollView(ctx) {
         private var collapseCap: Int? = null
         val transition = FloatingStackTransition(this) { cap ->
             if (collapseCap != cap) {
@@ -341,11 +313,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // Horizontal dismissal and Android child scrolling retain their own slop.
         private val pileSlop = minOf(slop, maxOf(dp(3).toFloat(), slop * .45f), dp(4).toFloat())
         private val verticalMotion = FloatingVerticalMotion()
-        private var interactive = false
-        private var dragOpening = false
-        private var dragDistance = 0f
-        private var dragPointer = -1
-        private var consumeDragTail = false
 
         private fun recordVerticalMotion(e: MotionEvent) {
             when (e.actionMasked) {
@@ -365,13 +332,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private fun verticalIntent(dy: Float, dx: Float): Boolean =
             FloatingCascadeTiming.verticalIntent(dy, dx, pileSlop, slop)
 
-        private fun trackDrag(e: MotionEvent) {
-            if (e.findPointerIndex(dragPointer) < 0) return
-            val dy = e.rawY - y
-            dragDistance = (if (dragOpening) -dy else dy) - pileSlop
-            transition.updateDrag(dragDistance)
-        }
-
         private fun releaseSwipe(e: MotionEvent, opening: Boolean): Boolean {
             val vertical = if (opening) y - e.rawY else e.rawY - y
             val velocity = verticalMotion.velocityAt(e.eventTime) * if (opening) -1f else 1f
@@ -381,32 +341,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 dp(FloatingCascadeTiming.PILE_FLICK_DISTANCE_DP).toFloat(), velocity, slop)
         }
 
-        private fun claimDrag(e: MotionEvent, opening: Boolean): Boolean {
-            if (!beginInteractive(opening)) return false
-            interactive = true
-            dragOpening = opening
-            dragPointer = e.getPointerId(0)
-            cancelSwipe()
-            trackDrag(e)
-            return true
-        }
-
-        private fun finishInteractive(cancelled: Boolean, eventTime: Long) {
-            if (!interactive) return
-            interactive = false
-            val velocity = verticalMotion.velocityAt(eventTime) * if (dragOpening) -1f else 1f
-            transition.endDrag(velocity, cancelled)
-            dragPointer = -1
-            collapsedTouch = false
-            single = false
-            gesture = 0
-            readingGesture = false
-            readingBody = null
-            headerDrag = false
-            startedOnCard = false
-            clearDepthPress()
-            cancelSwipe()
-        }
         override fun onMeasure(w: Int, h: Int) {
             val cap = if (expanded()) minOf(maxHeight, collapseCap ?: maxHeight) else collapsedHeight
             val available = View.MeasureSpec.getSize(h).takeIf { it > 0 } ?: maxHeight
@@ -587,7 +521,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             startedOnCard && readingBody == null && !mediaTouch &&
                 FloatingCascadeTiming.directFoldFlick(e.rawY - startY, e.rawX - startX,
                     pileSlop, slop, verticalMotion.velocityAt(e.eventTime),
-                    dp(2).toFloat(), dp(48).toFloat(), dp(300).toFloat())
+                    dp(FloatingCascadeTiming.PILE_RELEASE_DP).toFloat(),
+                    dp(48).toFloat(), dp(300).toFloat(),
+                    dp(FloatingCascadeTiming.PILE_FLICK_DISTANCE_DP).toFloat())
 
         // Distance already used to scroll text/the list is not a collapse
         // gesture. Start a fresh displacement once both reach their top.
@@ -614,30 +550,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
 
         override fun dispatchTouchEvent(e: MotionEvent): Boolean {
-            if (consumeDragTail) {
-                if (e.actionMasked == MotionEvent.ACTION_DOWN) consumeDragTail = false
-                else {
-                    if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL)
-                        consumeDragTail = false
-                    return true
-                }
-            }
             recordVerticalMotion(e)
-            if (interactive) {
-                when (e.actionMasked) {
-                    MotionEvent.ACTION_MOVE -> trackDrag(e)
-                    MotionEvent.ACTION_UP -> {
-                        trackDrag(e)
-                        finishInteractive(false, e.eventTime)
-                    }
-                    MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
-                        consumeDragTail = true
-                        finishInteractive(true, e.eventTime)
-                    }
-                    MotionEvent.ACTION_CANCEL -> finishInteractive(true, e.eventTime)
-                }
-                return true
-            }
             if (folding()) return true
             // A folded card is the opener: intercept only its bounded window, not the keyguard.
             if (e.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -679,8 +592,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         val dx = e.rawX - x
                         val dy = e.rawY - y
                         if (abs(dx) > slop || abs(dy) > slop) moved = true
-                        if (!mediaTouch && single && verticalIntent(-dy, dx) &&
-                            claimDrag(e, true)) return true
+                        // Keep the folded window stationary for the entire touch.
+                        // Only the release event starts the proven tap animation.
+                        if (!mediaTouch && single && verticalIntent(-dy, dx)) moved = true
                         if (mediaTouch && !mediaCancelled && single && -dy > dp(32) && -dy > abs(dx)) {
                             val cancel = MotionEvent.obtain(e)
                             cancel.action = MotionEvent.ACTION_CANCEL
@@ -756,9 +670,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         cancel.action = MotionEvent.ACTION_CANCEL
                         super.dispatchTouchEvent(cancel)
                         cancel.recycle()
-                        if (claimDrag(e, false)) return true
-                        // If compact geometry was invalidated by a notification
-                        // update, retain the established swipe-on-release fallback.
+                        // Do not resize the overlay during a live touch.
+                        // Capture the vertical stream and animate after UP.
+                        cancelSwipe()
                         gesture = -1
                     }
                 }
