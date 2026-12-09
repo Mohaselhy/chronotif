@@ -337,8 +337,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
     override fun requestActionUnlock(e: app.chronotif.Entry, action: android.app.Notification.Action, index: Int) {
         if (!allowed() || LockPolicy.visibility(service, e) != LockPolicy.Vis.SHOW) return
-        // Ask for native authentication only when the action declares that it
-        // needs it or opens an activity. Otherwise let the system shade decide.
+        // An actual text reply needs a keyboard, not the plain action sender.
+        // The dedicated composer is transient and sends only after native unlock.
+        if (WhatsAppReplyActivity.request(service, e, action, index)) {
+            hideAll()
+            return
+        }
+        // Other actions keep the existing native unlock and system shade routing.
         if (UnlockActionActivity.shouldRequestUnlock(e, action) &&
             UnlockActionActivity.request(service, e, action, index)) {
             hideAll()
