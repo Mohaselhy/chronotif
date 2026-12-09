@@ -13,6 +13,11 @@ internal object FloatingActionPolicy {
         packageName == "com.google.android.gm" &&
             (markAsRead || title.trim().equals("Mark as read", ignoreCase = true))
 
+    /** A running app's own stop action can continue after native authentication.
+     * Never infer that the entire app can be force-stopped or stop it by package name. */
+    fun runningCloseHandoff(running: Boolean, title: String): Boolean =
+        running && title.trim().lowercase(java.util.Locale.ROOT) in setOf("close", "stop", "exit", "quit")
+
     fun useNativeUnlock(platformNeedsUnlock: Boolean, eligibleAfterUnlock: Boolean,
         gmailReadHandoff: Boolean = false): Boolean =
         eligibleAfterUnlock && (platformNeedsUnlock || gmailReadHandoff)
