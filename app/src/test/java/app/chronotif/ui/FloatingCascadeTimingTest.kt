@@ -140,10 +140,19 @@ class FloatingCascadeTimingTest {
         assertTrue(FloatingCascadeTiming.collapseFromPosition(false, false, false))
     }
 
-    @Test fun directFoldFlickRejectsSlowLongHorizontalAndReverseGestures() {
+    @Test fun shortReleaseCompletesWithoutFullTravel() {
+        assertTrue(FloatingCascadeTiming.releaseSwipe(10f, 0f, 4f, 300L, 6f, 300f, 2f, 0f, 8f))
+        assertTrue(FloatingCascadeTiming.releaseSwipe(6f, 0f, 4f, 20L, 6f, 300f, 2f, 500f, 8f))
+        assertTrue(!FloatingCascadeTiming.releaseSwipe(5f, 0f, 4f, 300L, 6f, 300f, 2f, 0f, 8f))
+        assertTrue(!FloatingCascadeTiming.releaseSwipe(20f, 0f, 4f, 100L, 6f, 300f, 2f, -500f, 8f))
+        assertTrue(FloatingCascadeTiming.directFoldFlick(10f, 0f, 4f, 8f, 0f, 6f, 48f, 300f, 2f))
+        assertTrue(!FloatingCascadeTiming.directFoldFlick(60f, 0f, 4f, 8f, 500f, 6f, 48f, 300f, 2f))
+    }
+
+    @Test fun directFoldFlickRejectsLongHorizontalAndReverseGestures() {
         assertTrue(FloatingCascadeTiming.directFoldFlick(7f, 1f, 4f, 8f, 400f, 2f, 48f, 300f))
         assertTrue(FloatingCascadeTiming.directFoldFlick(24f, 3f, 4f, 8f, 500f, 2f, 48f, 300f))
-        assertTrue(!FloatingCascadeTiming.directFoldFlick(24f, 3f, 4f, 8f, 100f, 2f, 48f, 300f))
+        assertTrue(FloatingCascadeTiming.directFoldFlick(24f, 3f, 4f, 8f, 100f, 2f, 48f, 300f))
         assertTrue(!FloatingCascadeTiming.directFoldFlick(60f, 3f, 4f, 8f, 800f, 2f, 48f, 300f))
         assertTrue(!FloatingCascadeTiming.directFoldFlick(7f, 8f, 4f, 8f, 800f, 2f, 48f, 300f))
         assertTrue(!FloatingCascadeTiming.directFoldFlick(24f, 3f, 4f, 8f, -500f, 2f, 48f, 300f))
