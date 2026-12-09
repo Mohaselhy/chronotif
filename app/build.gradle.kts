@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r7-gmail-read-classification"
+                versionNameSuffix = "-custom-stage13x-r8-clearsms-delete"
             }
             isMinifyEnabled = true
             isShrinkResources = true
@@ -168,7 +168,7 @@ androidComponents {
     // main already ran from the Gradle build cache (build.yml).
     onVariants(selector().withBuildType("release")) { variant ->
         if (customRelease && nightlyBuild == null) {
-            variant.outputs.forEach { it.versionCode.set(android.defaultConfig.versionCode!! + 107) }
+            variant.outputs.forEach { it.versionCode.set(android.defaultConfig.versionCode!! + 108) }
         }
         if (nightlyBuild != null) {
             val stable = android.defaultConfig
