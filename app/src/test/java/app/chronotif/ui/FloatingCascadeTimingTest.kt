@@ -11,9 +11,15 @@ class FloatingCascadeTimingTest {
         assertTrue(FloatingCardAppearance.showOuterCountBadge(2))
         assertTrue(FloatingCardAppearance.showOuterCountBadge(120))
         assertEquals(18, FloatingCardAppearance.OUTER_BADGE_SIZE)
-        assertEquals(6, FloatingCardAppearance.OUTER_BADGE_GAP)
+        assertEquals(4, FloatingCardAppearance.OUTER_BADGE_GAP)
         assertTrue(FloatingCardAppearance.outerBadgeTextSize(100) <
             FloatingCardAppearance.outerBadgeTextSize(5))
+    }
+
+    @Test fun opticalInkCentreUsesActualGlyphBounds() {
+        assertEquals(4f, FloatingCardAppearance.centerInk(9f, 1, 9), .001f)
+        assertEquals(13f, FloatingCardAppearance.centerInk(9f, -8, 0), .001f)
+        assertEquals(9f, FloatingCardAppearance.centerInk(9f, -4, 4), .001f)
     }
 
     @Test fun singleOuterPileIsIndependentOfNotificationCountAndRetainsAlpha() {
