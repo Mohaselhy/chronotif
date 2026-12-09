@@ -47,6 +47,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             if (cards == null) refresh(ownUiClear)
             else {
                 // Render removals/privacy changes immediately, even during the fold.
+                panel?.transition?.invalidateCompactHeight()
                 cards.render()
                 if (rowsView?.childCount == 0) closePanel()
             }
@@ -278,7 +279,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private class CardScroll(ctx: Context, private val maxHeight: Int, private val collapsedHeight: Int,
         private val expanded: () -> Boolean, private val open: (Boolean) -> Unit, private val close: () -> Unit,
         private val folding: () -> Boolean) : UnboundedHeightScrollView(ctx) {
-        val transition = FloatingStackTransition(this)
+        private var collapseCap: Int? = null
+        val transition = FloatingStackTransition(this) { cap ->
+            if (collapseCap != cap) {
+                collapseCap = cap
+                requestLayout()
+            }
+        }
         private var x = 0f
         private var y = 0f
         private var atTop = false
@@ -298,7 +305,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var swipeClaimed = false
         private val slop = ViewConfiguration.get(ctx).scaledTouchSlop.toFloat()
         override fun onMeasure(w: Int, h: Int) {
-            val cap = if (expanded()) maxHeight else collapsedHeight
+            val cap = if (expanded()) minOf(maxHeight, collapseCap ?: maxHeight) else collapsedHeight
             val available = View.MeasureSpec.getSize(h).takeIf { it > 0 } ?: maxHeight
             super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(minOf(cap, available), View.MeasureSpec.AT_MOST))
         }
