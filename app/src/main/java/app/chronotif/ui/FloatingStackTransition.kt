@@ -31,21 +31,6 @@ internal class FloatingStackTransition(private val view: View,
     private var compactFrontTag: Any? = null
     private var compactFrontBottomInset = 0
     private var compactFrontLowerGap = 0
-    private var compactRearLayers = 0
-
-    private fun pileRows() = (view as? ViewGroup)?.getChildAt(0) as? FloatingPileRows
-
-    // Only render a preview of the real compact decoration from the same live
-    // front row. A notification change invalidates the recorded layer count.
-    fun updateClosingPilePreview(rows: FloatingPileRows, viewportHeight: Int, scrollY: Int) {
-        val tag = compactFrontTag
-        val ready = collapseAnimator != null && tag != null && compactRearLayers > 0 &&
-            FloatingCascadeTiming.previewReady(compactHeight, viewportHeight, view.dp(64))
-        rows.setClosingPreview(if (ready) tag else null, if (ready) compactRearLayers else 0,
-            scrollY + viewportHeight - rows.top - rows.paddingBottom)
-    }
-
-    private fun clearClosingPilePreview() { pileRows()?.setClosingPreview(null, 0, 0) }
 
     private fun cardFace(row: View): View = if (row is StackView) row.card else row
 
@@ -67,8 +52,6 @@ internal class FloatingStackTransition(private val view: View,
     // A changed notification set can invalidate the old compact measurement.
     fun invalidateCompactHeight() {
         compactHeight = 0
-        compactRearLayers = 0
-        clearClosingPilePreview()
     }
 
     fun run(valid: () -> Boolean, change: () -> Unit, finished: () -> Unit, opening: Boolean? = null) {
@@ -98,16 +81,13 @@ internal class FloatingStackTransition(private val view: View,
             }
             collapseAnimator = animation
             // The easing curve has a long, nearly stationary tail. Commit the
-            // real compact layout when only its small final decoration-sized
-            // distance remains, rather than leave expanded labels on screen.
-            // A small additional lead lets the real rear layers appear before
-            // the closing motion looks stationary, without another animator.
+            // real compact layout when only a small final distance remains.
+            // The compact count badge is bound in that same transaction.
             val tolerance = view.dp(12).coerceAtLeast(1)
             fun commitCompact(stopClock: Boolean) {
                 if (generation != token || collapseAnimator !== animation) return
                 collapseAnimator = null
                 if (stopClock) animation.cancel()
-                clearClosingPilePreview()
                 if (current()) {
                     change()
                     setCollapseCap(null)
@@ -119,9 +99,7 @@ internal class FloatingStackTransition(private val view: View,
                 if (!current()) return@addUpdateListener
                 val next = FloatingCascadeTiming.collapseHeight(start, target, it.animatedValue as Float)
                 if (FloatingCascadeTiming.compactReady(start, target, next, tolerance)) {
-                    // One transaction: remove section headers and create the
-                    // existing pile:peek decoration together. Do not draw a
-                    // final expanded-only frame at the compact height.
+                    // One transaction: switch to the compact row and count badge.
                     commitCompact(true)
                 } else if (next != last) {
                     last = next
@@ -139,7 +117,6 @@ internal class FloatingStackTransition(private val view: View,
         }
         if (opening == true) {
             compactHeight = view.height
-            compactRearLayers = pileRows()?.compactRearLayers() ?: 0
             val old = visibleRows()
             val front = frontRow(old)
             val oldTag = front?.tag
@@ -225,7 +202,7 @@ internal class FloatingStackTransition(private val view: View,
                 else -> false
             }
             child.visibility == View.VISIBLE && child.height > 0 && child.alpha == 1f &&
-                child.translationY == 0f && !swiping && child.tag != "pile:peek" &&
+                child.translationY == 0f && !swiping && child.tag != "pile:count" &&
                 y < bottom && y + child.height > top
         }
     }
@@ -326,7 +303,6 @@ internal class FloatingStackTransition(private val view: View,
         val closing = collapseAnimator
         collapseAnimator = null
         closing?.cancel()
-        clearClosingPilePreview()
         setCollapseCap(null)
         val old = cascadeAnimator
         cascadeAnimator = null
