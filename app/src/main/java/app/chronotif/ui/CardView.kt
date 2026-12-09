@@ -471,6 +471,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
                 ?: acts.indexOfFirst { ActionButtonOrder.readLabel(it.title?.toString()) }
         } else -1
         val displayIndices = ActionButtonOrder.indices(acts.size, markReadIndex)
+            .filter { !inlineLockDetails || acts[it].actionIntent != null }
         val canExpand = !c.redacted && (c.expandable || acts.isNotEmpty() || inlineLockDetails)
         chevron.visibility = if (canExpand) VISIBLE else GONE
         chevron.rotation = if (expanded) 180f else 0f
@@ -645,7 +646,15 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     private fun actionChip(a: android.app.Notification.Action, e: Entry, index: Int): View {
-        val label = a.title?.takeIf { it.isNotBlank() }
+        val originalLabel = a.title?.takeIf { it.isNotBlank() }
+        // Presentation only: the existing live-action checks remain the sole
+        // authority for execution. Do not infer permission from a button title.
+        val restriction = if (!inlineLockDetails || e.isSample ||
+            Act.canRunFloatingAction(context, e, a)) null
+            else if (UnlockActionActivity.eligibleAction(e, a)) R.string.floating_action_unlock_label
+            else R.string.floating_action_system_label
+        val label = if (restriction != null && originalLabel != null)
+            context.getString(restriction, originalLabel) else originalLabel
         val click = OnClickListener { cb.onAction(e, id, index) }
         val chip: View = if (label != null) {
             Ui.text(context, if (inlineLockDetails) cardFont(14f).coerceAtMost(18f) else 14f,
@@ -672,6 +681,9 @@ class CardView(context: Context, private val cb: CardCallbacks,
             }
         }
         chip.background = Ui.pressable(actionSurface(), dp(if (inlineLockDetails) 20 else 17).toFloat(), pal.ripple)
+        if (restriction != null) {
+            chip.contentDescription = context.getString(restriction, originalLabel ?: "")
+        }
         chip.setOnClickListener(click)
         return chip
     }
