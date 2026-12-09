@@ -321,7 +321,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 // Keep the live front row visible without any row translations.
                 val rows = getChildAt(0) as? android.view.ViewGroup
                 if (rows != null) transition.closingScrollY(rows, height)?.let { scrollTo(0, it) }
-                if (rows is FloatingPileRows) transition.updateClosingPilePreview(rows, height, scrollY)
             }
         }
 

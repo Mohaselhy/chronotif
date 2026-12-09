@@ -429,7 +429,7 @@ class NotifList(
             pile += stacks.size
         }
         if (fresh.isNotEmpty()) {
-            rows += header("h:new", ctx.getString(R.string.section_new) + "  ${fresh.size}", null)
+            if (!floatingLock) rows += header("h:new", ctx.getString(R.string.section_new) + "  ${fresh.size}", null)
             fresh.sortedByDescending { it.time }.forEachIndexed { i, p ->
                 val start = rows.size
                 p.show(CardView.Style.FULL)
@@ -479,27 +479,42 @@ class NotifList(
             val front = notifications.firstOrNull { it.id in pileIds } ?: notifications.firstOrNull()
             val compact = ArrayList<Row>()
             media.firstOrNull()?.let { compact += it }
-            if (front != null) compact += front
-            else if (media.isEmpty() && runningRow != null) compact += runningRow
-
-            // A shared decorative rear-layer row for ordinary notifications,
-            // including grouped cards. Media and hidden running work do not count.
+            // Count the same lock-policy-filtered notification pieces as the old outer pile.
+            // Media and hidden running work do not count. Never add space below the front.
             val visibleCount = s.calls.size + priority.sumOf { it.msgs?.size ?: 1 } +
                 fresh.sumOf { it.msgs?.size ?: 1 } + earlier.sumOf { it.msgs?.size ?: 1 }
-            val peekHeight = FloatingCardAppearance.outerPilePeekHeight(visibleCount)
-            if (front != null && front.id != "m:access" && peekHeight > 0) {
-                compact += Row("pile:peek", {
-                    View(ctx).apply {
-                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            if (front != null && front.id != "m:access" &&
+                FloatingCardAppearance.showOuterCountBadge(visibleCount)) {
+                compact += Row("pile:count", {
+                    android.widget.FrameLayout(ctx).apply {
                         isClickable = false
                         isFocusable = false
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        addView(TextView(ctx).apply {
+                            gravity = Gravity.CENTER
+                            includeFontPadding = false
+                            setTextColor(0xFF000000.toInt())
+                            setTypeface(typeface, android.graphics.Typeface.BOLD)
+                            background = Ui.rounded(0xFFFF4148.toInt(),
+                                dp(FloatingCardAppearance.OUTER_BADGE_SIZE).toFloat() / 2f)
+                            isClickable = false
+                            isFocusable = false
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        }, android.widget.FrameLayout.LayoutParams(
+                            dp(FloatingCardAppearance.OUTER_BADGE_SIZE),
+                            dp(FloatingCardAppearance.OUTER_BADGE_SIZE),
+                            Gravity.LEFT or Gravity.TOP).apply { leftMargin = dp(10) })
                     }
                 }) { v ->
-                    // Reserve a single, consistent outer rear extension.
-                    v.layoutParams = LinearLayout.LayoutParams(-1, dp(peekHeight))
-                    container.invalidate()
+                    v.layoutParams = LinearLayout.LayoutParams(-1, dp(
+                        FloatingCardAppearance.OUTER_BADGE_SIZE + FloatingCardAppearance.OUTER_BADGE_GAP))
+                    val badge = (v as android.widget.FrameLayout).getChildAt(0) as TextView
+                    badge.text = visibleCount.toString()
+                    badge.setTextSize(FloatingCardAppearance.outerBadgeTextSize(visibleCount))
                 }
             }
+            if (front != null) compact += front
+            else if (media.isEmpty() && runningRow != null) compact += runningRow
             reconcile(compact)
         } else reconcile(rows)
     }
