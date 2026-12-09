@@ -178,6 +178,14 @@ class FloatingCascadeTimingTest {
             300L, 6f, 300f, 2f, -500f, 8f))
     }
 
+    @Test fun acceptedSwipeSurvivesSlowReleaseButAllowsDeliberateRetreat() {
+        assertTrue(FloatingCascadeTiming.retainCommit(true, false, 6f, 7f, 12f, 4f))
+        assertTrue(FloatingCascadeTiming.retainCommit(true, false, 5f, 10f, 12f, 4f))
+        assertFalse(FloatingCascadeTiming.retainCommit(true, false, 2f, 20f, 12f, 4f))
+        assertFalse(FloatingCascadeTiming.retainCommit(false, false, 2f, 20f, 12f, 4f))
+        assertTrue(FloatingCascadeTiming.retainCommit(false, true, 16f, 20f, 12f, 4f))
+    }
+
     @Test fun shortReleaseCompletesWithoutFullTravel() {
         assertTrue(FloatingCascadeTiming.releaseSwipe(10f, 0f, 4f, 300L, 6f, 300f, 2f, 0f, 8f))
         assertTrue(FloatingCascadeTiming.releaseSwipe(6f, 0f, 4f, 20L, 6f, 300f, 2f, 500f, 8f))
