@@ -79,6 +79,24 @@ class FloatingActionPolicyTest {
         assertFalse(known("example.other"))
     }
 
+    @Test fun gmailReadLabelWithoutSemanticHintUsesExistingReadPolicy() {
+        fun known(pkg: String, title: String) =
+            FloatingActionPolicy.knownBenignAction(pkg, false, title, false, false)
+        val gmailRead = known("com.google.android.gm", "Mark as read")
+        assertTrue(gmailRead)
+        assertTrue(known("com.google.android.gm", "MARK AS READ"))
+        assertFalse(known("com.google.android.gm", "Delete"))
+        assertFalse(known("com.google.android.gm", "Mark as unread"))
+        assertFalse(known("example.other", "Mark as read"))
+        assertNull(block(knownBenignAction = gmailRead))
+        assertEquals(Block.SYSTEM, block(auth = true, knownBenignAction = gmailRead))
+        assertEquals(Block.SYSTEM, block(reply = true, knownBenignAction = gmailRead))
+        assertEquals(Block.SYSTEM, block(background = false, knownBenignAction = gmailRead))
+        assertEquals(Block.SYSTEM, block(creator = false, knownBenignAction = gmailRead))
+        assertEquals(Block.PROFILE, block(sameProfile = false, knownBenignAction = gmailRead))
+        assertEquals(Block.UNAVAILABLE, block(intent = false, knownBenignAction = gmailRead))
+    }
+
     @Test fun exhaustivePolicyMatrixPreservesAllIndependentGuards() {
         for (mask in 0 until 512) {
             fun bit(n: Int) = mask and (1 shl n) != 0
