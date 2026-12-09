@@ -283,7 +283,12 @@ class CardView(context: Context, private val cb: CardCallbacks,
         return rawY >= at[1] && rawY < at[1] + floatingHeader.height
     }
 
-    internal fun swipeIdentity(): Pair<String, Entry?> = id to entry
+    // A progress update replaces Entry but not the running notification row.
+    // Other cards retain the original strict Entry identity.
+    internal fun swipeIdentity(): Pair<String, Any?> {
+        val e = entry
+        return id to if (e?.kind == app.chronotif.core.Kind.RUNNING) e.key else e
+    }
     internal fun setDepthPressed(pressed: Boolean) { depthEffect?.pressed(pressed) }
     internal fun cancelHeightMorph() {
         if (heightMorph.running) { heightMorph.cancel(); requestLayout() }
