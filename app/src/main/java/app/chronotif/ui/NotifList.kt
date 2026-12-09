@@ -806,10 +806,17 @@ class NotifList(
                 return
             }
             if (Act.canRunFloatingAction(ctx, current, live)) {
-                source.action(host.context, current, live)
+                // A background send is not an activity launch, but it can still
+                // succeed. Offer the native shade only on actual dispatch failure;
+                // never resend a delivered action or simulate its outcome.
+                when (CardSource.Real.dispatchAction(host.context, current, live, showFailure = false)) {
+                    Act.Sent.SENT -> Unit
+                    Act.Sent.OPENS -> host.launched()
+                    Act.Sent.FAILED -> host.requestActionUnlock(current, live, index)
+                }
             } else {
-                // All other genuine action buttons receive a native-authentication
-                // handoff. The host leaves input-based/unsupported actions to SystemUI.
+                // For actions outside the direct path, the host uses native unlock
+                // when required and otherwise lets the system shade handle the action.
                 host.requestActionUnlock(current, live, index)
             }
             return
