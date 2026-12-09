@@ -23,6 +23,10 @@ internal object FloatingCardAppearance {
     fun displayedOpacity(override: Int, legacyIntensity: Int): Int =
         if (override >= 0) override.coerceIn(0, 100) else (glassAlpha(legacyIntensity) * 100 + 127) / 255
 
+    /** Samsung-style surface uses its own absolute opacity, independent of the main panel. */
+    fun samsungSurface(rgb: Int, opacity: Int): Int =
+        (opacityAlpha(opacity) shl 24) or (rgb and 0xFFFFFF)
+
     /** Override RGB without changing the existing card opacity. */
     fun surfaceColour(fallback: Int, custom: Int?): Int =
         if (custom == null) fallback else (fallback and 0xFF000000.toInt()) or (custom and 0xFFFFFF)
