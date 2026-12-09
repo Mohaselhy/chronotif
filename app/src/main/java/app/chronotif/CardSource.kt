@@ -140,8 +140,14 @@ interface CardSource {
             }
         }
         // Act can't tell a sample by its button alone, so the backstop for buttons and replies is here.
-        override fun action(context: Context, e: Entry, a: Notification.Action): Boolean {
-            if (e.isSample) return false
+        override fun action(context: Context, e: Entry, a: Notification.Action): Boolean =
+            dispatchAction(context, e, a) == Act.Sent.OPENS
+
+        /** Distinguish a successful background action from a failed delivery.
+         * The floating host can offer SystemUI on failure instead of retrying the intent. */
+        internal fun dispatchAction(context: Context, e: Entry, a: Notification.Action,
+            showFailure: Boolean = true): Act.Sent {
+            if (e.isSample) return Act.Sent.FAILED
             // On the custom build, locked actions must satisfy the narrow floating policy.
             // Recheck the live notification so an updated/removed action is not sent.
             val current = get(e.key)
@@ -161,7 +167,7 @@ interface CardSource {
             if (sent != Act.Sent.FAILED) {
                 Prefs.markOpened(e.key)
                 count(Usage.Count.ACTION_TAPPED)
-            } else if (BuildConfig.CUSTOM) {
+            } else if (BuildConfig.CUSTOM && showFailure) {
                 val reason = when {
                     blocked -> R.string.floating_action_system_only
                     current == null -> R.string.notification_action_gone
@@ -173,7 +179,7 @@ interface CardSource {
             }
             // Delivery is not proof of reading a conversation or stopping a service.
             // Let Android's notification listener report the real update/removal.
-            return sent == Act.Sent.OPENS
+            return sent
         }
         override fun reply(context: Context, e: Entry, a: Notification.Action, text: CharSequence) =
             (!e.isSample && Act.reply(context, a, text)).also {

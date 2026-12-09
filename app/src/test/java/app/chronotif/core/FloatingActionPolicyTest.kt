@@ -12,6 +12,24 @@ class FloatingActionPolicyTest {
         knownBenignAction: Boolean = false) =
         FloatingActionPolicy.block(sameProfile, auth, reply, intent, creator, background, media, secure, knownBenignAction)
 
+    @Test fun nativeUnlockRoutingUsesPlatformMetadataAndEligibility() {
+        assertTrue(FloatingActionPolicy.useNativeUnlock(true, true))
+        assertFalse(FloatingActionPolicy.useNativeUnlock(false, true))
+        assertFalse(FloatingActionPolicy.useNativeUnlock(true, false))
+        assertFalse(FloatingActionPolicy.useNativeUnlock(false, false))
+    }
+
+    @Test fun gmailReadHandoffIsNarrowAndStillRequiresEligibleNativeUnlock() {
+        val read = FloatingActionPolicy.gmailReadHandoff("com.google.android.gm", false, "Mark as read")
+        assertTrue(read)
+        assertTrue(FloatingActionPolicy.gmailReadHandoff("com.google.android.gm", true, "Read"))
+        assertFalse(FloatingActionPolicy.gmailReadHandoff("com.google.android.gm", false, "Delete"))
+        assertFalse(FloatingActionPolicy.gmailReadHandoff("example.other", false, "Mark as read"))
+        assertTrue(FloatingActionPolicy.useNativeUnlock(false, true, read))
+        assertFalse(FloatingActionPolicy.useNativeUnlock(false, false, read))
+        assertEquals(Block.LOCAL_POLICY, block())
+    }
+
     @Test fun ordinaryExternalActionOnSecureLockRemainsSystemOnly() =
         assertEquals(Block.LOCAL_POLICY, block())
 
@@ -59,6 +77,63 @@ class FloatingActionPolicyTest {
         assertFalse(known("com.whatsapp", title = "Mark as read"))
         assertTrue(known("example.other", read = true))
         assertFalse(known("example.other"))
+    }
+
+    @Test fun gmailReadLabelWithoutSemanticHintUsesExistingReadPolicy() {
+        fun known(pkg: String, title: String) =
+            FloatingActionPolicy.knownBenignAction(pkg, false, title, false, false)
+        val gmailRead = known("com.google.android.gm", "Mark as read")
+        assertTrue(gmailRead)
+        assertTrue(known("com.google.android.gm", "MARK AS READ"))
+        assertFalse(known("com.google.android.gm", "Delete"))
+        assertFalse(known("com.google.android.gm", "Mark as unread"))
+        assertFalse(known("example.other", "Mark as read"))
+        assertNull(block(knownBenignAction = gmailRead))
+        assertEquals(Block.SYSTEM, block(auth = true, knownBenignAction = gmailRead))
+        assertEquals(Block.SYSTEM, block(reply = true, knownBenignAction = gmailRead))
+        assertEquals(Block.SYSTEM, block(background = false, knownBenignAction = gmailRead))
+        assertEquals(Block.SYSTEM, block(creator = false, knownBenignAction = gmailRead))
+        assertEquals(Block.PROFILE, block(sameProfile = false, knownBenignAction = gmailRead))
+        assertEquals(Block.UNAVAILABLE, block(intent = false, knownBenignAction = gmailRead))
+    }
+
+    @Test fun clearSmsDeleteOnlyMatchesExactAppActionAndBroadcast() {
+        fun known(pkg: String = "app.clearsms", title: String = "Delete",
+            broadcast: Boolean = true) =
+            FloatingActionPolicy.knownBenignAction(pkg, false, title, false, false, broadcast)
+        val delete = known()
+        assertTrue(delete)
+        assertTrue(known(title = "DELETE"))
+        assertFalse(known(pkg = "com.google.android.gm"))
+        assertFalse(known(pkg = "example.other"))
+        assertFalse(known(title = "Delete all"))
+        assertFalse(known(title = "Block"))
+        assertFalse(known(broadcast = false))
+        assertNull(block(knownBenignAction = delete))
+        assertEquals(Block.SYSTEM, block(auth = true, knownBenignAction = delete))
+        assertEquals(Block.SYSTEM, block(reply = true, knownBenignAction = delete))
+        assertEquals(Block.SYSTEM, block(background = false, knownBenignAction = delete))
+        assertEquals(Block.SYSTEM, block(creator = false, knownBenignAction = delete))
+        assertEquals(Block.PROFILE, block(sameProfile = false, knownBenignAction = delete))
+        assertEquals(Block.UNAVAILABLE, block(intent = false, knownBenignAction = delete))
+    }
+
+    @Test fun whatsAppReplyComposerRequiresActualTextActionAndIndependentGuards() {
+        fun eligible(pkg: String = "com.whatsapp", text: Boolean = true,
+            noData: Boolean = true, mutable: Boolean = true, background: Boolean = true,
+            sameProfile: Boolean = true, sameCreator: Boolean = true) =
+            FloatingActionPolicy.whatsAppReplyCandidate(pkg, text, noData,
+                mutable, background, sameProfile, sameCreator)
+        assertTrue(eligible())
+        assertFalse(eligible(pkg = "example.other"))
+        assertFalse(eligible(text = false))
+        assertFalse(eligible(noData = false))
+        assertFalse(eligible(mutable = false))
+        assertFalse(eligible(background = false))
+        assertFalse(eligible(sameProfile = false))
+        assertFalse(eligible(sameCreator = false))
+        // This is not an exception to the plain locked-action policy.
+        assertEquals(Block.SYSTEM, block(reply = true, knownBenignAction = true))
     }
 
     @Test fun exhaustivePolicyMatrixPreservesAllIndependentGuards() {
