@@ -41,13 +41,35 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private var activeGeometry: FloatingCardGeometry.Bounds? = null
     private var rowsView: LinearLayout? = null
     private val source = CardSource.Real
+    // Running notifications can update their content many times without
+    // changing the compact front, badge or visible section membership.
+    private data class CompactSignature(val ordinary: List<app.chronotif.Entry>,
+        val visible: List<Pair<String, LockPolicy.Vis>>)
+    private var compactSignature: CompactSignature? = null
+    private var foldIdleSince = 0L
+    private var foldTarget: Boolean? = null
+
+    private fun compactSignature(): CompactSignature {
+        val entries = source.visible()
+        val policy = LockPolicy.Snapshot(context)
+        val visible = entries.map { it.key to LockPolicy.visibility(it, policy) }
+            .filter { it.second != LockPolicy.Vis.HIDE }
+        val keys = visible.mapTo(HashSet()) { it.first }
+        return CompactSignature(entries.filter {
+            it.key in keys && it.kind != app.chronotif.core.Kind.RUNNING
+        }, visible)
+    }
+
     private val changed: () -> Unit = {
         if (allowed()) {
             val cards = list
             if (cards == null) refresh(ownUiClear)
             else {
-                // Render removals/privacy changes immediately, even during the fold.
-                panel?.transition?.invalidateCompactHeight()
+                // Never delay removals or privacy/redaction changes. Keep the
+                // compact measurement for ordinary Running content-only updates.
+                val signature = compactSignature()
+                if (compactSignature != signature) panel?.transition?.invalidateCompactHeight()
+                compactSignature = signature
                 cards.render()
                 if (rowsView?.childCount == 0) closePanel()
             }
@@ -59,7 +81,28 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private val watchdog = object : Runnable {
         override fun run() {
             if (!allowed()) hideAll()
-            else if (panel != null) main.postDelayed(this, 250L)
+            else if (panel != null) {
+                val now = android.os.SystemClock.uptimeMillis()
+                val v = panel
+                if (folding && v != null) {
+                    if (v.hasLiveDrag()) {
+                        foldIdleSince = now
+                        v.recoverLostRelease(now)
+                    } else if (FloatingFoldRecovery.stuck(now - foldIdleSince)) {
+                        // Finish the accepted endpoint, or restore the current
+                        // logical layout when no endpoint was committed.
+                        val endpoint = v.recoverTransition() ?: foldTarget
+                        folding = false
+                        foldTarget = null
+                        list?.suspendFloatingMotion(false)
+                        if (endpoint != null && endpoint != expanded) applyExpanded(endpoint, false)
+                        list?.render()
+                        if (rowsView?.childCount == 0) closePanel()
+                        else v.requestLayout()
+                    }
+                }
+                if (panel != null) main.postDelayed(this, 250L)
+            }
         }
     }
     private fun allowed() = ownUiClear &&
@@ -156,6 +199,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             activeGeometry = g
             rowsView = rows
             list = cards
+            compactSignature = compactSignature()
             main.removeCallbacks(watchdog)
             main.post(watchdog)
         } catch (_: RuntimeException) { hideAll() }
@@ -172,6 +216,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         val cards = list ?: return false
         val g = activeGeometry ?: return false
         folding = true
+        foldIdleSince = android.os.SystemClock.uptimeMillis()
+        foldTarget = null
         cards.suspendFloatingMotion(true)
         val started = v.transition.beginDrag(opening, g.bottom - g.top,
             valid = { panel === v && allowed() },
@@ -182,6 +228,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             finished = {
                 if (panel === v) {
                     folding = false
+                    foldTarget = null
                     cards.suspendFloatingMotion(false)
                 }
             })
@@ -202,6 +249,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // belongs to this same hidden layout change. Never start a nested animation.
         if (folding) { change(); return }
         folding = true
+        foldIdleSince = android.os.SystemClock.uptimeMillis()
+        foldTarget = opening
         cards.suspendFloatingMotion(true)
         v.transition.run(
             valid = {
@@ -216,6 +265,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             finished = {
                 if (panel === v) {
                     folding = false
+                    foldTarget = null
                     cards.suspendFloatingMotion(false)
                 }
             },
@@ -254,6 +304,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private fun closePanel() {
         main.removeCallbacks(watchdog)
         folding = false
+        foldTarget = null
+        compactSignature = null
         list?.stopFloatingMotion()
         list = null
         rowsView = null
@@ -345,6 +397,34 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var dragOpening = false
         private var acceptedDrag = false
         private var consumeDragTail = false
+        private var lastDragEvent = 0L
+
+        fun hasLiveDrag(): Boolean = liveDrag
+
+        fun recoverLostRelease(now: Long) {
+            if (liveDrag && FloatingFoldRecovery.lostRelease(now - lastDragEvent)) {
+                consumeDragTail = true
+                finishLiveDrag(acceptedDrag)
+            }
+        }
+
+        fun recoverTransition(): Boolean? {
+            val endpoint = transition.requestedExpanded()
+            liveDrag = false
+            acceptedDrag = false
+            consumeDragTail = true
+            single = false
+            collapsedTouch = false
+            gesture = 0
+            readingGesture = false
+            readingBody = null
+            headerDrag = false
+            startedOnCard = false
+            clearDepthPress()
+            cancelSwipe()
+            transition.cancel()
+            return endpoint
+        }
 
         private fun recordVerticalMotion(e: MotionEvent) {
             when (e.actionMasked) {
@@ -379,6 +459,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             if (!releaseSwipe(e, opening)) return false
             if (!beginInteractive(opening)) return false
             liveDrag = true
+            lastDragEvent = android.os.SystemClock.uptimeMillis()
             dragOpening = opening
             acceptedDrag = true
             cancelSwipe()
@@ -642,6 +723,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             }
             recordVerticalMotion(e)
             if (liveDrag) {
+                lastDragEvent = android.os.SystemClock.uptimeMillis()
                 when (e.actionMasked) {
                     MotionEvent.ACTION_MOVE -> updateLiveDrag(e)
                     MotionEvent.ACTION_UP -> {
