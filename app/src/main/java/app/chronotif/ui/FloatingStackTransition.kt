@@ -92,7 +92,7 @@ internal class FloatingStackTransition(private val view: View,
     }
 
     private fun applyDragDistance(session: Drag) {
-        if (drag !== session || session.full <= 0) return
+        if (drag !== session || session.full <= 0 || session.settling) return
         session.progress = FloatingCascadeTiming.dragProgress(session.distance, session.full - session.compact)
         setDragCap(session)
     }
