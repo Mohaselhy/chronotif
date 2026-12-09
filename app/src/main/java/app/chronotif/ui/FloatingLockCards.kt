@@ -558,9 +558,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
 
         override fun dispatchTouchEvent(e: MotionEvent): Boolean {
             if (consumeDragTail) {
-                if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL)
-                    consumeDragTail = false
-                return true
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) consumeDragTail = false
+                else {
+                    if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL)
+                        consumeDragTail = false
+                    return true
+                }
             }
             if (interactive) {
                 when (e.actionMasked) {
@@ -687,7 +690,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 MotionEvent.ACTION_UP -> if (gesture != 0) {
                     val action = gesture
                     gesture = 0
-                    if (action < 0) close()
+                    if (action < 0 && e.rawY - y > dp(48)) close()
                     return true
                 }
             }
