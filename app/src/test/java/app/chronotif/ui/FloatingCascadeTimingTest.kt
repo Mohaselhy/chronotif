@@ -132,6 +132,23 @@ class FloatingCascadeTimingTest {
         assertTrue(!FloatingCascadeTiming.collapseEdgeAvailable(true, true))
     }
 
+    @Test fun headerCanFoldAtAnyListPositionWithoutStealingReading() {
+        assertTrue(FloatingCascadeTiming.collapseFromPosition(true, true, false))
+        assertTrue(FloatingCascadeTiming.collapseFromPosition(true, false, false))
+        assertTrue(!FloatingCascadeTiming.collapseFromPosition(true, true, true))
+        assertTrue(!FloatingCascadeTiming.collapseFromPosition(false, true, false))
+        assertTrue(FloatingCascadeTiming.collapseFromPosition(false, false, false))
+    }
+
+    @Test fun directFoldFlickRejectsSlowLongHorizontalAndReverseGestures() {
+        assertTrue(FloatingCascadeTiming.directFoldFlick(7f, 1f, 4f, 8f, 400f, 2f, 48f, 300f))
+        assertTrue(FloatingCascadeTiming.directFoldFlick(24f, 3f, 4f, 8f, 500f, 2f, 48f, 300f))
+        assertTrue(!FloatingCascadeTiming.directFoldFlick(24f, 3f, 4f, 8f, 100f, 2f, 48f, 300f))
+        assertTrue(!FloatingCascadeTiming.directFoldFlick(60f, 3f, 4f, 8f, 800f, 2f, 48f, 300f))
+        assertTrue(!FloatingCascadeTiming.directFoldFlick(7f, 8f, 4f, 8f, 800f, 2f, 48f, 300f))
+        assertTrue(!FloatingCascadeTiming.directFoldFlick(24f, 3f, 4f, 8f, -500f, 2f, 48f, 300f))
+    }
+
     @Test fun earlyVerticalClaimRejectsDiagonalAndJitter() {
         assertTrue(FloatingCascadeTiming.verticalIntent(5f, 2f, 4f, 8f))
         assertTrue(!FloatingCascadeTiming.verticalIntent(5f, 4.5f, 4f, 8f))
