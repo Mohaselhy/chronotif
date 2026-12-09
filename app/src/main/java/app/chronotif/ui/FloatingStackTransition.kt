@@ -44,8 +44,11 @@ internal class FloatingStackTransition(private val view: View,
         var release: Boolean? = null
         var animator: ValueAnimator? = null
         var settling = false
+        var requestedExpanded: Boolean? = null
     }
     private var drag: Drag? = null
+
+    fun requestedExpanded(): Boolean? = drag?.requestedExpanded
 
     private fun rememberCompactAnchor() {
         compactHeight = view.height
@@ -143,6 +146,7 @@ internal class FloatingStackTransition(private val view: View,
         val session = drag ?: return
         if (session.settling) return
         if (!session.valid()) { cancel(); return }
+        session.requestedExpanded = if (session.opening) advance else !advance
         if (session.full <= 0) {
             session.release = advance
             // A quick release can precede the first expanded measurement.
@@ -543,6 +547,12 @@ internal class FloatingStackTransition(private val view: View,
         view.animate().withEndAction(null).cancel()
         view.alpha = 1f
     }
+}
+
+/** Recovery bounds are longer than the existing configured animations. */
+internal object FloatingFoldRecovery {
+    fun stuck(idleMs: Long): Boolean = idleMs >= 2000L
+    fun lostRelease(idleMs: Long): Boolean = idleMs >= 5000L
 }
 
 /** One outer floating expansion state, while the original panel keeps its independent Running disclosure. */
