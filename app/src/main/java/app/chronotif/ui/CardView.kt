@@ -22,6 +22,9 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Toast
 import app.chronotif.Act
+import app.chronotif.LockPolicy
+import app.chronotif.CardSource
+import app.chronotif.core.FloatingActionPolicy
 import app.chronotif.Apps
 import app.chronotif.Content
 import app.chronotif.Entry
@@ -686,6 +689,39 @@ class CardView(context: Context, private val cb: CardCallbacks,
             chip.contentDescription = context.getString(restriction, originalLabel ?: "")
         }
         chip.setOnClickListener(click)
+        // Read-only, user-requested diagnostics. No message content, app
+        // identifiers, intent details, or persistent logs. Never run an action
+        // from a diagnostic long press.
+        if (inlineLockDetails && !e.isSample) {
+            chip.setOnLongClickListener {
+                if (!LockPolicy.allowsFloatingCards(context)) return@setOnLongClickListener true
+                val current = CardSource.Real.get(e.key)
+                if (current == null ||
+                    LockPolicy.visibility(context, current) != LockPolicy.Vis.SHOW)
+                    return@setOnLongClickListener true
+                val live = current.n.actions?.getOrNull(index)
+                val message = if (live == null || live.actionIntent != a.actionIntent ||
+                    live.semanticAction != a.semanticAction ||
+                    live.title?.toString() != a.title?.toString()) {
+                    R.string.notification_action_changed
+                } else {
+                    when (Act.floatingActionBlock(context, current, live)) {
+                        null -> R.string.floating_diagnostic_direct
+                        FloatingActionPolicy.Block.LOCAL_POLICY ->
+                            R.string.floating_diagnostic_local
+                        FloatingActionPolicy.Block.UNAVAILABLE ->
+                            R.string.floating_diagnostic_unavailable
+                        FloatingActionPolicy.Block.PROFILE ->
+                            R.string.floating_diagnostic_profile
+                        FloatingActionPolicy.Block.SYSTEM ->
+                            if (Act.needsUnlock(live)) R.string.floating_diagnostic_authentication
+                            else R.string.floating_diagnostic_system
+                    }
+                }
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                true
+            }
+        }
         if (restriction == R.string.floating_action_unlock_label) {
             val marker = context.getDrawable(android.R.drawable.ic_lock_lock)?.mutate()?.apply {
                 setTint(cardText(pal.text))
