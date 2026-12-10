@@ -169,7 +169,9 @@ androidComponents {
     // main already ran from the Gradle build cache (build.yml).
     onVariants(selector().withBuildType("release")) { variant ->
         if (customRelease && nightlyBuild == null) {
-            variant.outputs.forEach { it.versionCode.set(android.defaultConfig.versionCode!! + 125) }
+            // Fixed custom release code, shared by all custom stages for in-place rollback.
+            // Keep this value unchanged in future custom stages; distinguish builds by versionName.
+            variant.outputs.forEach { it.versionCode.set(3050124) }
         }
         if (nightlyBuild != null) {
             val stable = android.defaultConfig
