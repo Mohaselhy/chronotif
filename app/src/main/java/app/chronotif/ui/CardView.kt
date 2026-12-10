@@ -312,7 +312,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val defaultColour = if (s == Style.RECEDED) pal.cardReceded else pal.card
         val colour = if (inlineLockDetails) FloatingGlass.solidColour(defaultColour) else defaultColour
         val glass = inlineLockDetails && Prefs.floatingCardShape == 3
-        val material = if (glass) "${Prefs.floatingGlassIntensity}:${Prefs.floatingGlassTint}:${Prefs.floatingGlassColour}:${Prefs.floatingBackgroundColour}:${Prefs.floatingGlassOpacity}:${cardText(pal.text)}" else ""
+        val material = if (glass) "${Prefs.floatingGlassIntensity}:${Prefs.floatingGlassTint}:${Prefs.floatingGlassColour}:${Prefs.floatingBackgroundColour}:${Prefs.floatingGlassOpacity}:${Prefs.floatingEnhancedGlass}:${cardText(pal.text)}" else ""
         if (inlineLockDetails) depthEffect?.apply(radius, if (glass) FloatingGlass.surfaceAlpha() else colour ushr 24)
         if (radius == appliedRadius && colour == appliedColour && material == appliedGlass) return
         appliedRadius = radius
@@ -349,7 +349,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
                 if (body.visibility == VISIBLE) body.lineCount else 0,
                 lines.visibility == VISIBLE)
             val desiredGravity = if (tall) Gravity.TOP else Gravity.CENTER_VERTICAL
-            val vpad = dp(if (tall) 8 else if (style == Style.FULL) 12 else 10)
+            val vpad = dp(if (tall) 8 else 13)
             if (top.gravity != (Gravity.START or desiredGravity) || paddingTop != vpad) {
                 top.gravity = Gravity.START or desiredGravity
                 if (paddingTop != vpad) setPadding(paddingLeft, vpad, paddingRight, vpad)
@@ -417,7 +417,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
         cardExpanded = expanded
         if (this.style != style) {
             this.style = style
-            val iconSize = dp(when (style) { Style.FULL -> 36; Style.RECEDED -> 32; Style.COMPACT -> 28 })
+            val iconSize = dp(FloatingCardAppearance.floatingIconSize(inlineLockDetails,
+                when (style) { Style.FULL -> 36; Style.RECEDED -> 32; Style.COMPACT -> 28 }))
             iconBox.layoutParams = (iconBox.layoutParams as LayoutParams).apply { width = iconSize; height = iconSize }
         }
         if (inlineLockDetails) {
@@ -438,15 +439,16 @@ class CardView(context: Context, private val cb: CardCallbacks,
         time.setTextSize(TypedValue.COMPLEX_UNIT_SP, cardFont(13f))
         val compactGlass = FloatingCardAppearance.compactGlass(inlineLockDetails,
             if (inlineLockDetails) Prefs.floatingCardShape else 0, expanded)
-        val hpad = dp(FloatingCardAppearance.previewPadding(true, compactGlass,
+        val collapsedFloating = inlineLockDetails && !expanded
+        val hpad = dp(FloatingCardAppearance.previewPadding(true, collapsedFloating,
             if (inlineLockDetails) FloatingCardAppearance.padding(Prefs.floatingCardShape) else 14))
-        val vpad = dp(FloatingCardAppearance.previewPadding(false, compactGlass,
+        val vpad = dp(FloatingCardAppearance.previewPadding(false, collapsedFloating,
             if (style == Style.FULL) 12 else 10))
         if (paddingLeft != hpad || paddingTop != vpad) setPadding(hpad, vpad, hpad, vpad)
         if (inlineLockDetails) {
-            val minHeight = dp(FloatingCardAppearance.previewMinimumHeight(compactGlass))
+            val minHeight = dp(FloatingCardAppearance.previewMinimumHeight(collapsedFloating))
             if (minimumHeight != minHeight) minimumHeight = minHeight
-            val cardGravity = Gravity.START or (if (compactGlass) Gravity.CENTER_VERTICAL else Gravity.TOP)
+            val cardGravity = Gravity.START or (if (collapsedFloating) Gravity.CENTER_VERTICAL else Gravity.TOP)
             if (gravity != cardGravity) gravity = cardGravity
         }
         paintCard(width, height)

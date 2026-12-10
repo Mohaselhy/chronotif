@@ -874,4 +874,6 @@
     <string name="floating_action_gap_value">Action button spacing: %1$d dp</string>
     <string name="floating_preview_reply">Reply</string>
     <string name="floating_preview_read">Mark as read</string>
+    <string name="floating_enhanced_glass">Enhanced Liquid Glass</string>
+    <string name="floating_enhanced_glass_desc">Optional edge highlights and inner glow for floating Liquid Glass cards.</string>
 </resources>

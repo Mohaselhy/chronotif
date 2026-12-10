@@ -3,6 +3,8 @@ package app.chronotif.ui
 
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import app.chronotif.core.Appearance
 import android.graphics.drawable.RippleDrawable
 import app.chronotif.Prefs
 
@@ -47,7 +49,16 @@ internal object FloatingGlass {
             intArrayOf(argb(top, alpha), argb(middle, alpha), argb(bottom, if (opacity < 0 && custom == null) alpha + 8 else alpha))).apply {
             cornerRadius = radius
         }
-        return RippleDrawable(ColorStateList.valueOf(ripple), base, Ui.rounded(-1, radius))
+        // Keep the existing fill and opacity; reuse upstream rim/glow as an optional layer.
+        val surface = if (Prefs.floatingEnhancedGlass) {
+            val rim = Appearance.Glass(0, 0,
+                if (dark) 0x66FFFFFF else 0x99FFFFFF.toInt(),
+                0x18FFFFFF, 0x1FFFFFFF)
+            val edge = GlassDrawable(rim, radius,
+                (android.content.res.Resources.getSystem().displayMetrics.density * 0.75f).coerceAtLeast(1f))
+            LayerDrawable(arrayOf(base, edge))
+        } else base
+        return RippleDrawable(ColorStateList.valueOf(ripple), surface, Ui.rounded(-1, radius))
     }
 
     /** The collapsed pile hint follows the selected glass material, without adding opacity. */

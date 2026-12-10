@@ -1117,7 +1117,14 @@ class SetupActivity : Activity() {
                     Prefs.floatingActionGap = it + 8
                     floatingPreview.refresh()
                 }
-                slider(R.string.floating_glass_intensity, 100,
+                toggle(R.string.floating_enhanced_glass, R.string.floating_enhanced_glass_desc,
+                     { Prefs.floatingEnhancedGlass }) {
+                     Prefs.floatingEnhancedGlass = it
+                     floatingPreview.refresh()
+                     changed()
+                     StatusBarSwipe.instance?.refresh()
+                 }
+                 slider(R.string.floating_glass_intensity, 100,
                     FloatingCardAppearance.displayedOpacity(Prefs.floatingGlassOpacity, Prefs.floatingGlassIntensity),
                     label = { getString(R.string.floating_glass_intensity_value, it) }) {
                     Prefs.floatingGlassOpacity = it
