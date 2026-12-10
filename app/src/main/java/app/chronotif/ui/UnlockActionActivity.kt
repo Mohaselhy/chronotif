@@ -56,6 +56,8 @@ class UnlockActionActivity : Activity() {
                     action.title?.toString().orEmpty(),
                 ) || FloatingActionPolicy.installerXCompletionHandoff(
                     entry.pkg, action.title?.toString().orEmpty(),
+                ) || FloatingActionPolicy.samsungHealthReminderHandoff(
+                    entry.pkg, action.title?.toString().orEmpty(),
                 ),
             )
 
