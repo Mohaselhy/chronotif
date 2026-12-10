@@ -882,6 +882,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     if (gesture != 0) { gesture = 0; return true }
                 }
                 MotionEvent.ACTION_MOVE -> if (single && gesture == 0) {
+                    if (!readingGesture && verticalIntent(abs(e.rawY - startY), e.rawX - startX))
+                        (getChildAt(0) as? FloatingPileRows)?.releaseRemovalForUserScroll()
                     // Header drags are an explicit fold affordance at any
                     // scroll position. Ordinary reading/list drags retain the
                     // edge handoff when there is still content to scroll.
