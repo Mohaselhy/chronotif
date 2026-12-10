@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r21f-downward-only-reflow"
+                versionNameSuffix = "-custom-stage13x-r21g-pin-lower-cards"
             }
             isMinifyEnabled = true
             isShrinkResources = true
