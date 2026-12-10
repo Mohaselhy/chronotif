@@ -25,8 +25,9 @@ internal object FloatingActionPolicy {
         packageName == "com.rosan.installer.x.revived" &&
             title.trim().lowercase(java.util.Locale.ROOT) in setOf("done", "ok", "close")
 
-    /** Samsung Health's explicit reminder actions use the existing native
-     * unlock path. Never infer an action from notification text or relabel Skip. */
+    /** Samsung Health's original reminder actions only. Eligible background
+     * intents may use the established direct path; protected actions still use
+     * native authentication. Never infer an action or relabel Skip. */
     fun samsungHealthReminderHandoff(packageName: String, title: String): Boolean =
         packageName == "com.sec.android.app.shealth" &&
             title.trim().lowercase(java.util.Locale.ROOT) in setOf("take", "snooze")
@@ -48,6 +49,9 @@ internal object FloatingActionPolicy {
             (packageName == "app.clearsms" && broadcast &&
                 title.trim().equals("Delete", ignoreCase = true)) ||
             (packageName == "com.termux" && ongoing && service && title == "Exit") ||
+            // Explicit original reminder action, never an automatic record.
+            // block() still enforces every independent platform/intent guard.
+            ((broadcast || service) && samsungHealthReminderHandoff(packageName, title)) ||
             // Verified upstream completion button: Done sends the app's own
             // Finish broadcast, not an install, launch, or privilege request.
             // The independent platform authentication/profile/creator guards
