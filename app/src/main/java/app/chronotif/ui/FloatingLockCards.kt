@@ -172,11 +172,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 clipChildren = false
                 clipToPadding = false
             }
-            val side = if (!Prefs.floatingSamsungStyle && Prefs.floatingCardShape == 3)
-                FloatingCardAppearance.glassSidePadding(wm.currentWindowMetrics.bounds.width(),
+            val side = if (Prefs.floatingSamsungStyle) 0
+                else FloatingCardAppearance.glassSidePadding(wm.currentWindowMetrics.bounds.width(),
                     service.dp(shadowGutter))
-            else service.dp(FloatingCardAppearance.panelSidePadding(
-                Prefs.floatingSamsungStyle, Prefs.floatingCardShape, shadowGutter))
             setPadding(side, service.dp(maxOf(4, shadowGutter)), side, service.dp(shadowGutter))
             setBackgroundColor(Color.TRANSPARENT)
         }
