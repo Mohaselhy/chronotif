@@ -32,6 +32,15 @@ internal object FloatingRemovalAnchor {
     fun correctedScroll(scroll: Int, delta: Float, range: Int): Int =
         (scroll + kotlin.math.round(delta).toInt()).coerceIn(0, range.coerceAtLeast(0))
 
+    // A short bottom-aligned list must not resize the Android overlay surface
+    // at the end of removal. Keep its previous viewport until a structural
+    // change/fold. Long lists that are not at the bottom use the normal handoff.
+    fun retainedViewportHeight(oldHeight: Int, naturalHeight: Int, viewportHeight: Int,
+        oldScroll: Int): Int =
+        if (naturalHeight < viewportHeight &&
+            (oldHeight <= viewportHeight || oldHeight - oldScroll <= viewportHeight + 1))
+            viewportHeight else 0
+
     fun handoff(oldHeight: Int, naturalHeight: Int, viewportHeight: Int, oldScroll: Int): Handoff {
         val shrink = (oldHeight - naturalHeight).coerceAtLeast(0)
         // A fitting list, or a list shrinking below the viewport while already
@@ -52,6 +61,9 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private var heldHeight = 0
     private var naturalHeight = 0
     private var topReserve = 0
+    // Unlike topReserve, this is a minimum total height, not extra content.
+    // New content consumes the empty space without growing the old window.
+    private var retainedViewport = 0
     private var savedBottom = 0
     private val location = IntArray(2)
     private var guard: android.view.ViewTreeObserver.OnPreDrawListener? = null
@@ -161,13 +173,14 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         naturalHeight = measuredHeight
         // Measure all real rows naturally. Reserve only empty space above them;
         // do not remeasure or stretch the real card heights to fill the hold.
-        val target = maxOf(naturalHeight + topReserve, heldHeight)
+        if (heldHeight == 0 && naturalHeight >= retainedViewport) retainedViewport = 0
+        val target = maxOf(naturalHeight + topReserve, heldHeight, retainedViewport)
         if (target != measuredHeight) setMeasuredDimension(measuredWidth, target)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        if (heldHeight == 0 && topReserve == 0) return
+        if (heldHeight == 0 && topReserve == 0 && retainedViewport == 0) return
         // Explicit bottom-to-top layout. A shrinking removal spacer moves only
         // rows ABOVE the gap downward; rows below it keep their coordinates.
         // The measured height and ScrollView window remain stable during exit.
@@ -191,13 +204,20 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         clearGuard()
         if (!settle || viewport == null || !isAttachedToWindow) {
             topReserve = 0
+            retainedViewport = 0
             clearLowerPins()
             requestLayout()
             return
         }
+        val viewportHeight = viewport.height - viewport.paddingTop - viewport.paddingBottom
         val handoff = FloatingRemovalAnchor.handoff(oldHeight, naturalHeight,
-            viewport.height - viewport.paddingTop - viewport.paddingBottom, viewport.scrollY)
+            viewportHeight, viewport.scrollY)
+        retainedViewport = FloatingRemovalAnchor.retainedViewportHeight(oldHeight, naturalHeight,
+            viewportHeight, viewport.scrollY)
         topReserve = handoff.topReserve
+        // A fitting list now keeps the same window origin, height and scroll
+        // through zero-height spacer cleanup. Nothing needs to compensate for
+        // a compositor resize. Folding/structural reconciliation clears the floor.
         settleWindow(viewport, savedBottom, handoff.scroll)
     }
 
@@ -272,9 +292,10 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     }
 
     fun cancelRemovalReflow() {
-        val relayout = heldHeight != 0 || topReserve != 0
+        val relayout = heldHeight != 0 || topReserve != 0 || retainedViewport != 0
         heldHeight = 0
         topReserve = 0
+        retainedViewport = 0
         clearLowerPins()
         clearGuard()
         if (relayout) requestLayout()
