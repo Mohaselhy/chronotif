@@ -1302,7 +1302,7 @@ class NotifList(
         for (i in from until rows.size) {
             val r = rows[i]
             var v = views[r.id]
-            if (removalGaps.isEmpty() && !finishingRemoval &&
+            if (removalGaps.isEmpty() &&
                 i >= FIRST_SCREEN_ROWS && i > from && SystemClock.uptimeMillis() - start >= FRAME_BUDGET_MS) {
                 resume = Runnable {
                     resume = null
