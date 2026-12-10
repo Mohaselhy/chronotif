@@ -20,6 +20,18 @@ internal object FloatingRemovalAnchor {
     fun pinOffset(targetTop: Int, visualTop: Int, translation: Float): Float =
         translation + (targetTop - visualTop)
 
+    // Position of the live row if its temporary removal translation were released.
+    fun naturalDelta(targetTop: Int, visualTop: Int, translation: Float, baseline: Float): Float =
+        visualTop - targetTop - translation + baseline
+
+    fun canRelease(targetTop: Int, visualTop: Int, translation: Float, baseline: Float): Boolean =
+        kotlin.math.abs(naturalDelta(targetTop, visualTop, translation, baseline)) <= 1f &&
+            kotlin.math.abs(visualTop - targetTop) <= 1 &&
+            kotlin.math.abs(translation - baseline) <= 1f
+
+    fun correctedScroll(scroll: Int, delta: Float, range: Int): Int =
+        (scroll + kotlin.math.round(delta).toInt()).coerceIn(0, range.coerceAtLeast(0))
+
     fun handoff(oldHeight: Int, naturalHeight: Int, viewportHeight: Int, oldScroll: Int): Handoff {
         val shrink = (oldHeight - naturalHeight).coerceAtLeast(0)
         // A fitting list, or a list shrinking below the viewport while already
@@ -49,8 +61,17 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private data class RowPin(val tag: Any?, val screenTop: Int, val baseline: Float)
     private val lowerPins = LinkedHashMap<View, RowPin>()
     private var pinObserver: android.view.ViewTreeObserver? = null
+    private var passiveStable = 0
     private val pinDraw = android.view.ViewTreeObserver.OnPreDrawListener {
-        applyLowerPins()
+        // The handoff owns translations during its traversal. Never write them twice.
+        if (guard == null) {
+            applyLowerPins()
+            if (heldHeight == 0) {
+                passiveStable = if (lowerPinsSettled()) passiveStable + 1 else 0
+                if (passiveStable >= 2) clearLowerPins()
+                else if (passiveStable == 1) postInvalidateOnAnimation()
+            }
+        }
         true
     }
 
@@ -86,13 +107,34 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     }
 
     private fun lowerPinsSettled(): Boolean = lowerPins.all { (child, pin) ->
-        child.parent !== this || child.tag != pin.tag ||
-            kotlin.math.abs(child.translationY - pin.baseline) <= 1f
+        if (child.parent !== this || child.tag != pin.tag) true
+        else {
+            child.getLocationOnScreen(location)
+            FloatingRemovalAnchor.canRelease(pin.screenTop, location[1],
+                child.translationY, pin.baseline)
+        }
+    }
+
+    // Correct the real scroll position only when every surviving anchor agrees.
+    // Different deltas imply a genuine row geometry change, not a scroll error.
+    private fun commonNaturalDelta(): Float? {
+        var first: Float? = null
+        for ((child, pin) in lowerPins) {
+            if (child.parent !== this || child.tag != pin.tag) continue
+            child.getLocationOnScreen(location)
+            val delta = FloatingRemovalAnchor.naturalDelta(pin.screenTop, location[1],
+                child.translationY, pin.baseline)
+            val previous = first
+            if (previous == null) first = delta
+            else if (kotlin.math.abs(previous - delta) > 1f) return null
+        }
+        return first
     }
 
     private fun clearLowerPins() {
         pinObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(pinDraw)
         pinObserver = null
+        passiveStable = 0
         for ((child, pin) in lowerPins) {
             if (child.parent === this && child.tag == pin.tag) child.translationY = pin.baseline
         }
@@ -177,37 +219,56 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         clearGuard()
         var traversals = 0
         var lastHeight = -1
+        var lastTop = Int.MIN_VALUE
         var stable = 0
         val listener = android.view.ViewTreeObserver.OnPreDrawListener {
             val range = (height + viewport.paddingTop + viewport.paddingBottom - viewport.height).coerceAtLeast(0)
-            val target = targetScroll.coerceIn(0, range)
+            viewport.getLocationOnScreen(location)
+            val windowTop = location[1]
+            val bottomAligned = kotlin.math.abs(windowTop + viewport.height - bottom) <= 1
+            // First apply the structural handoff. Subsequent passes use the live
+            // anchors to correct scroll only when the window itself is aligned.
+            val common = if (traversals > 0 && bottomAligned) commonNaturalDelta() else null
+            val target = if (common != null)
+                FloatingRemovalAnchor.correctedScroll(viewport.scrollY, common, range)
+            else targetScroll.coerceIn(0, range)
             val needsScroll = viewport.scrollY != target
             if (needsScroll) viewport.scrollTo(0, target)
-            viewport.getLocationOnScreen(location)
-            // The pin callback runs before this guard, but a scroll correction
-            // above may have moved the children again in this very traversal.
             applyLowerPins()
             val ready = !needsScroll && !viewport.isLayoutRequested && !isLayoutRequested &&
-                kotlin.math.abs(location[1] + viewport.height - bottom) <= 1 &&
-                lowerPinsSettled()
-            stable = if (ready && lastHeight == viewport.height) stable + 1 else 0
+                bottomAligned && lowerPinsSettled()
+            stable = if (ready && lastHeight == viewport.height && lastTop == windowTop)
+                stable + 1 else 0
             lastHeight = viewport.height
+            lastTop = windowTop
             traversals++
-            if (isAttachedToWindow && stable < 1 && traversals < 12) {
-                viewport.postInvalidateOnAnimation()
-                false
-            } else {
-                // Bounded fallback for a real height/geometry change. Never
-                // keep interactive rows translated indefinitely.
+            if (stable >= 2) {
                 clearLowerPins()
                 clearGuard()
-                true
+            } else if (isAttachedToWindow && traversals < 12) {
+                viewport.postInvalidateOnAnimation()
+            } else {
+                // Stop active retries, but never snap displaced cards back merely
+                // because a timeout expired. Passive pins settle on future draws,
+                // or yield to deliberate scrolling or a new structural transaction.
+                passiveStable = 0
+                clearGuard()
             }
+            // Drawing must never be cancelled during a WRAP_CONTENT window resize:
+            // the compositor could otherwise display the old buffer at a new origin.
+            true
         }
         guard = listener
         guardObserver = viewTreeObserver.also { it.addOnPreDrawListener(listener) }
         requestLayout()
         viewport.requestLayout()
+    }
+
+    /** A deliberate outer vertical gesture owns scrolling, not a finished removal. */
+    fun releaseRemovalForUserScroll() {
+        if (heldHeight != 0 || (guard == null && lowerPins.isEmpty())) return
+        clearGuard()
+        clearLowerPins()
     }
 
     fun cancelRemovalReflow() {

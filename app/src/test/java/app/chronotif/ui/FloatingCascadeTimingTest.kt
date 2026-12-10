@@ -30,6 +30,22 @@ class FloatingCascadeTimingTest {
         assertEquals(0f, FloatingRemovalAnchor.pinOffset(500, 560, 60f), .001f)
     }
 
+    @Test fun removalHandoffOnlyReleasesAtActualNaturalScreenPosition() {
+        assertFalse(FloatingRemovalAnchor.canRelease(500, 500, 60f, 0f))
+        assertFalse(FloatingRemovalAnchor.canRelease(500, 440, 0f, 0f))
+        assertTrue(FloatingRemovalAnchor.canRelease(500, 500, 0f, 0f))
+        assertTrue(FloatingRemovalAnchor.canRelease(500, 501, 1f, 0f))
+        assertEquals(-60f, FloatingRemovalAnchor.naturalDelta(500, 500, 60f, 0f), .001f)
+        assertEquals(20f, FloatingRemovalAnchor.naturalDelta(500, 500, -20f, 0f), .001f)
+    }
+
+    @Test fun removalHandoffCorrectsScrollFromLiveAnchorAndClampsToRange() {
+        assertEquals(100, FloatingRemovalAnchor.correctedScroll(160, -60f, 300))
+        assertEquals(180, FloatingRemovalAnchor.correctedScroll(160, 20f, 300))
+        assertEquals(0, FloatingRemovalAnchor.correctedScroll(0, -60f, 0))
+        assertEquals(300, FloatingRemovalAnchor.correctedScroll(290, 20f, 300))
+    }
+
     @Test fun downwardRemovalKeepsBottomAnchorInShortAndLongLists() {
         assertEquals(FloatingRemovalAnchor.Handoff(0, 0),
             FloatingRemovalAnchor.handoff(400, 300, 400, 0))
