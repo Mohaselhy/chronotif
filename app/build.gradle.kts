@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r21b-running-reflow-settle"
+                versionNameSuffix = "-custom-stage13x-r21c-running-extra-swipe"
             }
             isMinifyEnabled = true
             isShrinkResources = true
