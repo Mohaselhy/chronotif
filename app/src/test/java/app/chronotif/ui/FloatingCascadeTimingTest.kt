@@ -14,13 +14,22 @@ class FloatingCascadeTimingTest {
         assertTrue(FloatingFoldRecovery.lostRelease(5000L))
     }
 
-    @Test fun floatingRunningCardsFollowOuterPileWhileOriginalPanelKeepsDisclosure() {
+    @Test fun floatingRunningCardsRequireExtraDisclosureWhileOriginalPanelKeepsDisclosure() {
         assertTrue(!FloatingRunningSection.showCards(true, true, false))
         assertTrue(!FloatingRunningSection.showCards(true, true, true))
-        assertTrue(FloatingRunningSection.showCards(true, false, false))
+        assertTrue(!FloatingRunningSection.showCards(true, false, false))
         assertTrue(FloatingRunningSection.showCards(true, false, true))
         assertTrue(!FloatingRunningSection.showCards(false, false, false))
         assertTrue(FloatingRunningSection.showCards(false, false, true))
+    }
+
+    @Test fun runningRevealRequiresSeparateUpwardSwipeAtEnd() {
+        assertTrue(FloatingRunningSection.revealSwipe(true, true, 4f, 48f, 36f))
+        assertTrue(!FloatingRunningSection.revealSwipe(false, true, 4f, 48f, 36f))
+        assertTrue(!FloatingRunningSection.revealSwipe(true, false, 4f, 48f, 36f))
+        assertTrue(!FloatingRunningSection.revealSwipe(true, true, 48f, 48f, 36f))
+        assertTrue(!FloatingRunningSection.revealSwipe(true, true, 4f, -48f, 36f))
+        assertTrue(!FloatingRunningSection.revealSwipe(true, true, 4f, 20f, 36f))
     }
 
     @Test fun runningPillAndHeaderShareAnchorWithoutMatchingOrdinaryCards() {
