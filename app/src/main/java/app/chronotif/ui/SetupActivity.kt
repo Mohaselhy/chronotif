@@ -1067,6 +1067,17 @@ class SetupActivity : Activity() {
             val floatingPreview = FloatingCardPreview(this)
             group(R.string.floating_appearance_group) {
                 item(null, content = floatingPreview)
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    item(R.string.refraction_lab_title, getString(R.string.refraction_lab_desc),
+                        onClick = {
+                            val demo = RefractionLabPreview(this)
+                            android.app.AlertDialog.Builder(this)
+                                .setTitle(R.string.refraction_lab_title)
+                                .setView(demo)
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show()
+                        })
+                }
                 toggle(R.string.floating_samsung_style, R.string.floating_samsung_style_desc, { Prefs.floatingSamsungStyle }) {
                     Prefs.floatingSamsungStyle = it
                     floatingPreview.refresh()

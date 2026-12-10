@@ -876,4 +876,7 @@
     <string name="floating_preview_read">Mark as read</string>
     <string name="floating_enhanced_glass">Enhanced Liquid Glass</string>
     <string name="floating_enhanced_glass_desc">Optional edge highlights and inner glow for floating Liquid Glass cards.</string>
+    <string name="refraction_lab_title">Apple-style glass (experimental preview)</string>
+    <string name="refraction_lab_desc">Test refraction and color dispersion on a synthetic background. Lock-screen cards are unchanged.</string>
+    <string name="refraction_lab_sample">Liquid Glass\nRefraction preview</string>
 </resources>
