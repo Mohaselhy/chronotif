@@ -222,7 +222,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         val cards = list ?: return false
         if (!cards.canRevealFloatingRunning()) return false
         animateStackChange {
-            cards.revealFloatingRunning()
+            if (cards.revealFloatingRunning()) panel?.scrollToRunningOnLayout()
         }
         return true
     }
@@ -385,6 +385,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private val canRevealRunning: () -> Boolean,
         private val revealRunning: () -> Boolean) : UnboundedHeightScrollView(ctx) {
         private var collapseCap: Int? = null
+        private var pendingRunningScroll = false
+
+        fun scrollToRunningOnLayout() {
+            pendingRunningScroll = true
+            requestLayout()
+        }
+
         val transition = FloatingStackTransition(this) { cap ->
             if (collapseCap != cap) {
                 collapseCap = cap
@@ -530,6 +537,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             // If compact media and the Pile are taller than the safe room, keep the
             // front notification and count at the bottom visible, rather than cropping them.
             if (!expanded()) {
+                pendingRunningScroll = false
                 val child = getChildAt(0)
                 if (child != null) scrollTo(0, maxOf(0, child.height - height))
             } else if (collapseCap != null) {
@@ -538,6 +546,14 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 // measured height, including the compact-only count badge.
                 val rows = getChildAt(0) as? android.view.ViewGroup
                 if (rows != null) transition.alignClosingRows(rows, height)
+            } else if (pendingRunningScroll) {
+                val rows = getChildAt(0) as? LinearLayout
+                val header = rows?.findViewWithTag<View>("h:running")
+                if (rows != null && header != null && header.height > 0) {
+                    pendingRunningScroll = false
+                    val maxScroll = (rows.bottom - height + paddingBottom).coerceAtLeast(0)
+                    scrollTo(0, (rows.top + header.top).coerceIn(0, maxScroll))
+                }
             }
         }
 
