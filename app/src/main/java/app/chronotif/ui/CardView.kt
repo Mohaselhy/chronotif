@@ -322,7 +322,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val defaultColour = if (s == Style.RECEDED) pal.cardReceded else pal.card
         val colour = if (inlineLockDetails) FloatingGlass.solidColour(defaultColour) else defaultColour
         val glass = inlineLockDetails && Prefs.floatingCardShape == 3
-        val material = if (glass) "${Prefs.floatingGlassIntensity}:${Prefs.floatingGlassTint}:${Prefs.floatingGlassColour}:${Prefs.floatingBackgroundColour}:${Prefs.floatingGlassOpacity}:${Prefs.floatingEnhancedGlass}:${Prefs.floatingRefraction}:${Prefs.floatingRefractionStrength}:${FloatingRefraction.revision}:${cardText(pal.text)}" else ""
+        val material = if (glass) "${Prefs.floatingGlassIntensity}:${Prefs.floatingGlassTint}:${Prefs.floatingGlassColour}:${Prefs.floatingBackgroundColour}:${Prefs.floatingGlassOpacity}:${Prefs.floatingEnhancedGlass}:${Prefs.floatingRefraction}:${Prefs.floatingRefractionStrength}:${Prefs.floatingRefractionTint}:${Prefs.floatingRefractionBlur}:${Prefs.floatingRefractionRim}:${Prefs.floatingRefractionZoom}:${Prefs.floatingRefractionOffsetX}:${Prefs.floatingRefractionOffsetY}:${FloatingRefraction.revision}:${cardText(pal.text)}" else ""
         if (inlineLockDetails) depthEffect?.apply(radius, if (glass) FloatingGlass.surfaceAlpha() else colour ushr 24)
         if (radius == appliedRadius && colour == appliedColour && material == appliedGlass) return
         appliedRadius = radius
