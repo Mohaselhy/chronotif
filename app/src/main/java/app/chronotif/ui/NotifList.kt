@@ -106,17 +106,6 @@ class NotifList(
     private val pendingDismiss = HashSet<String>()
     private var replying: Pair<String, Int>? = null
     private var runningRevealed = false
-    private var runningAvailable = false
-
-    fun canRevealFloatingRunning(): Boolean =
-        floatingLock && !floatingCollapsed && runningAvailable && !runningRevealed
-
-    fun revealFloatingRunning(): Boolean {
-        if (!canRevealFloatingRunning()) return false
-        runningRevealed = true
-        render()
-        return true
-    }
 
     /** Floating lock cards start with one real card and open into the original list. */
     var floatingCollapsed: Boolean = floatingLock
@@ -464,26 +453,15 @@ class NotifList(
             }
         }
 
-        // Keep Running cards out of the first expanded floating list.
-        // The existing panel is unchanged. A Running-only floating list keeps
-        // its compact count as an accessible way to reach the hidden cards.
-        runningAvailable = running.isNotEmpty()
-        if (!runningAvailable) runningRevealed = false
-        if (runningAvailable) {
+        // Always-running services and other background work: out of the way unless asked for.
+        if (running.isNotEmpty()) {
+            // The floating pile has one expansion state. Running uses its
+            // existing header and cards in the full list, not a second hidden
+            // expansion state that can make a successful swipe look inert.
             if (!FloatingRunningSection.showCards(floatingLock, floatingCollapsed, runningRevealed)) {
-                val hasOrdinary = rows.any { r ->
-                    r.id.startsWith("c:") || r.id.startsWith("m:") ||
-                        r.id.startsWith("as:") || r.id.startsWith("cs:")
-                }
-                if (!floatingLock || floatingCollapsed || !hasOrdinary) {
-                    rows += pill("p:running", ctx.getString(R.string.running_count, running.size)) {
-                        if (floatingLock) {
-                            if (!floatingCollapsed) host.animateStackChange { revealFloatingRunning() }
-                        } else {
-                            runningRevealed = true
-                            render()
-                        }
-                    }
+                rows += pill("p:running", ctx.getString(R.string.running_count, running.size)) {
+                    runningRevealed = true
+                    render()
                 }
             } else {
                 rows += header("h:running", ctx.getString(R.string.section_running),
