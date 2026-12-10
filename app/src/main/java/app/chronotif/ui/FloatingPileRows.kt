@@ -12,36 +12,120 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import android.util.TypedValue
 
-/** Floating list container. Outer counts are real rows; inner group silhouettes remain local. */
+/** Bottom-anchor handoff for removal. No animation ever fills a gap from below. */
+internal object FloatingRemovalAnchor {
+    data class Handoff(val topReserve: Int, val scroll: Int)
+
+    fun handoff(oldHeight: Int, naturalHeight: Int, viewportHeight: Int, oldScroll: Int): Handoff {
+        val shrink = (oldHeight - naturalHeight).coerceAtLeast(0)
+        // A fitting list, or a list shrinking below the viewport while already
+        // at its bottom, can wrap to the new size without changing the anchor.
+        if (oldHeight <= viewportHeight ||
+            (naturalHeight <= viewportHeight && oldHeight - oldScroll <= viewportHeight + 1))
+            return Handoff(0, 0)
+        // A long list keeps its current lower rows stationary. When the
+        // scroll range cannot absorb the shrink, keep an empty top reserve
+        // until ordinary scrolling consumes it or the pile is folded.
+        return Handoff((shrink - oldScroll).coerceAtLeast(0),
+            (oldScroll - shrink).coerceAtLeast(0))
+    }
+}
+
+/** Floating list container. Removal is anchored at its bottom, not its top. */
 internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private var heldHeight = 0
-    private var savedGravity = 0
+    private var naturalHeight = 0
+    private var topReserve = 0
     private var savedBottom = 0
     private val location = IntArray(2)
     private var guard: android.view.ViewTreeObserver.OnPreDrawListener? = null
     private var guardObserver: android.view.ViewTreeObserver? = null
     val removalReflowHeld: Boolean get() = heldHeight > 0
-    private var atomicCommit = false
+    val atomicRemovalPending: Boolean get() = guard != null
 
-    /** A short bottom-anchored window must not resize on every animation frame. */
-    fun beginAtomicShortRemoval(): Boolean {
-        val viewport = parent as? android.widget.ScrollView ?: return false
-        if (heldHeight > 0 || height <= 0 || viewport.scrollY != 0 ||
-            height > viewport.height - viewport.paddingTop - viewport.paddingBottom) return false
+    fun beginRemovalReflow() {
+        if (heldHeight > 0) return
+        val viewport = parent as? android.widget.ScrollView ?: return
+        if (height <= 0 || viewport.height <= 0) return
         clearGuard()
         viewport.getLocationOnScreen(location)
+        savedBottom = location[1] + viewport.height
+        heldHeight = height
+        requestLayout()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        naturalHeight = measuredHeight
+        // Measure all real rows naturally. Reserve only empty space above them;
+        // do not remeasure or stretch the real card heights to fill the hold.
+        val target = maxOf(naturalHeight + topReserve, heldHeight)
+        if (target != measuredHeight) setMeasuredDimension(measuredWidth, target)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        if (heldHeight == 0 && topReserve == 0) return
+        // Explicit bottom-to-top layout. A shrinking removal spacer moves only
+        // rows ABOVE the gap downward; rows below it keep their coordinates.
+        // The measured height and ScrollView window remain stable during exit.
+        var bottom = height - paddingBottom
+        for (i in childCount - 1 downTo 0) {
+            val child = getChildAt(i)
+            if (child.visibility == View.GONE) continue
+            val lp = child.layoutParams as LinearLayout.LayoutParams
+            bottom -= lp.bottomMargin
+            val top = bottom - child.measuredHeight
+            child.layout(child.left, top, child.right, bottom)
+            bottom = top - lp.topMargin
+        }
+    }
+
+    fun endRemovalReflow(settle: Boolean = false) {
+        if (heldHeight == 0) return
+        val viewport = parent as? android.widget.ScrollView
+        val oldHeight = height
+        heldHeight = 0
+        clearGuard()
+        if (!settle || viewport == null || !isAttachedToWindow) {
+            topReserve = 0
+            requestLayout()
+            return
+        }
+        val handoff = FloatingRemovalAnchor.handoff(oldHeight, naturalHeight,
+            viewport.height - viewport.paddingTop - viewport.paddingBottom, viewport.scrollY)
+        topReserve = handoff.topReserve
+        settleWindow(viewport, savedBottom, handoff.scroll)
+    }
+
+    /** Empty top reserve is consumed by natural scrolling, not a reverse animation. */
+    fun releaseConsumedReserve() {
+        if (heldHeight != 0 || topReserve == 0 || guard != null) return
+        val viewport = parent as? android.widget.ScrollView ?: return
+        val scroll = viewport.scrollY
+        val wrapsAtBottom = naturalHeight <= viewport.height && !viewport.canScrollVertically(1)
+        if (scroll < topReserve && !wrapsAtBottom) return
+        val target = if (wrapsAtBottom) 0 else (scroll - topReserve).coerceAtLeast(0)
+        viewport.getLocationOnScreen(location)
         val bottom = location[1] + viewport.height
-        // Keep the previous submitted frame until the new layout has the same
-        // screen bottom. Do not move or draw survivor rows at the old origin.
-        atomicCommit = true
+        topReserve = 0
+        settleWindow(viewport, bottom, target)
+    }
+
+    private fun settleWindow(viewport: android.widget.ScrollView, bottom: Int, targetScroll: Int) {
+        clearGuard()
         var traversals = 0
-        var stable = 0
         var lastHeight = -1
+        var stable = 0
         val listener = android.view.ViewTreeObserver.OnPreDrawListener {
+            val range = (height + viewport.paddingTop + viewport.paddingBottom - viewport.height).coerceAtLeast(0)
+            val target = targetScroll.coerceIn(0, range)
+            val needsScroll = viewport.scrollY != target
+            if (needsScroll) viewport.scrollTo(0, target)
             viewport.getLocationOnScreen(location)
-            val ready = kotlin.math.abs(location[1] + viewport.height - bottom) <= 1 &&
-                !viewport.isLayoutRequested && !isLayoutRequested
-            stable = if (ready && viewport.height == lastHeight) stable + 1 else 0
+            val ready = !needsScroll && !viewport.isLayoutRequested && !isLayoutRequested &&
+                kotlin.math.abs(location[1] + viewport.height - bottom) <= 1
+            stable = if (ready && lastHeight == viewport.height) stable + 1 else 0
             lastHeight = viewport.height
             traversals++
             if (isAttachedToWindow && stable < 1 && traversals < 8) {
@@ -55,71 +139,14 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         guard = listener
         guardObserver = viewTreeObserver.also { it.addOnPreDrawListener(listener) }
         requestLayout()
-        return true
-    }
-
-    val atomicRemovalPending: Boolean get() = atomicCommit
-
-    // Hold only an already visible, fully fitting list. The reserved sensor
-    // area, outer window bounds and long-list scrolling remain unchanged.
-    fun beginRemovalReflow() {
-        if (heldHeight > 0) return
-        clearGuard()
-        val viewport = parent as? android.widget.ScrollView ?: return
-        if (height <= 0 || viewport.scrollY != 0 ||
-            height > viewport.height - viewport.paddingTop - viewport.paddingBottom) return
-        viewport.getLocationOnScreen(location)
-        savedBottom = location[1] + viewport.height
-        savedGravity = gravity
-        heldHeight = height
-        gravity = (gravity and android.view.Gravity.VERTICAL_GRAVITY_MASK.inv()) or
-            android.view.Gravity.BOTTOM
-        requestLayout()
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        // UnboundedHeightScrollView supplies an UNSPECIFIED height even for
-        // an explicit child layout height. Enforce the hold here, not in LP.
-        if (heldHeight > 0 && measuredHeight < heldHeight) {
-            super.onMeasure(widthMeasureSpec,
-                View.MeasureSpec.makeMeasureSpec(heldHeight, View.MeasureSpec.EXACTLY))
-        }
-    }
-
-    fun endRemovalReflow(settle: Boolean = false) {
-        // A harmless Running content refresh can call reconciliation again
-        // during the final window handoff. It must not cancel the draw guard.
-        if (heldHeight == 0) return
-        heldHeight = 0
-        gravity = savedGravity
-        requestLayout()
-        clearGuard()
-        val viewport = parent as? android.widget.ScrollView ?: return
-        if (!settle || !isAttachedToWindow) return
-        val bottom = savedBottom
-        var skipped = 0
-        // Don't submit the transient frame with the new height at the old
-        // window origin. Bounded to four traversals, never block indefinitely.
-        val listener = android.view.ViewTreeObserver.OnPreDrawListener {
-            viewport.getLocationOnScreen(location)
-            if (isAttachedToWindow && viewport.scrollY == 0 &&
-                kotlin.math.abs(location[1] + viewport.height - bottom) > 1 && skipped < 4) {
-                skipped++
-                viewport.postInvalidateOnAnimation()
-                false
-            } else {
-                clearGuard()
-                true
-            }
-        }
-        guard = listener
-        guardObserver = viewTreeObserver.also { it.addOnPreDrawListener(listener) }
+        viewport.requestLayout()
     }
 
     fun cancelRemovalReflow() {
-        endRemovalReflow()
+        heldHeight = 0
+        topReserve = 0
         clearGuard()
+        requestLayout()
     }
 
     private fun clearGuard() {
@@ -128,7 +155,6 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         }
         guard = null
         guardObserver = null
-        atomicCommit = false
     }
 
     override fun onDetachedFromWindow() {
