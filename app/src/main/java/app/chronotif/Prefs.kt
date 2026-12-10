@@ -667,6 +667,11 @@ object Prefs {
             else sp.getString("floating_text_colour", "auto") ?: "auto"
         set(v) = sp.edit().putString("floating_text_colour", v).apply()
 
+    /** Optional edge lighting on floating Liquid Glass only. */
+    var floatingEnhancedGlass: Boolean
+        get() = sp.getBoolean("floating_enhanced_glass", false)
+        set(v) = sp.edit().putBoolean("floating_enhanced_glass", v).apply()
+
     var floatingGlassIntensity: Int
         get() = sp.getInt("floating_glass_intensity", 50).coerceIn(0, 100)
         set(v) = sp.edit().putInt("floating_glass_intensity", v.coerceIn(0, 100)).apply()
@@ -700,6 +705,7 @@ object Prefs {
             .putInt("floating_card_font", 15).putInt("floating_action_gap", 16)
             .putString("floating_text_colour", "auto").putString("floating_background_colour", "auto")
             .putInt("floating_glass_intensity", 50).putInt("floating_glass_tint", 0)
+            .putBoolean("floating_enhanced_glass", false)
             .putInt("floating_glass_opacity", -1).putString("floating_glass_colour", "auto")
             .putInt("floating_text_opacity", 100).putInt("floating_card_depth", 0).apply()
     }
