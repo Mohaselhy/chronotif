@@ -198,6 +198,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             // Wrap content; the stack grows upward, never through the reserved sensor area.
             p.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             p.y = g.screenHeight - g.bottom
+            // Public Android compositor blur: no screen capture, no new window.
+            // This blurs the whole backdrop, so it is explicitly opt-in and defaults to 0.
+            if (android.os.Build.VERSION.SDK_INT >= 31 && FloatingGlass.liveEnabled() &&
+                Prefs.floatingLiveBlur > 0 && Backdrop.offered(service)) {
+                p.flags = p.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                p.blurBehindRadius = service.dp(24) * Prefs.floatingLiveBlur / 100
+            }
             wm.addView(scroll, p)
             panel = scroll
             activeGeometry = g
