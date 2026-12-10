@@ -42,6 +42,22 @@ class FloatingActionPolicyTest {
         assertEquals(Block.LOCAL_POLICY, block())
     }
 
+    @Test fun installerXCompletionUsesNativeAuthenticationRegardlessOfNotificationKind() {
+        val pkg = "com.rosan.installer.x.revived"
+        for (label in listOf("OK", "Close", " CLOSE ")) {
+            assertTrue(FloatingActionPolicy.installerXCompletionHandoff(pkg, label))
+            assertTrue(FloatingActionPolicy.useNativeUnlock(false, true,
+                FloatingActionPolicy.installerXCompletionHandoff(pkg, label)))
+            assertFalse(FloatingActionPolicy.useNativeUnlock(false, false,
+                FloatingActionPolicy.installerXCompletionHandoff(pkg, label)))
+            assertFalse(FloatingActionPolicy.installerXCompletionHandoff("example.other", label))
+        }
+        assertFalse(FloatingActionPolicy.installerXCompletionHandoff(pkg, "Close all"))
+        assertFalse(FloatingActionPolicy.installerXCompletionHandoff(pkg, "Install"))
+        assertEquals(Block.LOCAL_POLICY, block())
+        assertEquals(Block.SYSTEM, block(auth = true))
+    }
+
     @Test fun ordinaryExternalActionOnSecureLockRemainsSystemOnly() =
         assertEquals(Block.LOCAL_POLICY, block())
 
