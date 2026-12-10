@@ -1132,8 +1132,15 @@ class NotifList(
                     a.addListener(object : AnimatorListenerAdapter() {
                         override fun onAnimationEnd(animation: Animator) {
                             if (removalGaps[g.id] === g) {
-                                removalGaps.remove(g.id)
-                                if (container.isAttachedToWindow) render()
+                                // Let the final zero-height layout reach the screen before
+                                // releasing the bottom anchor. A late notification update
+                                // may already have cleared this gap; never replay it.
+                                blank.postOnAnimation {
+                                    if (removalGaps[g.id] === g) {
+                                        removalGaps.remove(g.id)
+                                        if (container.isAttachedToWindow) render()
+                                    }
+                                }
                             }
                         }
                     })
