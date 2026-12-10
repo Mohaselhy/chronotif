@@ -23,6 +23,13 @@ class FloatingCascadeTimingTest {
         assertTrue(FloatingRunningSection.showCards(false, false, true))
     }
 
+    @Test fun lowerRowsStayAtCapturedScreenCoordinates() {
+        assertEquals(60f, FloatingRemovalAnchor.pinOffset(500, 440, 0f), .001f)
+        assertEquals(-20f, FloatingRemovalAnchor.pinOffset(500, 520, 0f), .001f)
+        assertEquals(60f, FloatingRemovalAnchor.pinOffset(500, 500, 60f), .001f)
+        assertEquals(0f, FloatingRemovalAnchor.pinOffset(500, 560, 60f), .001f)
+    }
+
     @Test fun downwardRemovalKeepsBottomAnchorInShortAndLongLists() {
         assertEquals(FloatingRemovalAnchor.Handoff(0, 0),
             FloatingRemovalAnchor.handoff(400, 300, 400, 0))
