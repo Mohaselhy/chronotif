@@ -1097,17 +1097,26 @@ class NotifList(
     private var gapSerial = 0
     private var removalAnimator: ValueAnimator? = null
     private var animatedGapIds: Set<String> = emptySet()
-    private var finishingRemoval = false
     private var removalEpoch = 0
+    private var finishObserver: android.view.ViewTreeObserver? = null
+    private var finishListener: android.view.ViewTreeObserver.OnPreDrawListener? = null
+
+    private fun clearRemovalFinish() {
+        val listener = finishListener
+        if (listener != null) finishObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(listener)
+        finishObserver = null
+        finishListener = null
+    }
 
     private fun clearRemovalGaps() {
         removalEpoch++
+        clearRemovalFinish()
         val old = removalAnimator
         removalAnimator = null
         animatedGapIds = emptySet()
         removalGaps.clear()
         old?.cancel()
-        (container as? FloatingPileRows)?.endRemovalReflow()
+        (container as? FloatingPileRows)?.cancelRemovalReflow()
     }
 
     private fun gapRow(g: RemovalGap) = Row(g.id, {
@@ -1127,6 +1136,7 @@ class NotifList(
         val ids = removalGaps.keys.toSet()
         if (animatedGapIds == ids) return
         val epoch = ++removalEpoch
+        clearRemovalFinish()
         val old = removalAnimator
         removalAnimator = null
         old?.cancel()
@@ -1155,20 +1165,37 @@ class NotifList(
             override fun onAnimationEnd(animation: Animator) {
                 if (removalAnimator !== animator) return
                 removalAnimator = null
-                // Finish only after the final blank heights have reached layout.
-                // A subsequent dismissal or privacy change invalidates this callback.
-                container.postOnAnimation {
-                    if (epoch != removalEpoch || !container.isAttachedToWindow) return@postOnAnimation
-                    removalGaps.clear()
-                    animatedGapIds = emptySet()
-                    finishingRemoval = true
-                    try {
-                        render()
-                    } finally {
-                        finishingRemoval = false
-                        (container as? FloatingPileRows)?.endRemovalReflow(settle = true)
+                // Wait until an actual zero-height layout has been prepared.
+                // postOnAnimation alone can run before layout on the next frame.
+                val listener = android.view.ViewTreeObserver.OnPreDrawListener {
+                    val valid = epoch == removalEpoch && container.isAttachedToWindow
+                    if (!valid) {
+                        clearRemovalFinish()
+                    } else if (ids.all { (views[it]?.height ?: 0) == 0 }) {
+                        clearRemovalFinish()
+                        container.postOnAnimation {
+                            if (epoch == removalEpoch && container.isAttachedToWindow) {
+                                // Remove only the empty spacers. Do not render the
+                                // notifications again just to clean up zero-height rows.
+                                for (id in ids) {
+                                    views.remove(id)?.let { if (it.parent === container) container.removeView(it) }
+                                    bound.remove(id)
+                                    removalGaps.remove(id)
+                                }
+                                animatedGapIds = emptySet()
+                                placed++
+                                (container as? FloatingPileRows)?.endRemovalReflow(settle = true)
+                            }
+                        }
+                    } else {
+                        container.postInvalidateOnAnimation()
                     }
+                    true
                 }
+                finishListener = listener
+                finishObserver = container.viewTreeObserver.also { it.addOnPreDrawListener(listener) }
+                container.requestLayout()
+                container.invalidate()
             }
         })
         animator.start()
@@ -1223,7 +1250,11 @@ class NotifList(
             removalGaps[gapId] = RemovalGap(gapId, nextSurvivor(i), h)
         }
         if (removalGaps.isEmpty()) {
-            if (!finishingRemoval) (container as? FloatingPileRows)?.endRemovalReflow()
+            // Ordinary same-order refreshes (notably Running progress) are
+            // not a cancellation of the final window-position handoff.
+            (container as? FloatingPileRows)?.let {
+                if (it.removalReflowHeld) it.endRemovalReflow(settle = true)
+            }
             return rows
         }
         val result = ArrayList<Row>(rows.size + removalGaps.size)
@@ -1271,7 +1302,7 @@ class NotifList(
         for (i in from until rows.size) {
             val r = rows[i]
             var v = views[r.id]
-            if (removalGaps.isEmpty() && !finishingRemoval &&
+            if (removalGaps.isEmpty() &&
                 i >= FIRST_SCREEN_ROWS && i > from && SystemClock.uptimeMillis() - start >= FRAME_BUDGET_MS) {
                 resume = Runnable {
                     resume = null

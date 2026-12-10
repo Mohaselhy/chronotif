@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r21a-atomic-swipe-reflow"
+                versionNameSuffix = "-custom-stage13x-r21b-running-reflow-settle"
             }
             isMinifyEnabled = true
             isShrinkResources = true
