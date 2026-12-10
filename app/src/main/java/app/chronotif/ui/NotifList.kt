@@ -1254,7 +1254,13 @@ class NotifList(
             val id = v.tag as? String
             id != null && id !in wanted && isSwiped(v)
         }
-        if (swipeRemoval) (container as? FloatingPileRows)?.beginRemovalReflow()
+        val pile = container as? FloatingPileRows
+        // Diagnostic: keep the horizontal swipe exit, but skip animated
+        // vertical spacer contraction for already-short floating lists.
+        // Commit the surviving rows in one layout and guard the window origin.
+        if (swipeRemoval && removalGaps.isEmpty() &&
+            pile?.beginAtomicShortRemoval() == true) return rows
+        if (swipeRemoval) pile?.beginRemovalReflow()
         for ((i, v) in old.withIndex()) {
             val id = v.tag as? String ?: continue
             val existing = removalGaps[id]
@@ -1325,6 +1331,7 @@ class NotifList(
             val r = rows[i]
             var v = views[r.id]
             if (removalGaps.isEmpty() &&
+                (container as? FloatingPileRows)?.atomicRemovalPending != true &&
                 i >= FIRST_SCREEN_ROWS && i > from && SystemClock.uptimeMillis() - start >= FRAME_BUDGET_MS) {
                 resume = Runnable {
                     resume = null
