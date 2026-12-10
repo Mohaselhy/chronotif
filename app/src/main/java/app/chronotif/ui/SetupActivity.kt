@@ -1129,7 +1129,34 @@ class SetupActivity : Activity() {
                     Prefs.floatingActionGap = it + 8
                     floatingPreview.refresh()
                 }
-                if (Build.VERSION.SDK_INT >= 33) {
+                toggle(R.string.floating_live_glass, R.string.floating_live_glass_desc,
+                    { Prefs.floatingLiveGlass }) {
+                    Prefs.floatingLiveGlass = it
+                    floatingPreview.refresh()
+                    changed()
+                    reshow()
+                }
+                if (Prefs.floatingLiveGlass) {
+                    slider(R.string.floating_live_tint, 100, Prefs.floatingLiveTint,
+                        label = { getString(R.string.floating_live_tint) + ": $it%" }) {
+                        Prefs.floatingLiveTint = it
+                        floatingPreview.refresh()
+                    }
+                    slider(R.string.floating_live_rim, 100, Prefs.floatingLiveRim,
+                        label = { getString(R.string.floating_live_rim) + ": $it%" }) {
+                        Prefs.floatingLiveRim = it
+                        floatingPreview.refresh()
+                    }
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        slider(R.string.floating_live_blur, 100, Prefs.floatingLiveBlur,
+                            label = { getString(R.string.floating_live_blur) + ": $it%" }) {
+                            Prefs.floatingLiveBlur = it
+                        }
+                        item(null, getString(R.string.floating_live_blur_desc))
+                        if (!Backdrop.offered(this)) item(null, getString(R.string.floating_live_blur_unavailable))
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= 33 && !Prefs.floatingLiveGlass) {
                     toggle(R.string.floating_refraction, R.string.floating_refraction_desc,
                         { Prefs.floatingRefraction }) {
                         Prefs.floatingRefraction = it
@@ -1152,19 +1179,19 @@ class SetupActivity : Activity() {
                             }
                         })
                         slider(R.string.floating_refraction_strength, 100, Prefs.floatingRefractionStrength,
-                            label = { "$it%" }) { Prefs.floatingRefractionStrength = it }
+                            label = { getString(R.string.floating_refraction_strength) + ": $it%" }) { Prefs.floatingRefractionStrength = it }
                         slider(R.string.floating_refraction_tint, 100, Prefs.floatingRefractionTint,
-                            label = { "$it%" }) { Prefs.floatingRefractionTint = it }
+                            label = { getString(R.string.floating_refraction_tint) + ": $it%" }) { Prefs.floatingRefractionTint = it }
                         slider(R.string.floating_refraction_blur, 100, Prefs.floatingRefractionBlur,
-                            label = { "$it%" }) { Prefs.floatingRefractionBlur = it }
+                            label = { getString(R.string.floating_refraction_blur) + ": $it%" }) { Prefs.floatingRefractionBlur = it }
                         slider(R.string.floating_refraction_rim, 100, Prefs.floatingRefractionRim,
-                            label = { "$it%" }) { Prefs.floatingRefractionRim = it }
+                            label = { getString(R.string.floating_refraction_rim) + ": $it%" }) { Prefs.floatingRefractionRim = it }
                         slider(R.string.floating_refraction_zoom, 60, Prefs.floatingRefractionZoom - 100,
-                            label = { "${it + 100}%" }) { Prefs.floatingRefractionZoom = it + 100 }
+                            label = { getString(R.string.floating_refraction_zoom) + ": ${it + 100}%" }) { Prefs.floatingRefractionZoom = it + 100 }
                         slider(R.string.floating_refraction_offset_x, 40, Prefs.floatingRefractionOffsetX + 20,
-                            label = { "${it - 20}%" }) { Prefs.floatingRefractionOffsetX = it - 20 }
+                            label = { getString(R.string.floating_refraction_offset_x) + ": ${it - 20}%" }) { Prefs.floatingRefractionOffsetX = it - 20 }
                         slider(R.string.floating_refraction_offset_y, 40, Prefs.floatingRefractionOffsetY + 20,
-                            label = { "${it - 20}%" }) { Prefs.floatingRefractionOffsetY = it - 20 }
+                            label = { getString(R.string.floating_refraction_offset_y) + ": ${it - 20}%" }) { Prefs.floatingRefractionOffsetY = it - 20 }
                         item(R.string.floating_refraction_reset, onClick = {
                             Prefs.resetFloatingRefractionTuning()
                             changed()
