@@ -16,6 +16,10 @@ import android.util.TypedValue
 internal object FloatingRemovalAnchor {
     data class Handoff(val topReserve: Int, val scroll: Int)
 
+    // getLocationOnScreen includes the view's current translation.
+    fun pinOffset(targetTop: Int, visualTop: Int, translation: Float): Float =
+        translation + (targetTop - visualTop)
+
     fun handoff(oldHeight: Int, naturalHeight: Int, viewportHeight: Int, oldScroll: Int): Handoff {
         val shrink = (oldHeight - naturalHeight).coerceAtLeast(0)
         // A fitting list, or a list shrinking below the viewport while already
@@ -42,15 +46,71 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private var guardObserver: android.view.ViewTreeObserver? = null
     val removalReflowHeld: Boolean get() = heldHeight > 0
     val atomicRemovalPending: Boolean get() = guard != null
+    private data class RowPin(val tag: Any?, val screenTop: Int, val baseline: Float)
+    private val lowerPins = LinkedHashMap<View, RowPin>()
+    private var pinObserver: android.view.ViewTreeObserver? = null
+    private val pinDraw = android.view.ViewTreeObserver.OnPreDrawListener {
+        applyLowerPins()
+        true
+    }
 
-    fun beginRemovalReflow() {
-        if (heldHeight > 0) return
+    // The card identity, not the current list index, owns the anchor.
+    private fun pinLowerRows(below: List<View>) {
+        val keep = below.toHashSet()
+        for ((child, pin) in lowerPins.toMap()) {
+            if (child !in keep || child.parent !== this || child.tag != pin.tag) {
+                if (child.parent === this && child.tag == pin.tag) child.translationY = pin.baseline
+                lowerPins.remove(child)
+            }
+        }
+        for (child in below) {
+            if (child.parent !== this || !child.isShown || child.height <= 0 || child in lowerPins) continue
+            child.getLocationOnScreen(location)
+            lowerPins[child] = RowPin(child.tag, location[1], child.translationY)
+        }
+        if (lowerPins.isNotEmpty() && pinObserver == null) {
+            pinObserver = viewTreeObserver.also { it.addOnPreDrawListener(pinDraw) }
+        }
+    }
+
+    private fun applyLowerPins() {
+        for ((child, pin) in lowerPins.toMap()) {
+            if (child.parent !== this || child.tag != pin.tag) {
+                lowerPins.remove(child)
+                continue
+            }
+            child.getLocationOnScreen(location)
+            child.translationY = FloatingRemovalAnchor.pinOffset(
+                pin.screenTop, location[1], child.translationY)
+        }
+    }
+
+    private fun lowerPinsSettled(): Boolean = lowerPins.all { (child, pin) ->
+        child.parent !== this || child.tag != pin.tag ||
+            kotlin.math.abs(child.translationY - pin.baseline) <= 1f
+    }
+
+    private fun clearLowerPins() {
+        pinObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(pinDraw)
+        pinObserver = null
+        for ((child, pin) in lowerPins) {
+            if (child.parent === this && child.tag == pin.tag) child.translationY = pin.baseline
+        }
+        lowerPins.clear()
+    }
+
+    fun beginRemovalReflow(below: List<View>) {
+        if (heldHeight > 0) {
+            pinLowerRows(below)
+            return
+        }
         val viewport = parent as? android.widget.ScrollView ?: return
         if (height <= 0 || viewport.height <= 0) return
         clearGuard()
         viewport.getLocationOnScreen(location)
         savedBottom = location[1] + viewport.height
         heldHeight = height
+        pinLowerRows(below)
         requestLayout()
     }
 
@@ -89,6 +149,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         clearGuard()
         if (!settle || viewport == null || !isAttachedToWindow) {
             topReserve = 0
+            clearLowerPins()
             requestLayout()
             return
         }
@@ -123,15 +184,22 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
             val needsScroll = viewport.scrollY != target
             if (needsScroll) viewport.scrollTo(0, target)
             viewport.getLocationOnScreen(location)
+            // The pin callback runs before this guard, but a scroll correction
+            // above may have moved the children again in this very traversal.
+            applyLowerPins()
             val ready = !needsScroll && !viewport.isLayoutRequested && !isLayoutRequested &&
-                kotlin.math.abs(location[1] + viewport.height - bottom) <= 1
+                kotlin.math.abs(location[1] + viewport.height - bottom) <= 1 &&
+                lowerPinsSettled()
             stable = if (ready && lastHeight == viewport.height) stable + 1 else 0
             lastHeight = viewport.height
             traversals++
-            if (isAttachedToWindow && stable < 1 && traversals < 8) {
+            if (isAttachedToWindow && stable < 1 && traversals < 12) {
                 viewport.postInvalidateOnAnimation()
                 false
             } else {
+                // Bounded fallback for a real height/geometry change. Never
+                // keep interactive rows translated indefinitely.
+                clearLowerPins()
                 clearGuard()
                 true
             }
@@ -146,6 +214,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         val relayout = heldHeight != 0 || topReserve != 0
         heldHeight = 0
         topReserve = 0
+        clearLowerPins()
         clearGuard()
         if (relayout) requestLayout()
     }
