@@ -25,6 +25,12 @@ internal object FloatingActionPolicy {
         packageName == "com.rosan.installer.x.revived" &&
             title.trim().lowercase(java.util.Locale.ROOT) in setOf("done", "ok", "close")
 
+    /** Samsung Health's explicit reminder actions use the existing native
+     * unlock path. Never infer an action from notification text or relabel Skip. */
+    fun samsungHealthReminderHandoff(packageName: String, title: String): Boolean =
+        packageName == "com.sec.android.app.shealth" &&
+            title.trim().lowercase(java.util.Locale.ROOT) in setOf("take", "snooze")
+
     fun useNativeUnlock(platformNeedsUnlock: Boolean, eligibleAfterUnlock: Boolean,
         gmailReadHandoff: Boolean = false): Boolean =
         eligibleAfterUnlock && (platformNeedsUnlock || gmailReadHandoff)

@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r21i-retain-removal-viewport"
+                versionNameSuffix = "-custom-stage13x-r21j-samsung-health-actions"
             }
             isMinifyEnabled = true
             isShrinkResources = true

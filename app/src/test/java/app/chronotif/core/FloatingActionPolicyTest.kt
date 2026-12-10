@@ -81,6 +81,24 @@ class FloatingActionPolicyTest {
         assertEquals(Block.UNAVAILABLE, block(intent = false, knownBenignAction = known()))
     }
 
+    @Test fun samsungHealthReminderActionsRequireNativeAuthenticationAndExactLabels() {
+        val pkg = "com.sec.android.app.shealth"
+        for (label in listOf("Take", " TAKE ", "Snooze", "snooze")) {
+            assertTrue(FloatingActionPolicy.samsungHealthReminderHandoff(pkg, label))
+            assertTrue(FloatingActionPolicy.useNativeUnlock(false, true,
+                FloatingActionPolicy.samsungHealthReminderHandoff(pkg, label)))
+            assertFalse(FloatingActionPolicy.useNativeUnlock(false, false,
+                FloatingActionPolicy.samsungHealthReminderHandoff(pkg, label)))
+            assertFalse(FloatingActionPolicy.samsungHealthReminderHandoff("example.other", label))
+            assertFalse(FloatingActionPolicy.knownBenignAction(pkg, false, label, true, true, true))
+        }
+        for (label in listOf("Skip", "Take all", "Snooze all", "Open", "Dismiss", "")) {
+            assertFalse(FloatingActionPolicy.samsungHealthReminderHandoff(pkg, label))
+        }
+        assertEquals(Block.LOCAL_POLICY, block())
+        assertEquals(Block.SYSTEM, block(auth = true))
+    }
+
     @Test fun ordinaryExternalActionOnSecureLockRemainsSystemOnly() =
         assertEquals(Block.LOCAL_POLICY, block())
 
