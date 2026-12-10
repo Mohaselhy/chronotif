@@ -13,7 +13,86 @@ import android.graphics.Typeface
 import android.util.TypedValue
 
 /** Floating list container. Outer counts are real rows; inner group silhouettes remain local. */
-internal class FloatingPileRows(context: Context) : LinearLayout(context)
+internal class FloatingPileRows(context: Context) : LinearLayout(context) {
+    private var heldHeight = 0
+    private var savedGravity = 0
+    private var savedBottom = 0
+    private val location = IntArray(2)
+    private var guard: android.view.ViewTreeObserver.OnPreDrawListener? = null
+    private var guardObserver: android.view.ViewTreeObserver? = null
+
+    // Hold only an already visible, fully fitting list. The reserved sensor
+    // area, outer window bounds and long-list scrolling remain unchanged.
+    fun beginRemovalReflow() {
+        if (heldHeight > 0) return
+        clearGuard()
+        val viewport = parent as? android.widget.ScrollView ?: return
+        if (height <= 0 || viewport.scrollY != 0 ||
+            height > viewport.height - viewport.paddingTop - viewport.paddingBottom) return
+        viewport.getLocationOnScreen(location)
+        savedBottom = location[1] + viewport.height
+        savedGravity = gravity
+        heldHeight = height
+        gravity = (gravity and android.view.Gravity.VERTICAL_GRAVITY_MASK.inv()) or
+            android.view.Gravity.BOTTOM
+        requestLayout()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // UnboundedHeightScrollView supplies an UNSPECIFIED height even for
+        // an explicit child layout height. Enforce the hold here, not in LP.
+        if (heldHeight > 0 && measuredHeight < heldHeight) {
+            super.onMeasure(widthMeasureSpec,
+                View.MeasureSpec.makeMeasureSpec(heldHeight, View.MeasureSpec.EXACTLY))
+        }
+    }
+
+    fun endRemovalReflow(settle: Boolean = false) {
+        if (heldHeight == 0) {
+            if (!settle) clearGuard()
+            return
+        }
+        heldHeight = 0
+        gravity = savedGravity
+        requestLayout()
+        clearGuard()
+        val viewport = parent as? android.widget.ScrollView ?: return
+        if (!settle || !isAttachedToWindow) return
+        val bottom = savedBottom
+        var skipped = 0
+        // Don't submit the transient frame with the new height at the old
+        // window origin. Bounded to four traversals, never block indefinitely.
+        val listener = android.view.ViewTreeObserver.OnPreDrawListener {
+            viewport.getLocationOnScreen(location)
+            if (isAttachedToWindow && viewport.scrollY == 0 &&
+                kotlin.math.abs(location[1] + viewport.height - bottom) > 1 && skipped < 4) {
+                skipped++
+                viewport.postInvalidateOnAnimation()
+                false
+            } else {
+                clearGuard()
+                true
+            }
+        }
+        guard = listener
+        guardObserver = viewTreeObserver.also { it.addOnPreDrawListener(listener) }
+    }
+
+    private fun clearGuard() {
+        guard?.let { listener ->
+            guardObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(listener)
+        }
+        guard = null
+        guardObserver = null
+    }
+
+    override fun onDetachedFromWindow() {
+        endRemovalReflow()
+        clearGuard()
+        super.onDetachedFromWindow()
+    }
+}
 
 /** Draw the actual numeral's ink bounds at the circle's geometric centre. */
 internal class OuterCountBadgeView(context: Context) : View(context) {
