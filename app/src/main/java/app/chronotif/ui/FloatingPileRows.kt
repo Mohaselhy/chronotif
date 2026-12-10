@@ -13,7 +13,34 @@ import android.graphics.Typeface
 import android.util.TypedValue
 
 /** Floating list container. Outer counts are real rows; inner group silhouettes remain local. */
-internal class FloatingPileRows(context: Context) : LinearLayout(context)
+internal class FloatingPileRows(context: Context) : LinearLayout(context) {
+    private var removalAnchor: Pair<Int, Int>? = null
+
+    /**
+     * Keep a short, bottom-anchored list at its existing measured height while
+     * blank removal gaps contract. The children move down inside the current
+     * window instead of forcing WindowManager to reposition it each frame.
+     * Do not expand the touch window or disturb an overflowing/scrolled list.
+     */
+    fun holdRemovalAnchor() {
+        if (removalAnchor != null) return
+        val viewport = parent as? android.widget.ScrollView ?: return
+        if (height <= 0 || viewport.scrollY != 0 ||
+            height > viewport.height - viewport.paddingTop - viewport.paddingBottom) return
+        removalAnchor = minimumHeight to gravity
+        minimumHeight = height
+        gravity = (gravity and android.view.Gravity.VERTICAL_GRAVITY_MASK.inv()) or
+            android.view.Gravity.BOTTOM
+    }
+
+    /** Children already reach the same bottom anchor when the window wraps again. */
+    fun releaseRemovalAnchor() {
+        val saved = removalAnchor ?: return
+        removalAnchor = null
+        minimumHeight = saved.first
+        gravity = saved.second
+    }
+}
 
 /** Draw the actual numeral's ink bounds at the circle's geometric centre. */
 internal class OuterCountBadgeView(context: Context) : View(context) {

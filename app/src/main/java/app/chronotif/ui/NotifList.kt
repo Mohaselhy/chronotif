@@ -1102,6 +1102,7 @@ class NotifList(
         val old = removalGaps.values.toList()
         removalGaps.clear()
         old.forEach { it.animator?.cancel() }
+        (container as? FloatingPileRows)?.releaseRemovalAnchor()
     }
 
     private fun gapRow(g: RemovalGap) = Row(g.id, {
@@ -1152,7 +1153,7 @@ class NotifList(
             return rows
         }
         val old = (0 until container.childCount).map { container.getChildAt(it) }
-        val oldIds = old.mapNotNull { it.tag as? String }.filter { it !in removalGaps }
+        val oldIds = old.mapNotNull { it.tag as? String }.filterNot { it.startsWith("removal-gap:") }
         val wanted = rows.map { it.id }.toHashSet()
         // Only animate pure removal with unchanged survivor order. New arrivals,
         // regrouping and arbitrary rearrangement use the normal immediate layout.
@@ -1167,6 +1168,19 @@ class NotifList(
             }
             return null
         }
+        fun isSwiped(v: View): Boolean = when (v) {
+            is CardView -> v.swipe.dismissing
+            is StackView -> v.card.swipe.dismissing
+            else -> false
+        }
+        // If a swipe removes a section heading or group label too, reserve
+        // those empty heights as part of the same removal instead of snapping
+        // the surviving rows through a second immediate layout change.
+        val swipeRemoval = old.any { v ->
+            val id = v.tag as? String
+            id != null && id !in wanted && isSwiped(v)
+        }
+        if (swipeRemoval) (container as? FloatingPileRows)?.holdRemovalAnchor()
         for ((i, v) in old.withIndex()) {
             val id = v.tag as? String ?: continue
             val existing = removalGaps[id]
@@ -1174,20 +1188,18 @@ class NotifList(
                 existing.before = nextSurvivor(i)
                 continue
             }
-            if (id in wanted) continue
-            val swiped = when (v) {
-                is CardView -> v.swipe.dismissing
-                is StackView -> v.card.swipe.dismissing
-                else -> false
-            }
-            if (!swiped || v.height <= 0) continue
+            if (id in wanted || id.startsWith("removal-gap:")) continue
+            if (!swipeRemoval || v.height <= 0) continue
             val lp = v.layoutParams as? ViewGroup.MarginLayoutParams
             val h = (v.height + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)).coerceAtLeast(0)
             if (h == 0) continue
             val gapId = "removal-gap:${++gapSerial}"
             removalGaps[gapId] = RemovalGap(gapId, nextSurvivor(i), h)
         }
-        if (removalGaps.isEmpty()) return rows
+        if (removalGaps.isEmpty()) {
+            (container as? FloatingPileRows)?.releaseRemovalAnchor()
+            return rows
+        }
         val result = ArrayList<Row>(rows.size + removalGaps.size)
         for (row in rows) {
             removalGaps.values.filter { it.before == row.id }.forEach { result += gapRow(it) }
