@@ -436,8 +436,12 @@ class CardView(context: Context, private val cb: CardCallbacks,
         body.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
         app.setTextSize(TypedValue.COMPLEX_UNIT_SP, cardFont(12f))
         time.setTextSize(TypedValue.COMPLEX_UNIT_SP, cardFont(13f))
-        val hpad = dp(if (inlineLockDetails) FloatingCardAppearance.padding(Prefs.floatingCardShape) else 14)
-        val vpad = dp(if (style == Style.FULL) 12 else 10)
+        val compactGlass = FloatingCardAppearance.compactGlass(inlineLockDetails,
+            if (inlineLockDetails) Prefs.floatingCardShape else 0, expanded)
+        val hpad = dp(FloatingCardAppearance.previewPadding(true, compactGlass,
+            if (inlineLockDetails) FloatingCardAppearance.padding(Prefs.floatingCardShape) else 14))
+        val vpad = dp(FloatingCardAppearance.previewPadding(false, compactGlass,
+            if (style == Style.FULL) 12 else 10))
         if (paddingLeft != hpad || paddingTop != vpad) setPadding(hpad, vpad, hpad, vpad)
         paintCard(width, height)
 
@@ -516,13 +520,13 @@ class CardView(context: Context, private val cb: CardCallbacks,
             detailBody.ellipsize = null
             detailBody.visibility = if (inlineExpanded && !bodyText.isNullOrEmpty()) VISIBLE else GONE
         }
-        body.maxLines = when {
+        body.maxLines = FloatingCardAppearance.previewLines(compactGlass, when {
             expanded && inlineLockDetails -> Int.MAX_VALUE
             expanded -> 24
             style == Style.FULL -> 4
             style == Style.RECEDED -> 2
             else -> 1
-        }
+        })
         body.ellipsize = if (expanded && inlineLockDetails) null else android.text.TextUtils.TruncateAt.END
 
         // A conversation's large icon is its avatar, already shown on the left; its thumbnail is
@@ -545,11 +549,12 @@ class CardView(context: Context, private val cb: CardCallbacks,
 
         // Expanded extras, and the messages a New card lists.
         lines.removeAllViews()
-        for (i in shownLines) {
+        // Match the panel's short preview; full conversation details stay available on expansion.
+        for (i in if (compactGlass) shownLines.takeLast(1) else shownLines) {
             lines.addView(Ui.text(context, cardFont(14f), cardText(pal.text)).apply {
                 text = c.lines[i]
                 if (!expanded) {
-                    maxLines = 3
+                    maxLines = FloatingCardAppearance.previewLines(compactGlass, 3)
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 }
             }, Ui.lp().apply { topMargin = dp(3) })
