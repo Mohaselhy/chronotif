@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r21e-restore-running"
+                versionNameSuffix = "-custom-stage13x-r21f-downward-only-reflow"
             }
             isMinifyEnabled = true
             isShrinkResources = true
