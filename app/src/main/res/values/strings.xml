@@ -876,4 +876,15 @@
     <string name="floating_preview_read">Mark as read</string>
     <string name="floating_enhanced_glass">Enhanced Liquid Glass</string>
     <string name="floating_enhanced_glass_desc">Optional edge highlights and inner glow for floating Liquid Glass cards.</string>
+    <string name="refraction_lab_title">Apple-style glass (experimental preview)</string>
+    <string name="refraction_lab_desc">Test refraction and color dispersion on a synthetic background. Lock-screen cards are unchanged.</string>
+    <string name="refraction_lab_sample">Liquid Glass\nRefraction preview</string>
+    <string name="floating_refraction">Apple-style glass (floating experiment)</string>
+    <string name="floating_refraction_desc">Liquid Glass only. Uses a picture you explicitly select, which may be visible on locked cards. No system screen or wallpaper capture. Switch off to restore the previous glass.</string>
+    <string name="floating_refraction_pick">Choose glass source image</string>
+    <string name="floating_refraction_ready">Image saved locally. Match your lock-screen picture for the best result.</string>
+    <string name="floating_refraction_missing">No image selected. Existing Liquid Glass stays active.</string>
+    <string name="floating_refraction_clear">Remove selected glass image</string>
+    <string name="floating_refraction_strength">Refraction strength</string>
+    <string name="floating_refraction_failed">Could not load the image. Existing Liquid Glass remains available.</string>
 </resources>
