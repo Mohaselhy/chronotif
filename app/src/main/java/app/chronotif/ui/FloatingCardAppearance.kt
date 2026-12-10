@@ -3,6 +3,16 @@ package app.chronotif.ui
 
 internal object FloatingCardAppearance {
     fun padding(shape: Int): Int = when (shape) { 1, 3 -> 18; 2 -> 22; else -> 14 }
+    // Compact preview metrics only; expanded details and other styles retain their sizing.
+    fun compactGlass(floating: Boolean, shape: Int, expanded: Boolean): Boolean =
+        floating && shape == 3 && !expanded
+    fun previewPadding(horizontal: Boolean, glass: Boolean, original: Int): Int =
+        if (glass) (if (horizontal) 14 else 8) else original
+    fun previewLines(glass: Boolean, original: Int): Int = if (glass) minOf(original, 2) else original
+    fun panelWidth(screen: Int, original: Int, samsung: Boolean, shape: Int): Int =
+        if (samsung || shape == 3) screen * 945 / 1000 else original
+    fun panelSidePadding(samsung: Boolean, shape: Int, shadow: Int): Int =
+        if (samsung) 0 else if (shape == 3) shadow else maxOf(6, shadow)
     fun font(base: Float, size: Int): Float = (base + size.coerceIn(12, 22) - 15).coerceAtLeast(10f)
 
     fun rgb(value: String): Int? = value.takeIf { it.matches(Regex("#[0-9a-fA-F]{6}")) }
