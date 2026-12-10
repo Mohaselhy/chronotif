@@ -1233,11 +1233,8 @@ class NotifList(
             id != null && id !in wanted && isSwiped(v)
         }
         val pile = container as? FloatingPileRows
-        // Diagnostic: keep the horizontal swipe exit, but skip animated
-        // vertical spacer contraction for already-short floating lists.
-        // Commit the surviving rows in one layout and guard the window origin.
-        if (swipeRemoval && removalGaps.isEmpty() &&
-            pile?.beginAtomicShortRemoval() == true) return rows
+        // Hold the bottom anchor before replacing removed rows with blank
+        // spacers. Their contraction can only move the upper rows downward.
         if (swipeRemoval) pile?.beginRemovalReflow()
         for ((i, v) in old.withIndex()) {
             val id = v.tag as? String ?: continue

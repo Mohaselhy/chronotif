@@ -23,6 +23,19 @@ class FloatingCascadeTimingTest {
         assertTrue(FloatingRunningSection.showCards(false, false, true))
     }
 
+    @Test fun downwardRemovalKeepsBottomAnchorInShortAndLongLists() {
+        assertEquals(FloatingRemovalAnchor.Handoff(0, 0),
+            FloatingRemovalAnchor.handoff(400, 300, 400, 0))
+        assertEquals(FloatingRemovalAnchor.Handoff(0, 0),
+            FloatingRemovalAnchor.handoff(700, 350, 500, 200))
+        assertEquals(FloatingRemovalAnchor.Handoff(0, 100),
+            FloatingRemovalAnchor.handoff(900, 800, 500, 200))
+        assertEquals(FloatingRemovalAnchor.Handoff(60, 0),
+            FloatingRemovalAnchor.handoff(900, 800, 500, 40))
+        assertEquals(FloatingRemovalAnchor.Handoff(100, 0),
+            FloatingRemovalAnchor.handoff(900, 800, 500, 0))
+    }
+
     @Test fun runningPillAndHeaderShareAnchorWithoutMatchingOrdinaryCards() {
         assertTrue(FloatingRunningSection.anchorMatches("p:running", "h:running"))
         assertTrue(FloatingRunningSection.anchorMatches("h:running", "p:running"))
