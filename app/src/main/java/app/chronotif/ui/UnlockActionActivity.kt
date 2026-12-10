@@ -54,7 +54,8 @@ class UnlockActionActivity : Activity() {
                 ) || FloatingActionPolicy.runningCloseHandoff(
                     entry.kind == app.chronotif.core.Kind.RUNNING,
                     action.title?.toString().orEmpty(),
-                ),
+                ) || (entry.pkg == "com.rosan.installer.x.revived" &&
+                    action.title?.toString()?.trim()?.equals("OK", ignoreCase = true) == true),
             )
 
         private fun matches(a: Notification.Action, b: Notification.Action): Boolean =
