@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r21c-running-extra-swipe"
+                versionNameSuffix = "-custom-stage13x-r21d-short-list-atomic-removal"
             }
             isMinifyEnabled = true
             isShrinkResources = true

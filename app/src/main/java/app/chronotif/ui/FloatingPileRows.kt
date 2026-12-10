@@ -21,6 +21,44 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private var guard: android.view.ViewTreeObserver.OnPreDrawListener? = null
     private var guardObserver: android.view.ViewTreeObserver? = null
     val removalReflowHeld: Boolean get() = heldHeight > 0
+    private var atomicCommit = false
+
+    /** A short bottom-anchored window must not resize on every animation frame. */
+    fun beginAtomicShortRemoval(): Boolean {
+        val viewport = parent as? android.widget.ScrollView ?: return false
+        if (heldHeight > 0 || height <= 0 || viewport.scrollY != 0 ||
+            height > viewport.height - viewport.paddingTop - viewport.paddingBottom) return false
+        clearGuard()
+        viewport.getLocationOnScreen(location)
+        val bottom = location[1] + viewport.height
+        // Keep the previous submitted frame until the new layout has the same
+        // screen bottom. Do not move or draw survivor rows at the old origin.
+        atomicCommit = true
+        var traversals = 0
+        var stable = 0
+        var lastHeight = -1
+        val listener = android.view.ViewTreeObserver.OnPreDrawListener {
+            viewport.getLocationOnScreen(location)
+            val ready = kotlin.math.abs(location[1] + viewport.height - bottom) <= 1 &&
+                !viewport.isLayoutRequested && !isLayoutRequested
+            stable = if (ready && viewport.height == lastHeight) stable + 1 else 0
+            lastHeight = viewport.height
+            traversals++
+            if (isAttachedToWindow && stable < 1 && traversals < 8) {
+                viewport.postInvalidateOnAnimation()
+                false
+            } else {
+                clearGuard()
+                true
+            }
+        }
+        guard = listener
+        guardObserver = viewTreeObserver.also { it.addOnPreDrawListener(listener) }
+        requestLayout()
+        return true
+    }
+
+    val atomicRemovalPending: Boolean get() = atomicCommit
 
     // Hold only an already visible, fully fitting list. The reserved sensor
     // area, outer window bounds and long-list scrolling remain unchanged.
@@ -90,6 +128,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         }
         guard = null
         guardObserver = null
+        atomicCommit = false
     }
 
     override fun onDetachedFromWindow() {
