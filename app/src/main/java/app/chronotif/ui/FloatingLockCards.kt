@@ -180,7 +180,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
         val scroll = CardScroll(context, g.bottom - g.top, g.collapsedHeight, { expanded },
             { detail -> setExpanded(true, detail) }, { setExpanded(false) }, { folding },
-            { opening -> beginInteractiveStack(opening) }).apply {
+            { opening -> beginInteractiveStack(opening) },
+            { list?.canRevealFloatingRunning() == true },
+            { revealRunningSection() }).apply {
             setBackgroundColor(Color.TRANSPARENT)
             if (shadowGutter > 0) clipToPadding = false
             isVerticalScrollBarEnabled = false
@@ -215,6 +217,16 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             main.post(watchdog)
         } catch (_: RuntimeException) { hideAll() }
     }
+    private fun revealRunningSection(): Boolean {
+        if (!allowed() || folding || !expanded) return false
+        val cards = list ?: return false
+        if (!cards.canRevealFloatingRunning()) return false
+        animateStackChange {
+            if (cards.revealFloatingRunning()) panel?.scrollToRunningOnLayout()
+        }
+        return true
+    }
+
     private fun setExpanded(value: Boolean, openFront: Boolean = false) {
         if (!allowed()) { hideAll(); return }
         if (panel == null || expanded == value || folding) return
@@ -369,8 +381,17 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private class CardScroll(ctx: Context, private val maxHeight: Int, private val collapsedHeight: Int,
         private val expanded: () -> Boolean, private val open: (Boolean) -> Unit, private val close: () -> Unit,
         private val folding: () -> Boolean,
-        private val beginInteractive: (Boolean) -> Boolean) : UnboundedHeightScrollView(ctx) {
+        private val beginInteractive: (Boolean) -> Boolean,
+        private val canRevealRunning: () -> Boolean,
+        private val revealRunning: () -> Boolean) : UnboundedHeightScrollView(ctx) {
         private var collapseCap: Int? = null
+        private var pendingRunningScroll = false
+
+        fun scrollToRunningOnLayout() {
+            pendingRunningScroll = true
+            requestLayout()
+        }
+
         val transition = FloatingStackTransition(this) { cap ->
             if (collapseCap != cap) {
                 collapseCap = cap
@@ -380,6 +401,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var x = 0f
         private var y = 0f
         private var atTop = false
+        private var runningSwipeArmed = false
         private var gesture = 0
         private var single = false
         private var collapsedTouch = false
@@ -515,6 +537,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             // If compact media and the Pile are taller than the safe room, keep the
             // front notification and count at the bottom visible, rather than cropping them.
             if (!expanded()) {
+                pendingRunningScroll = false
                 val child = getChildAt(0)
                 if (child != null) scrollTo(0, maxOf(0, child.height - height))
             } else if (collapseCap != null) {
@@ -523,6 +546,14 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 // measured height, including the compact-only count badge.
                 val rows = getChildAt(0) as? android.view.ViewGroup
                 if (rows != null) transition.alignClosingRows(rows, height)
+            } else if (pendingRunningScroll) {
+                val rows = getChildAt(0) as? LinearLayout
+                val header = rows?.findViewWithTag<View>("h:running")
+                if (rows != null && header != null && header.height > 0) {
+                    pendingRunningScroll = false
+                    val maxScroll = (rows.bottom - height + paddingBottom).coerceAtLeast(0)
+                    scrollTo(0, (rows.top + header.top).coerceIn(0, maxScroll))
+                }
             }
         }
 
@@ -766,6 +797,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             // A folded card is the opener: intercept only its bounded window, not the keyguard.
             if (e.actionMasked == MotionEvent.ACTION_DOWN) {
                 collapsedTouch = !expanded()
+                runningSwipeArmed = false
                 clearDepthPress()
                 if (collapsedTouch && Prefs.floatingCardDepth > 0) {
                     depthPressedCard = hitCard(this, e)
@@ -861,11 +893,14 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     startX = e.rawX
                     startY = e.rawY
                     atTop = collapseEdgeAvailable()
+                    runningSwipeArmed = expanded() && !mediaTouch && !readingGesture &&
+                        !canScrollVertically(1) && canRevealRunning()
                     gesture = 0
                     single = true
                 }
                 MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
                     single = false
+                    runningSwipeArmed = false
                     readingBody = null
                     headerDrag = false
                     startedOnCard = false
@@ -898,6 +933,23 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         gesture = 0
                         if (action < 0 && releaseSwipe(e, false)) close()
                         return true
+                    }
+                    // Require a NEW swipe starting at the ordinary list's bottom.
+                    // Never steal a horizontal dismiss, inner text scroll, media
+                    // interaction or the first gesture that expanded the pile.
+                    val reveal = single && !mediaTouch && !readingGesture &&
+                        canRevealRunning() && FloatingRunningSection.revealSwipe(
+                            runningSwipeArmed, !canScrollVertically(1),
+                            e.rawX - startX, startY - e.rawY, dp(36).toFloat())
+                    runningSwipeArmed = false
+                    if (reveal) {
+                        val cancel = MotionEvent.obtain(e)
+                        cancel.action = MotionEvent.ACTION_CANCEL
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        cancelSwipe()
+                        single = false
+                        if (revealRunning()) return true
                     }
                     // A short, fast DOWN-to-UP gesture can skip an eligible
                     // MOVE entirely. Preserve media and internal reading taps.

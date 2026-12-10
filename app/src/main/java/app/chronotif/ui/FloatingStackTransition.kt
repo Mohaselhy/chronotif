@@ -558,7 +558,13 @@ internal object FloatingFoldRecovery {
 /** One outer floating expansion state, while the original panel keeps its independent Running disclosure. */
 internal object FloatingRunningSection {
     fun showCards(floating: Boolean, collapsed: Boolean, revealed: Boolean): Boolean =
-        if (floating) !collapsed else revealed
+        if (floating) !collapsed && revealed else revealed
+
+    /** A separate upward gesture must begin at the end of the ordinary list. */
+    fun revealSwipe(atEndOnDown: Boolean, atEndOnUp: Boolean, dx: Float,
+        upward: Float, threshold: Float): Boolean =
+        atEndOnDown && atEndOnUp && upward >= threshold &&
+            upward > kotlin.math.abs(dx) * 1.5f
 
     fun isSectionRow(tag: Any?): Boolean = tag == "p:running" || tag == "h:running"
 
