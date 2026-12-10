@@ -57,7 +57,10 @@ internal class FloatingCardPreview(context: Context) : LinearLayout(context) {
         clipToPadding = gutter == 0
         setPadding(frame, frame, frame, frame)
         val pad = dp(FloatingCardAppearance.padding(Prefs.floatingCardShape))
-        for (v in listOf(compact, opened)) v.setPadding(pad, dp(12), pad, dp(12))
+        compact.setPadding(dp(14), dp(13), dp(14), dp(13))
+        compact.minimumHeight = dp(FloatingCardAppearance.previewMinimumHeight(true))
+        compact.gravity = Gravity.CENTER_VERTICAL
+        opened.setPadding(pad, dp(12), pad, dp(12))
         for (v in listOf(headline, body, title, detail)) {
             v.setTextColor(fg)
             v.setTextSize(TypedValue.COMPLEX_UNIT_SP, FloatingCardAppearance.font(15f, Prefs.floatingCardFont))
