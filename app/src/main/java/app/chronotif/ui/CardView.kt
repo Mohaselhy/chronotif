@@ -443,6 +443,12 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val vpad = dp(FloatingCardAppearance.previewPadding(false, compactGlass,
             if (style == Style.FULL) 12 else 10))
         if (paddingLeft != hpad || paddingTop != vpad) setPadding(hpad, vpad, hpad, vpad)
+        if (inlineLockDetails) {
+            val minHeight = dp(FloatingCardAppearance.previewMinimumHeight(compactGlass))
+            if (minimumHeight != minHeight) minimumHeight = minHeight
+            val cardGravity = Gravity.START or (if (compactGlass) Gravity.CENTER_VERTICAL else Gravity.TOP)
+            if (gravity != cardGravity) gravity = cardGravity
+        }
         paintCard(width, height)
 
         iconBox.bind(e, c)
