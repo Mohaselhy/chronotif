@@ -1153,6 +1153,23 @@ class SetupActivity : Activity() {
                         })
                         slider(R.string.floating_refraction_strength, 100, Prefs.floatingRefractionStrength,
                             label = { "$it%" }) { Prefs.floatingRefractionStrength = it }
+                        slider(R.string.floating_refraction_tint, 100, Prefs.floatingRefractionTint,
+                            label = { "$it%" }) { Prefs.floatingRefractionTint = it }
+                        slider(R.string.floating_refraction_blur, 100, Prefs.floatingRefractionBlur,
+                            label = { "$it%" }) { Prefs.floatingRefractionBlur = it }
+                        slider(R.string.floating_refraction_rim, 100, Prefs.floatingRefractionRim,
+                            label = { "$it%" }) { Prefs.floatingRefractionRim = it }
+                        slider(R.string.floating_refraction_zoom, 60, Prefs.floatingRefractionZoom - 100,
+                            label = { "${it + 100}%" }) { Prefs.floatingRefractionZoom = it + 100 }
+                        slider(R.string.floating_refraction_offset_x, 40, Prefs.floatingRefractionOffsetX + 20,
+                            label = { "${it - 20}%" }) { Prefs.floatingRefractionOffsetX = it - 20 }
+                        slider(R.string.floating_refraction_offset_y, 40, Prefs.floatingRefractionOffsetY + 20,
+                            label = { "${it - 20}%" }) { Prefs.floatingRefractionOffsetY = it - 20 }
+                        item(R.string.floating_refraction_reset, onClick = {
+                            Prefs.resetFloatingRefractionTuning()
+                            changed()
+                            reshow()
+                        })
                         if (FloatingRefraction.hasImage(this)) item(R.string.floating_refraction_clear, onClick = {
                             FloatingRefraction.clear(this)
                             changed()
