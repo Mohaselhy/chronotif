@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r19d-live-adaptive-glass"
+                versionNameSuffix = "-custom-stage13x-r21a-atomic-swipe-reflow"
             }
             isMinifyEnabled = true
             isShrinkResources = true
