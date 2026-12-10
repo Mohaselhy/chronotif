@@ -526,6 +526,16 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             }
         }
 
+        override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+            super.onScrollChanged(l, t, oldl, oldt)
+            if (expanded() && t != oldt) {
+                postOnAnimation {
+                    if (isAttachedToWindow && expanded() && !folding())
+                        (getChildAt(0) as? FloatingPileRows)?.releaseConsumedReserve()
+                }
+            }
+        }
+
         private fun hitsMedia(e: MotionEvent): Boolean {
             val rows = getChildAt(0) as? LinearLayout ?: return false
             val at = IntArray(2)
