@@ -60,6 +60,27 @@ class FloatingActionPolicyTest {
         assertEquals(Block.SYSTEM, block(auth = true))
     }
 
+    @Test fun installerXDoneOnlyAllowsOriginalBackgroundCompletionWhenNotAuthRequired() {
+        fun known(pkg: String = "com.rosan.installer.x.revived", title: String = "Done",
+            broadcast: Boolean = true) =
+            FloatingActionPolicy.knownBenignAction(pkg, false, title, false, false, broadcast)
+        assertTrue(known())
+        assertTrue(known(title = " DONE "))
+        assertFalse(known(broadcast = false))
+        assertFalse(known(pkg = "example.other"))
+        assertFalse(known(title = "Install"))
+        assertFalse(known(title = "Open"))
+        assertFalse(known(title = "Done all"))
+        assertFalse(known(title = "Close"))
+        assertNull(block(knownBenignAction = known()))
+        assertEquals(Block.SYSTEM, block(auth = true, knownBenignAction = known()))
+        assertEquals(Block.SYSTEM, block(reply = true, knownBenignAction = known()))
+        assertEquals(Block.SYSTEM, block(creator = false, knownBenignAction = known()))
+        assertEquals(Block.SYSTEM, block(background = false, knownBenignAction = known()))
+        assertEquals(Block.PROFILE, block(sameProfile = false, knownBenignAction = known()))
+        assertEquals(Block.UNAVAILABLE, block(intent = false, knownBenignAction = known()))
+    }
+
     @Test fun ordinaryExternalActionOnSecureLockRemainsSystemOnly() =
         assertEquals(Block.LOCAL_POLICY, block())
 
