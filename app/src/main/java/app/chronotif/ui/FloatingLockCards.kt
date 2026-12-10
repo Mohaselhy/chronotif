@@ -120,7 +120,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         return FloatingCardGeometry.calculate(b.width(), b.height(), service.dp(12),
             FingerprintSensor.positionedTop(service), statusTop, navBottom, Prefs.floatingCardLift)
             ?.let { it.copy(width = FloatingCardAppearance.panelWidth(b.width(), it.width,
-                Prefs.floatingSamsungStyle, Prefs.floatingCardShape)) }
+                Prefs.floatingSamsungStyle, Prefs.floatingCardShape,
+                service.dp(FloatingCardAppearance.shadowGutter(Prefs.floatingCardDepth)))) }
     }
     fun recheckWake(refresh: () -> Unit) {
         main.removeCallbacksAndMessages(WAKE_TOKEN)
@@ -171,7 +172,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 clipChildren = false
                 clipToPadding = false
             }
-            val side = service.dp(FloatingCardAppearance.panelSidePadding(
+            val side = if (!Prefs.floatingSamsungStyle && Prefs.floatingCardShape == 3)
+                FloatingCardAppearance.glassSidePadding(wm.currentWindowMetrics.bounds.width(),
+                    service.dp(shadowGutter))
+            else service.dp(FloatingCardAppearance.panelSidePadding(
                 Prefs.floatingSamsungStyle, Prefs.floatingCardShape, shadowGutter))
             setPadding(side, service.dp(maxOf(4, shadowGutter)), side, service.dp(shadowGutter))
             setBackgroundColor(Color.TRANSPARENT)
