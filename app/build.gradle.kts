@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r21j-samsung-health-actions"
+                versionNameSuffix = "-custom-stage13x-r21k-samsung-health-background"
             }
             isMinifyEnabled = true
             isShrinkResources = true

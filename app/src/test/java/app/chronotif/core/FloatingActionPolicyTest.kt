@@ -81,7 +81,7 @@ class FloatingActionPolicyTest {
         assertEquals(Block.UNAVAILABLE, block(intent = false, knownBenignAction = known()))
     }
 
-    @Test fun samsungHealthReminderActionsRequireNativeAuthenticationAndExactLabels() {
+    @Test fun samsungHealthReminderActionsUseOriginalBackgroundOrNativeAuthentication() {
         val pkg = "com.sec.android.app.shealth"
         for (label in listOf("Take", " TAKE ", "Snooze", "snooze")) {
             assertTrue(FloatingActionPolicy.samsungHealthReminderHandoff(pkg, label))
@@ -90,10 +90,23 @@ class FloatingActionPolicyTest {
             assertFalse(FloatingActionPolicy.useNativeUnlock(false, false,
                 FloatingActionPolicy.samsungHealthReminderHandoff(pkg, label)))
             assertFalse(FloatingActionPolicy.samsungHealthReminderHandoff("example.other", label))
-            assertFalse(FloatingActionPolicy.knownBenignAction(pkg, false, label, true, true, true))
+            val broadcast = FloatingActionPolicy.knownBenignAction(pkg, false, label, false, false, true)
+            val service = FloatingActionPolicy.knownBenignAction(pkg, false, label, false, true, false)
+            assertTrue(broadcast)
+            assertTrue(service)
+            assertFalse(FloatingActionPolicy.knownBenignAction(pkg, false, label, false, false, false))
+            assertFalse(FloatingActionPolicy.knownBenignAction("example.other", false, label, false, true, true))
+            assertNull(block(knownBenignAction = broadcast))
+            assertEquals(Block.SYSTEM, block(auth = true, knownBenignAction = broadcast))
+            assertEquals(Block.SYSTEM, block(reply = true, knownBenignAction = broadcast))
+            assertEquals(Block.SYSTEM, block(creator = false, knownBenignAction = broadcast))
+            assertEquals(Block.SYSTEM, block(background = false, knownBenignAction = broadcast))
+            assertEquals(Block.PROFILE, block(sameProfile = false, knownBenignAction = broadcast))
+            assertEquals(Block.UNAVAILABLE, block(intent = false, knownBenignAction = broadcast))
         }
         for (label in listOf("Skip", "Take all", "Snooze all", "Open", "Dismiss", "")) {
             assertFalse(FloatingActionPolicy.samsungHealthReminderHandoff(pkg, label))
+            assertFalse(FloatingActionPolicy.knownBenignAction(pkg, false, label, false, true, true))
         }
         assertEquals(Block.LOCAL_POLICY, block())
         assertEquals(Block.SYSTEM, block(auth = true))
