@@ -26,6 +26,28 @@ class FloatingCardAppearanceTest {
         assertEquals(12f, FloatingCardAppearance.font(15f, 1), 0f)
         assertEquals(22f, FloatingCardAppearance.font(15f, 80), 0f)
     }
+    @Test fun liquidGlassPreviewMetricsAreIsolated() {
+        for (shape in 0..3) {
+            assertEquals(shape == 3, FloatingCardAppearance.compactGlass(true, shape, false))
+            assertFalse(FloatingCardAppearance.compactGlass(true, shape, true))
+            assertFalse(FloatingCardAppearance.compactGlass(false, shape, false))
+            assertEquals(if (shape == 3) 945 else 940,
+                FloatingCardAppearance.panelWidth(1000, 940, false, shape))
+            assertEquals(if (shape == 3) 0 else 6,
+                FloatingCardAppearance.panelSidePadding(false, shape, 0))
+            assertEquals(12, FloatingCardAppearance.panelSidePadding(false, shape, 12))
+        }
+        assertEquals(945, FloatingCardAppearance.panelWidth(1000, 940, true, 2))
+        assertEquals(0, FloatingCardAppearance.panelSidePadding(true, 2, 0))
+        assertEquals(14, FloatingCardAppearance.previewPadding(true, true, 18))
+        assertEquals(8, FloatingCardAppearance.previewPadding(false, true, 12))
+        assertEquals(18, FloatingCardAppearance.previewPadding(true, false, 18))
+        assertEquals(12, FloatingCardAppearance.previewPadding(false, false, 12))
+        assertEquals(2, FloatingCardAppearance.previewLines(true, 4))
+        assertEquals(1, FloatingCardAppearance.previewLines(true, 1))
+        assertEquals(Int.MAX_VALUE, FloatingCardAppearance.previewLines(false, Int.MAX_VALUE))
+    }
+
     @Test fun glassHasRoundedCornersAndBoundedAlpha() {
         assertEquals(30f, radius(3, 100), 0f)
         assertEquals(10f, radius(3, 100, width = 20), 0f)
