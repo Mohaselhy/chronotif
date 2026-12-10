@@ -894,4 +894,11 @@
     <string name="floating_refraction_offset_x">Source image horizontal offset</string>
     <string name="floating_refraction_offset_y">Source image vertical offset</string>
     <string name="floating_refraction_reset">Reset Apple glass tuning</string>
+    <string name="floating_live_glass">Live Adaptive Glass (experimental)</string>
+    <string name="floating_live_glass_desc">Liquid Glass only. Shows the actual moving background through the card with tint and edge highlights. No source image needed. Disable to return to the saved static or enhanced glass. No live refraction.</string>
+    <string name="floating_live_tint">Live glass tint</string>
+    <string name="floating_live_rim">Live glass edge highlights</string>
+    <string name="floating_live_blur">System backdrop blur</string>
+    <string name="floating_live_blur_desc">Optional Android window blur may soften the entire lock-screen backdrop, not only the cards. Set to zero to leave the backdrop unchanged.</string>
+    <string name="floating_live_blur_unavailable">System blur is currently unavailable. Live transparency still works.</string>
 </resources>
