@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r21h-nonblocking-anchor"
+                versionNameSuffix = "-custom-stage13x-r21i-retain-removal-viewport"
             }
             isMinifyEnabled = true
             isShrinkResources = true

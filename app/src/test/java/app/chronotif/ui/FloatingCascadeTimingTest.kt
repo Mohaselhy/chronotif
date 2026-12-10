@@ -46,6 +46,17 @@ class FloatingCascadeTimingTest {
         assertEquals(300, FloatingRemovalAnchor.correctedScroll(290, 20f, 300))
     }
 
+    @Test fun shortRemovalRetainsTheExistingWindowHeight() {
+        assertEquals(400, FloatingRemovalAnchor.retainedViewportHeight(400, 300, 400, 0))
+        // Repeated deletion never adds reserve to the old viewport.
+        assertEquals(400, FloatingRemovalAnchor.retainedViewportHeight(400, 120, 400, 0))
+        // A long list shrinking to fit while at its bottom also retains the viewport.
+        assertEquals(500, FloatingRemovalAnchor.retainedViewportHeight(700, 350, 500, 200))
+        assertEquals(0, FloatingRemovalAnchor.retainedViewportHeight(700, 350, 500, 100))
+        assertEquals(0, FloatingRemovalAnchor.retainedViewportHeight(900, 800, 500, 200))
+        assertEquals(0, FloatingRemovalAnchor.retainedViewportHeight(400, 400, 400, 0))
+    }
+
     @Test fun downwardRemovalKeepsBottomAnchorInShortAndLongLists() {
         assertEquals(FloatingRemovalAnchor.Handoff(0, 0),
             FloatingRemovalAnchor.handoff(400, 300, 400, 0))
