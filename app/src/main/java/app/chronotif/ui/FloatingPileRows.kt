@@ -20,6 +20,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private val location = IntArray(2)
     private var guard: android.view.ViewTreeObserver.OnPreDrawListener? = null
     private var guardObserver: android.view.ViewTreeObserver? = null
+    val removalReflowHeld: Boolean get() = heldHeight > 0
 
     // Hold only an already visible, fully fitting list. The reserved sensor
     // area, outer window bounds and long-list scrolling remain unchanged.
@@ -49,10 +50,9 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     }
 
     fun endRemovalReflow(settle: Boolean = false) {
-        if (heldHeight == 0) {
-            if (!settle) clearGuard()
-            return
-        }
+        // A harmless Running content refresh can call reconciliation again
+        // during the final window handoff. It must not cancel the draw guard.
+        if (heldHeight == 0) return
         heldHeight = 0
         gravity = savedGravity
         requestLayout()
@@ -79,6 +79,11 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         guardObserver = viewTreeObserver.also { it.addOnPreDrawListener(listener) }
     }
 
+    fun cancelRemovalReflow() {
+        endRemovalReflow()
+        clearGuard()
+    }
+
     private fun clearGuard() {
         guard?.let { listener ->
             guardObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(listener)
@@ -88,8 +93,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     }
 
     override fun onDetachedFromWindow() {
-        endRemovalReflow()
-        clearGuard()
+        cancelRemovalReflow()
         super.onDetachedFromWindow()
     }
 }
