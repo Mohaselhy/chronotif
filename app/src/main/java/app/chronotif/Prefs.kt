@@ -673,6 +673,24 @@ object Prefs {
         set(v) = sp.edit().putBoolean("floating_enhanced_glass", v).apply()
 
     /** Opt-in static image refraction, never a system wallpaper or screen capture. */
+    /** Live translucent glass uses no sampled image. Static lens preferences stay saved. */
+    var floatingLiveGlass: Boolean
+        get() = sp.getBoolean("floating_live_glass", false)
+        set(v) = sp.edit().putBoolean("floating_live_glass", v).apply()
+
+    var floatingLiveTint: Int
+        get() = sp.getInt("floating_live_tint", 35).coerceIn(0, 100)
+        set(v) = sp.edit().putInt("floating_live_tint", v.coerceIn(0, 100)).apply()
+
+    var floatingLiveRim: Int
+        get() = sp.getInt("floating_live_rim", 65).coerceIn(0, 100)
+        set(v) = sp.edit().putInt("floating_live_rim", v.coerceIn(0, 100)).apply()
+
+    /** Whole backdrop system blur is optional, never enabled by default. */
+    var floatingLiveBlur: Int
+        get() = sp.getInt("floating_live_blur", 0).coerceIn(0, 100)
+        set(v) = sp.edit().putInt("floating_live_blur", v.coerceIn(0, 100)).apply()
+
     var floatingRefraction: Boolean
         get() = sp.getBoolean("floating_refraction", false)
         set(v) = sp.edit().putBoolean("floating_refraction", v).apply()
@@ -749,6 +767,8 @@ object Prefs {
             .putString("floating_text_colour", "auto").putString("floating_background_colour", "auto")
             .putInt("floating_glass_intensity", 50).putInt("floating_glass_tint", 0)
             .putBoolean("floating_enhanced_glass", false)
+            .putBoolean("floating_live_glass", false).putInt("floating_live_tint", 35)
+            .putInt("floating_live_rim", 65).putInt("floating_live_blur", 0)
             .putBoolean("floating_refraction", false).putInt("floating_refraction_strength", 50)
             .putInt("floating_refraction_tint", 30)
             .putInt("floating_refraction_blur", 10)
