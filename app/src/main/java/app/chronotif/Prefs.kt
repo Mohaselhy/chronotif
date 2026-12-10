@@ -672,6 +672,67 @@ object Prefs {
         get() = sp.getBoolean("floating_enhanced_glass", false)
         set(v) = sp.edit().putBoolean("floating_enhanced_glass", v).apply()
 
+    /** Opt-in static image refraction, never a system wallpaper or screen capture. */
+    /** Live translucent glass uses no sampled image. Static lens preferences stay saved. */
+    var floatingLiveGlass: Boolean
+        get() = sp.getBoolean("floating_live_glass", false)
+        set(v) = sp.edit().putBoolean("floating_live_glass", v).apply()
+
+    var floatingLiveTint: Int
+        get() = sp.getInt("floating_live_tint", 35).coerceIn(0, 100)
+        set(v) = sp.edit().putInt("floating_live_tint", v.coerceIn(0, 100)).apply()
+
+    var floatingLiveRim: Int
+        get() = sp.getInt("floating_live_rim", 65).coerceIn(0, 100)
+        set(v) = sp.edit().putInt("floating_live_rim", v.coerceIn(0, 100)).apply()
+
+    /** Whole backdrop system blur is optional, never enabled by default. */
+    var floatingLiveBlur: Int
+        get() = sp.getInt("floating_live_blur", 0).coerceIn(0, 100)
+        set(v) = sp.edit().putInt("floating_live_blur", v.coerceIn(0, 100)).apply()
+
+    var floatingRefraction: Boolean
+        get() = sp.getBoolean("floating_refraction", false)
+        set(v) = sp.edit().putBoolean("floating_refraction", v).apply()
+
+    var floatingRefractionStrength: Int
+        get() = sp.getInt("floating_refraction_strength", 50).coerceIn(0, 100)
+        set(v) = sp.edit().putInt("floating_refraction_strength", v.coerceIn(0, 100)).apply()
+
+    var floatingRefractionTint: Int
+        get() = sp.getInt("floating_refraction_tint", 30).coerceIn(0, 100)
+        set(v) = sp.edit().putInt("floating_refraction_tint", v.coerceIn(0, 100)).apply()
+
+    var floatingRefractionBlur: Int
+        get() = sp.getInt("floating_refraction_blur", 10).coerceIn(0, 100)
+        set(v) = sp.edit().putInt("floating_refraction_blur", v.coerceIn(0, 100)).apply()
+
+    var floatingRefractionRim: Int
+        get() = sp.getInt("floating_refraction_rim", 65).coerceIn(0, 100)
+        set(v) = sp.edit().putInt("floating_refraction_rim", v.coerceIn(0, 100)).apply()
+
+    var floatingRefractionZoom: Int
+        get() = sp.getInt("floating_refraction_zoom", 100).coerceIn(100, 160)
+        set(v) = sp.edit().putInt("floating_refraction_zoom", v.coerceIn(100, 160)).apply()
+
+    var floatingRefractionOffsetX: Int
+        get() = sp.getInt("floating_refraction_offset_x", 0).coerceIn(-20, 20)
+        set(v) = sp.edit().putInt("floating_refraction_offset_x", v.coerceIn(-20, 20)).apply()
+
+    var floatingRefractionOffsetY: Int
+        get() = sp.getInt("floating_refraction_offset_y", 0).coerceIn(-20, 20)
+        set(v) = sp.edit().putInt("floating_refraction_offset_y", v.coerceIn(-20, 20)).apply()
+
+    fun resetFloatingRefractionTuning() {
+        sp.edit().putInt("floating_refraction_strength", 50)
+            .putInt("floating_refraction_tint", 30)
+            .putInt("floating_refraction_blur", 10)
+            .putInt("floating_refraction_rim", 65)
+            .putInt("floating_refraction_zoom", 100)
+            .putInt("floating_refraction_offset_x", 0)
+            .putInt("floating_refraction_offset_y", 0).apply()
+    }
+
     var floatingGlassIntensity: Int
         get() = sp.getInt("floating_glass_intensity", 50).coerceIn(0, 100)
         set(v) = sp.edit().putInt("floating_glass_intensity", v.coerceIn(0, 100)).apply()
@@ -706,6 +767,15 @@ object Prefs {
             .putString("floating_text_colour", "auto").putString("floating_background_colour", "auto")
             .putInt("floating_glass_intensity", 50).putInt("floating_glass_tint", 0)
             .putBoolean("floating_enhanced_glass", false)
+            .putBoolean("floating_live_glass", false).putInt("floating_live_tint", 35)
+            .putInt("floating_live_rim", 65).putInt("floating_live_blur", 0)
+            .putBoolean("floating_refraction", false).putInt("floating_refraction_strength", 50)
+            .putInt("floating_refraction_tint", 30)
+            .putInt("floating_refraction_blur", 10)
+            .putInt("floating_refraction_rim", 65)
+            .putInt("floating_refraction_zoom", 100)
+            .putInt("floating_refraction_offset_x", 0)
+            .putInt("floating_refraction_offset_y", 0)
             .putInt("floating_glass_opacity", -1).putString("floating_glass_colour", "auto")
             .putInt("floating_text_opacity", 100).putInt("floating_card_depth", 0).apply()
     }

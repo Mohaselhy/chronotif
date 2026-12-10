@@ -81,10 +81,12 @@ internal class FloatingCardPreview(context: Context) : LinearLayout(context) {
         for ((v, expanded) in listOf(compact to false, opened to true)) {
             val radius = FloatingCardAppearance.radius(Prefs.floatingCardShape, dp(22).toFloat(),
                 dp(30).toFloat(), dp(36).toFloat(), v.width, v.height, expanded)
-            v.background = if (Prefs.floatingCardShape == 3) FloatingGlass.background(radius, FloatingGlass.text(pal.text), pal.ripple)
+            v.background = if (FloatingGlass.liveEnabled()) FloatingGlass.liveBackground(radius, FloatingGlass.text(pal.text), pal.ripple)
+                else if (Prefs.floatingCardShape == 3) FloatingGlass.background(radius, FloatingGlass.text(pal.text), pal.ripple)
                 else Ui.rounded(FloatingGlass.solidColour(pal.card), radius)
             (if (expanded) openedDepth else compactDepth).apply(radius,
-                if (Prefs.floatingCardShape == 3) FloatingGlass.surfaceAlpha() else FloatingGlass.solidColour(pal.card) ushr 24)
+                if (FloatingGlass.liveEnabled()) FloatingCardAppearance.opacityAlpha(Prefs.floatingLiveTint)
+                else if (Prefs.floatingCardShape == 3) FloatingGlass.surfaceAlpha() else FloatingGlass.solidColour(pal.card) ushr 24)
         }
     }
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

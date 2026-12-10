@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r18-unified-card-size-glass-enhance"
+                versionNameSuffix = "-custom-stage13x-r19d-live-adaptive-glass"
             }
             isMinifyEnabled = true
             isShrinkResources = true
@@ -89,6 +89,7 @@ android {
 }
 
 dependencies {
+    implementation("com.qmdeve.liquidglass:core:1.0.3")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.17")
 }
@@ -168,7 +169,7 @@ androidComponents {
     // main already ran from the Gradle build cache (build.yml).
     onVariants(selector().withBuildType("release")) { variant ->
         if (customRelease && nightlyBuild == null) {
-            variant.outputs.forEach { it.versionCode.set(android.defaultConfig.versionCode!! + 118) }
+            variant.outputs.forEach { it.versionCode.set(android.defaultConfig.versionCode!! + 122) }
         }
         if (nightlyBuild != null) {
             val stable = android.defaultConfig

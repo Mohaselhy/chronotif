@@ -127,6 +127,7 @@ class SetupActivity : Activity() {
         const val LEAVE_WINDOW_MS = 2000L
         const val REQUEST_SEARCH_PERMISSION = 10
         const val REQUEST_SPEECH = 1
+        const val REQUEST_REFRACTION_IMAGE = 42
         /** Results shown at most; more means the query is too short to be useful. */
         const val RESULTS = 30
         /** Every field Usage data sends, for people using the app. */
@@ -1067,6 +1068,17 @@ class SetupActivity : Activity() {
             val floatingPreview = FloatingCardPreview(this)
             group(R.string.floating_appearance_group) {
                 item(null, content = floatingPreview)
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    item(R.string.refraction_lab_title, getString(R.string.refraction_lab_desc),
+                        onClick = {
+                            val demo = RefractionLabPreview(this)
+                            android.app.AlertDialog.Builder(this)
+                                .setTitle(R.string.refraction_lab_title)
+                                .setView(demo)
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show()
+                        })
+                }
                 toggle(R.string.floating_samsung_style, R.string.floating_samsung_style_desc, { Prefs.floatingSamsungStyle }) {
                     Prefs.floatingSamsungStyle = it
                     floatingPreview.refresh()
@@ -1116,6 +1128,81 @@ class SetupActivity : Activity() {
                     label = { getString(R.string.floating_action_gap_value, it + 8) }) {
                     Prefs.floatingActionGap = it + 8
                     floatingPreview.refresh()
+                }
+                toggle(R.string.floating_live_glass, R.string.floating_live_glass_desc,
+                    { Prefs.floatingLiveGlass }) {
+                    Prefs.floatingLiveGlass = it
+                    floatingPreview.refresh()
+                    changed()
+                    reshow()
+                }
+                if (Prefs.floatingLiveGlass) {
+                    slider(R.string.floating_live_tint, 100, Prefs.floatingLiveTint,
+                        label = { getString(R.string.floating_live_tint) + ": $it%" }) {
+                        Prefs.floatingLiveTint = it
+                        floatingPreview.refresh()
+                    }
+                    slider(R.string.floating_live_rim, 100, Prefs.floatingLiveRim,
+                        label = { getString(R.string.floating_live_rim) + ": $it%" }) {
+                        Prefs.floatingLiveRim = it
+                        floatingPreview.refresh()
+                    }
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        slider(R.string.floating_live_blur, 100, Prefs.floatingLiveBlur,
+                            label = { getString(R.string.floating_live_blur) + ": $it%" }) {
+                            Prefs.floatingLiveBlur = it
+                        }
+                        item(null, getString(R.string.floating_live_blur_desc))
+                        if (!Backdrop.offered(this)) item(null, getString(R.string.floating_live_blur_unavailable))
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= 33 && !Prefs.floatingLiveGlass) {
+                    toggle(R.string.floating_refraction, R.string.floating_refraction_desc,
+                        { Prefs.floatingRefraction }) {
+                        Prefs.floatingRefraction = it
+                        changed()
+                        reshow()
+                    }
+                    if (Prefs.floatingRefraction) {
+                        item(R.string.floating_refraction_pick, getString(
+                            if (FloatingRefraction.hasImage(this)) R.string.floating_refraction_ready
+                            else R.string.floating_refraction_missing), onClick = {
+                            try {
+                                @Suppress("DEPRECATION")
+                                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                    addCategory(Intent.CATEGORY_OPENABLE)
+                                    type = "image/*"
+                                }, REQUEST_REFRACTION_IMAGE)
+                            } catch (_: ActivityNotFoundException) {
+                                android.widget.Toast.makeText(this, R.string.floating_refraction_failed,
+                                    android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        })
+                        slider(R.string.floating_refraction_strength, 100, Prefs.floatingRefractionStrength,
+                            label = { getString(R.string.floating_refraction_strength) + ": $it%" }) { Prefs.floatingRefractionStrength = it }
+                        slider(R.string.floating_refraction_tint, 100, Prefs.floatingRefractionTint,
+                            label = { getString(R.string.floating_refraction_tint) + ": $it%" }) { Prefs.floatingRefractionTint = it }
+                        slider(R.string.floating_refraction_blur, 100, Prefs.floatingRefractionBlur,
+                            label = { getString(R.string.floating_refraction_blur) + ": $it%" }) { Prefs.floatingRefractionBlur = it }
+                        slider(R.string.floating_refraction_rim, 100, Prefs.floatingRefractionRim,
+                            label = { getString(R.string.floating_refraction_rim) + ": $it%" }) { Prefs.floatingRefractionRim = it }
+                        slider(R.string.floating_refraction_zoom, 60, Prefs.floatingRefractionZoom - 100,
+                            label = { getString(R.string.floating_refraction_zoom) + ": ${it + 100}%" }) { Prefs.floatingRefractionZoom = it + 100 }
+                        slider(R.string.floating_refraction_offset_x, 40, Prefs.floatingRefractionOffsetX + 20,
+                            label = { getString(R.string.floating_refraction_offset_x) + ": ${it - 20}%" }) { Prefs.floatingRefractionOffsetX = it - 20 }
+                        slider(R.string.floating_refraction_offset_y, 40, Prefs.floatingRefractionOffsetY + 20,
+                            label = { getString(R.string.floating_refraction_offset_y) + ": ${it - 20}%" }) { Prefs.floatingRefractionOffsetY = it - 20 }
+                        item(R.string.floating_refraction_reset, onClick = {
+                            Prefs.resetFloatingRefractionTuning()
+                            changed()
+                            reshow()
+                        })
+                        if (FloatingRefraction.hasImage(this)) item(R.string.floating_refraction_clear, onClick = {
+                            FloatingRefraction.clear(this)
+                            changed()
+                            reshow()
+                        })
+                    }
                 }
                 toggle(R.string.floating_enhanced_glass, R.string.floating_enhanced_glass_desc,
                      { Prefs.floatingEnhancedGlass }) {
@@ -1991,6 +2078,19 @@ class SetupActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_REFRACTION_IMAGE) {
+            if (resultCode == RESULT_OK) {
+                val uri = data?.data
+                if (uri != null) {
+                    val ok = FloatingRefraction.chooseImage(this, uri)
+                    android.widget.Toast.makeText(this, if (ok) R.string.floating_refraction_ready
+                        else R.string.floating_refraction_failed, android.widget.Toast.LENGTH_SHORT).show()
+                    changed()
+                    reshow()
+                }
+            }
+            return
+        }
         if (requestCode != REQUEST_SPEECH || resultCode != RESULT_OK) return
         val said = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return
         openSearch(said)
