@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r19-refraction-preview"
+                versionNameSuffix = "-custom-stage13x-r19b-floating-refraction"
             }
             isMinifyEnabled = true
             isShrinkResources = true
@@ -169,7 +169,7 @@ androidComponents {
     // main already ran from the Gradle build cache (build.yml).
     onVariants(selector().withBuildType("release")) { variant ->
         if (customRelease && nightlyBuild == null) {
-            variant.outputs.forEach { it.versionCode.set(android.defaultConfig.versionCode!! + 119) }
+            variant.outputs.forEach { it.versionCode.set(android.defaultConfig.versionCode!! + 120) }
         }
         if (nightlyBuild != null) {
             val stable = android.defaultConfig
