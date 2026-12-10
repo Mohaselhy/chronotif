@@ -119,8 +119,13 @@ internal object FloatingRefraction {
             ?: FloatingCardAppearance.rgb(Prefs.floatingGlassColour)
             ?: if (dark) 0x17191C else 0xF2F2F5
         private val strength = Prefs.floatingRefractionStrength / 100f
-        private val tintAmount = (if (Prefs.floatingGlassOpacity < 0) .26f
-            else Prefs.floatingGlassOpacity / 100f).coerceIn(.12f, .92f)
+        // Independent of the R18 glass opacity: keep its saved value intact.
+        private val tintAmount = Prefs.floatingRefractionTint / 100f
+        private val blur = Prefs.floatingRefractionBlur / 100f
+        private val rim = Prefs.floatingRefractionRim / 100f
+        private val zoom = Prefs.floatingRefractionZoom / 100f
+        private val offsetX = Prefs.floatingRefractionOffsetX / 100f
+        private val offsetY = Prefs.floatingRefractionOffsetY / 100f
 
         fun ripple(colour: Int): Drawable =
             RippleDrawable(ColorStateList.valueOf(colour), this, Ui.rounded(-1, radius))
@@ -155,8 +160,13 @@ internal object FloatingRefraction {
                 shader.setFloatUniform("screenSize", screen.width().coerceAtLeast(1).toFloat(), screen.height().coerceAtLeast(1).toFloat())
                 shader.setFloatUniform("radius", r)
                 shader.setFloatUniform("band", (18f * density).coerceAtMost(area.height() / 2f))
-                shader.setFloatUniform("bend", 26f * density * strength)
-                shader.setFloatUniform("fringe", 1.4f * density * strength)
+                shader.setFloatUniform("bend", 44f * density * strength)
+                shader.setFloatUniform("fringe", 2.2f * density * strength)
+                shader.setFloatUniform("blurRadius", 10f * density * blur)
+                shader.setFloatUniform("rimStrength", rim)
+                shader.setFloatUniform("rimWidth", density * 1.5f)
+                shader.setFloatUniform("zoom", zoom)
+                shader.setFloatUniform("imageOffset", offsetX * screen.width(), offsetY * screen.height())
                 shader.setFloatUniform("tintColor", ((tint shr 16) and 255) / 255f,
                     ((tint shr 8) and 255) / 255f, (tint and 255) / 255f)
                 shader.setFloatUniform("tintAmount", tintAmount)
@@ -194,6 +204,11 @@ internal object FloatingRefraction {
         uniform float fringe;
         uniform float3 tintColor;
         uniform float tintAmount;
+        uniform float blurRadius;
+        uniform float rimStrength;
+        uniform float rimWidth;
+        uniform float zoom;
+        uniform float2 imageOffset;
         half4 main(float2 p) {
             float2 c = p - size * 0.5;
             float2 q = abs(c) - (size * 0.5 - float2(radius));
@@ -208,14 +223,25 @@ internal object FloatingRefraction {
             } else {
                 normal = float2(0.0, sign(c.y));
             }
-            float scale = max(screenSize.x / imageSize.x, screenSize.y / imageSize.y);
-            float2 uv = (origin + p - screenSize * 0.5 - normal * bend * edge * edge) / scale + imageSize * 0.5;
+            float scale = max(screenSize.x / imageSize.x, screenSize.y / imageSize.y) * zoom;
+            float2 uv = (origin + p - screenSize * 0.5 - imageOffset - normal * bend * edge * edge) / scale + imageSize * 0.5;
             float2 shift = normal * fringe * edge / scale;
             half4 middle = image.eval(uv);
             half3 rgb = half3(image.eval(uv + shift).r, middle.g, image.eval(uv - shift).b);
+            // A bounded five-tap static image blur, skipped at zero.
+            if (blurRadius > 0.01) {
+                float step = blurRadius / scale;
+                half3 nearby = image.eval(uv + float2(step, 0.0)).rgb
+                    + image.eval(uv - float2(step, 0.0)).rgb
+                    + image.eval(uv + float2(0.0, step)).rgb
+                    + image.eval(uv - float2(0.0, step)).rgb;
+                rgb = rgb * half(0.4) + nearby * half(0.15);
+            }
             rgb = mix(rgb, half3(tintColor), half(tintAmount));
-            float rim = 1.0 - smoothstep(0.0, 1.8, -distance);
-            rgb = mix(rgb, half3(1.0), half(rim * 0.32));
+            float rim = 1.0 - smoothstep(0.0, max(rimWidth, 1.0), -distance);
+            float light = 0.35 + 0.65 * abs(normal.y);
+            float glow = edge * edge * 0.12;
+            rgb = mix(rgb, half3(1.0), half(clamp((rim * light * 0.85 + glow) * rimStrength, 0.0, 1.0)));
             return half4(rgb, 1.0);
         }
     """
