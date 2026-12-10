@@ -143,10 +143,11 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     }
 
     fun cancelRemovalReflow() {
+        val relayout = heldHeight != 0 || topReserve != 0
         heldHeight = 0
         topReserve = 0
         clearGuard()
-        requestLayout()
+        if (relayout) requestLayout()
     }
 
     private fun clearGuard() {
