@@ -40,12 +40,27 @@ class FloatingCardAppearanceTest {
         assertEquals(945, FloatingCardAppearance.panelWidth(1000, 940, true, 2))
         assertEquals(0, FloatingCardAppearance.panelSidePadding(true, 2, 0))
         assertEquals(14, FloatingCardAppearance.previewPadding(true, true, 18))
-        assertEquals(8, FloatingCardAppearance.previewPadding(false, true, 12))
+        assertEquals(13, FloatingCardAppearance.previewPadding(false, true, 12))
+        assertEquals(70, FloatingCardAppearance.previewMinimumHeight(true))
+        assertEquals(0, FloatingCardAppearance.previewMinimumHeight(false))
         assertEquals(18, FloatingCardAppearance.previewPadding(true, false, 18))
         assertEquals(12, FloatingCardAppearance.previewPadding(false, false, 12))
         assertEquals(2, FloatingCardAppearance.previewLines(true, 4))
         assertEquals(1, FloatingCardAppearance.previewLines(true, 1))
         assertEquals(Int.MAX_VALUE, FloatingCardAppearance.previewLines(false, Int.MAX_VALUE))
+    }
+
+    @Test fun glassFaceWidthExcludesShadowGutters() {
+        for (screen in listOf(709, 1080, 1440)) {
+            for (gutter in listOf(0, 12, 22, 48)) {
+                val side = FloatingCardAppearance.glassSidePadding(screen, gutter)
+                val window = FloatingCardAppearance.panelWidth(screen, screen - 48, false, 3, gutter)
+                assertEquals(screen * 945 / 1000, window - 2 * side)
+                assertTrue(window <= screen)
+                assertEquals(screen - 48, FloatingCardAppearance.panelWidth(screen, screen - 48, false, 2, gutter))
+                assertEquals(screen * 945 / 1000, FloatingCardAppearance.panelWidth(screen, screen - 48, true, 2, gutter))
+            }
+        }
     }
 
     @Test fun glassHasRoundedCornersAndBoundedAlpha() {
