@@ -15,30 +15,81 @@ import android.util.TypedValue
 /** Floating list container. Outer counts are real rows; inner group silhouettes remain local. */
 internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private var removalAnchor: Pair<Int, Int>? = null
+    private var releaseGuard: android.view.ViewTreeObserver.OnPreDrawListener? = null
+    private var guardObserver: android.view.ViewTreeObserver? = null
+    private var anchoredBottom: Int? = null
+    private val screenPosition = IntArray(2)
 
     /**
-     * Keep a short, bottom-anchored list at its existing measured height while
-     * blank removal gaps contract. The children move down inside the current
-     * window instead of forcing WindowManager to reposition it each frame.
-     * Do not expand the touch window or disturb an overflowing/scrolled list.
+     * Keep the exact existing row extent during blank gap contraction.
+     * A fixed child height (not just a suggested minimum) keeps the window
+     * from repeatedly wrapping during the dismissal. No extra touch area.
      */
     fun holdRemovalAnchor() {
         if (removalAnchor != null) return
         val viewport = parent as? android.widget.ScrollView ?: return
         if (height <= 0 || viewport.scrollY != 0 ||
             height > viewport.height - viewport.paddingTop - viewport.paddingBottom) return
-        removalAnchor = minimumHeight to gravity
+        clearReleaseGuard()
+        viewport.getLocationOnScreen(screenPosition)
+        anchoredBottom = screenPosition[1] + viewport.height
+        removalAnchor = minimumHeight to layoutParams.height
         minimumHeight = height
+        layoutParams = layoutParams.apply { this.height = this@FloatingPileRows.height }
         gravity = (gravity and android.view.Gravity.VERTICAL_GRAVITY_MASK.inv()) or
             android.view.Gravity.BOTTOM
     }
 
-    /** Children already reach the same bottom anchor when the window wraps again. */
+    /**
+     * Finish at the existing screen-space bottom, not at the old window top.
+     * Bottom gravity stays in effect when wrap-content resumes. On Samsung,
+     * a traversal may briefly have the new height but the old screen origin.
+     * Skip at most two such transitional draws; never keep a stale window.
+     */
     fun releaseRemovalAnchor() {
         val saved = removalAnchor ?: return
         removalAnchor = null
         minimumHeight = saved.first
-        gravity = saved.second
+        layoutParams = layoutParams.apply { height = saved.second }
+        val bottom = anchoredBottom
+        anchoredBottom = null
+        val viewport = parent as? android.widget.ScrollView ?: return
+        if (bottom == null || !isAttachedToWindow) return
+        clearReleaseGuard()
+        var skipped = 0
+        val listener = android.view.ViewTreeObserver.OnPreDrawListener {
+            viewport.getLocationOnScreen(screenPosition)
+            val currentBottom = screenPosition[1] + viewport.height
+            if (isAttachedToWindow && viewport.scrollY == 0 &&
+                kotlin.math.abs(currentBottom - bottom) > 1 && skipped < 2) {
+                skipped++
+                viewport.postInvalidateOnAnimation()
+                false
+            } else {
+                clearReleaseGuard()
+                true
+            }
+        }
+        releaseGuard = listener
+        guardObserver = viewTreeObserver.also { it.addOnPreDrawListener(listener) }
+    }
+
+    private fun clearReleaseGuard() {
+        val listener = releaseGuard
+        if (listener != null) guardObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(listener)
+        releaseGuard = null
+        guardObserver = null
+    }
+
+    override fun onDetachedFromWindow() {
+        clearReleaseGuard()
+        removalAnchor?.let { saved ->
+            minimumHeight = saved.first
+            layoutParams.height = saved.second
+        }
+        removalAnchor = null
+        anchoredBottom = null
+        super.onDetachedFromWindow()
     }
 }
 
