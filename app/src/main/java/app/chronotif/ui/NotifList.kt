@@ -285,7 +285,26 @@ class NotifList(
         val now = System.currentTimeMillis()
         val places = all.associateWith { source.place(it, now) }
         val s = Attention.sections(all, lastCheck) { places.getValue(it) }
-        val running = s.running
+        // Running progress can change alertTime while a swipe is exiting.
+        // Preserve the existing displayed order only during a removal/handoff;
+        // actual arrivals, disappearances and privacy updates still render.
+        val pileForRemoval = container as? FloatingPileRows
+        val removalInProgress = floatingLock && !floatingCollapsed &&
+            (pileForRemoval?.removalReflowHeld == true ||
+                pileForRemoval?.atomicRemovalPending == true ||
+                (0 until container.childCount).any { i ->
+                    when (val v = container.getChildAt(i)) {
+                        is CardView -> v.swipe.dismissing
+                        is StackView -> v.card.swipe.dismissing
+                        else -> false
+                    }
+                })
+        val running = if (removalInProgress) {
+            val order = (0 until container.childCount).mapNotNull { i ->
+                (container.getChildAt(i).tag as? String)?.let { it to i }
+            }.toMap()
+            s.running.sortedBy { order["c:${it.key}"] ?: Int.MAX_VALUE }
+        } else s.running
         val rows = ArrayList<Row>()
         shownUpTo = 0L
 
@@ -1228,14 +1247,20 @@ class NotifList(
             is StackView -> v.card.swipe.dismissing
             else -> false
         }
-        val swipeRemoval = old.any { v ->
+        val lastSwiped = old.indexOfLast { v ->
             val id = v.tag as? String
             id != null && id !in wanted && isSwiped(v)
         }
+        val swipeRemoval = lastSwiped >= 0
         val pile = container as? FloatingPileRows
-        // Hold the bottom anchor before replacing removed rows with blank
-        // spacers. Their contraction can only move the upper rows downward.
-        if (swipeRemoval) pile?.beginRemovalReflow()
+        // Capture the live screen position of every surviving row below
+        // the removed card, including Running cards and section labels.
+        if (swipeRemoval) {
+            val lower = old.drop(lastSwiped + 1).filter { v ->
+                (v.tag as? String) in wanted
+            }
+            pile?.beginRemovalReflow(lower)
+        }
         for ((i, v) in old.withIndex()) {
             val id = v.tag as? String ?: continue
             val existing = removalGaps[id]
