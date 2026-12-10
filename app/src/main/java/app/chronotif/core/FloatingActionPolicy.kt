@@ -41,7 +41,13 @@ internal object FloatingActionPolicy {
             gmailReadHandoff(packageName, markAsRead, title) ||
             (packageName == "app.clearsms" && broadcast &&
                 title.trim().equals("Delete", ignoreCase = true)) ||
-            (packageName == "com.termux" && ongoing && service && title == "Exit")
+            (packageName == "com.termux" && ongoing && service && title == "Exit") ||
+            // Verified upstream completion button: Done sends the app's own
+            // Finish broadcast, not an install, launch, or privilege request.
+            // The independent platform authentication/profile/creator guards
+            // in block() still apply, and activities are never eligible here.
+            (packageName == "com.rosan.installer.x.revived" && broadcast &&
+                title.trim().equals("Done", ignoreCase = true))
 
     /** Eligibility for opening a composer only; sending still requires native unlock. */
     fun whatsAppReplyCandidate(packageName: String, singleTextInput: Boolean,
