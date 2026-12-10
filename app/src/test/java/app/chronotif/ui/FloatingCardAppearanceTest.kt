@@ -31,7 +31,7 @@ class FloatingCardAppearanceTest {
             assertEquals(shape == 3, FloatingCardAppearance.compactGlass(true, shape, false))
             assertFalse(FloatingCardAppearance.compactGlass(true, shape, true))
             assertFalse(FloatingCardAppearance.compactGlass(false, shape, false))
-            assertEquals(if (shape == 3) 945 else 940,
+            assertEquals(945,
                 FloatingCardAppearance.panelWidth(1000, 940, false, shape))
             assertEquals(if (shape == 3) 0 else 6,
                 FloatingCardAppearance.panelSidePadding(false, shape, 0))
@@ -41,6 +41,9 @@ class FloatingCardAppearanceTest {
         assertEquals(0, FloatingCardAppearance.panelSidePadding(true, 2, 0))
         assertEquals(14, FloatingCardAppearance.previewPadding(true, true, 18))
         assertEquals(13, FloatingCardAppearance.previewPadding(false, true, 12))
+        assertEquals(42, FloatingCardAppearance.floatingIconSize(true, 28))
+        assertEquals(42, FloatingCardAppearance.floatingIconSize(true, 36))
+        assertEquals(28, FloatingCardAppearance.floatingIconSize(false, 28))
         assertEquals(70, FloatingCardAppearance.previewMinimumHeight(true))
         assertEquals(0, FloatingCardAppearance.previewMinimumHeight(false))
         assertEquals(18, FloatingCardAppearance.previewPadding(true, false, 18))
@@ -57,7 +60,9 @@ class FloatingCardAppearanceTest {
                 val window = FloatingCardAppearance.panelWidth(screen, screen - 48, false, 3, gutter)
                 assertEquals(screen * 945 / 1000, window - 2 * side)
                 assertTrue(window <= screen)
-                assertEquals(screen - 48, FloatingCardAppearance.panelWidth(screen, screen - 48, false, 2, gutter))
+                for (shape in 0..3) {
+                    assertEquals(screen * 945 / 1000, FloatingCardAppearance.panelWidth(screen, screen - 48, false, shape, gutter) - 2 * side)
+                }
                 assertEquals(screen * 945 / 1000, FloatingCardAppearance.panelWidth(screen, screen - 48, true, 2, gutter))
             }
         }
