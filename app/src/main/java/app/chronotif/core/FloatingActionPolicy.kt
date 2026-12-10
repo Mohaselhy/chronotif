@@ -18,6 +18,13 @@ internal object FloatingActionPolicy {
     fun runningCloseHandoff(running: Boolean, title: String): Boolean =
         running && title.trim().lowercase(java.util.Locale.ROOT) in setOf("close", "stop", "exit", "quit")
 
+    /** Installer X may publish its completion action as OK or Close, even
+     * when the notification is not classified as Running. This selects
+     * native authentication only; all original intent checks still apply. */
+    fun installerXCompletionHandoff(packageName: String, title: String): Boolean =
+        packageName == "com.rosan.installer.x.revived" &&
+            title.trim().lowercase(java.util.Locale.ROOT) in setOf("ok", "close")
+
     fun useNativeUnlock(platformNeedsUnlock: Boolean, eligibleAfterUnlock: Boolean,
         gmailReadHandoff: Boolean = false): Boolean =
         eligibleAfterUnlock && (platformNeedsUnlock || gmailReadHandoff)
