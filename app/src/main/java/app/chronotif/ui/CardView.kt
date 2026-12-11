@@ -435,7 +435,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         this.id = id
         this.at = at
         current = c
-        if (keyChanged) swipe.reset(this)
+        if (keyChanged) swipe.reset(this, force = true)
 
         cardExpanded = expanded
         if (this.style != style) {
