@@ -69,7 +69,7 @@ object NotifStore {
     }
 
     /**
-     * What the UI shows: group summaries with children, suspended apps, DND-hidden ones and Excluded
+     * What the UI shows: group summaries with children or no meaningful content, suspended apps, DND-hidden ones and Excluded
      * apps and channels drop out (ADR 0032). [includeExcluded] is only for safety checks, such as not
      * covering an Excluded app's alarm.
      */
@@ -88,8 +88,12 @@ object NotifStore {
 
     /** Android can leave a contentless group summary briefly after its last child is removed. */
     private fun isEmptyGroupSummary(e: Entry): Boolean {
-        if (!e.isSummary) return false
+        if (!e.isSummary || e.kind != Kind.NOTIFICATION || !e.clearable) return false
         val x = e.n.extras
+        // A summary may be actionable or image-only even without any text.
+        if (!e.n.actions.isNullOrEmpty() || e.n.getLargeIcon() != null ||
+            x.containsKey(Notification.EXTRA_PICTURE) || x.containsKey("android.pictureIcon") ||
+            x.containsKey(Notification.EXTRA_HISTORIC_MESSAGES)) return false
         if (e.n.contentView != null || e.n.bigContentView != null || e.n.headsUpContentView != null ||
             x.getInt(Notification.EXTRA_PROGRESS_MAX) > 0 || x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)) return false
         return listOf(
