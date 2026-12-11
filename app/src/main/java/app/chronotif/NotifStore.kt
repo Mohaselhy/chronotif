@@ -81,9 +81,21 @@ object NotifStore {
                 !e.ranking.isSuspended &&
                 e.ranking.suppressedVisualEffects and
                 android.app.NotificationManager.Policy.SUPPRESSED_EFFECT_NOTIFICATION_LIST == 0 &&
-                !(e.isSummary && e.groupId in groupsWithChildren) &&
+                !(e.isSummary && (e.groupId in groupsWithChildren || isEmptyClearSmsSummary(e))) &&
                 (includeExcluded || Prefs.levelOf(e).level != Level.EXCLUDED)
         }
+    }
+
+    /** ClearSMS can leave a contentless auto-group summary briefly after its last child is removed. */
+    private fun isEmptyClearSmsSummary(e: Entry): Boolean {
+        if (e.pkg != "app.clearsms" || !e.isSummary) return false
+        val x = e.n.extras
+        return listOf(
+            Notification.EXTRA_TITLE, Notification.EXTRA_TITLE_BIG, Notification.EXTRA_TEXT,
+            Notification.EXTRA_BIG_TEXT, Notification.EXTRA_SUB_TEXT, Notification.EXTRA_SUMMARY_TEXT,
+        ).all { x.getCharSequence(it).isNullOrBlank() } &&
+            x.getCharSequenceArray(Notification.EXTRA_TEXT_LINES).orEmpty().all { it.isNullOrBlank() } &&
+            !x.containsKey(Notification.EXTRA_MESSAGES)
     }
 
     /** How many notifications show something in New ([showsNew]): the edge handle's and the tile's count. */
