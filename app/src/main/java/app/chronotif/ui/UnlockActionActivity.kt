@@ -58,6 +58,8 @@ class UnlockActionActivity : Activity() {
                     entry.pkg, action.title?.toString().orEmpty(),
                 ) || FloatingActionPolicy.softwareUpdateReminder(
                     entry.pkg, action.title?.toString().orEmpty(),
+                ) || FloatingActionPolicy.samsungHealthReminderHandoff(
+                    entry.pkg, action.title?.toString().orEmpty(),
                 ),
             )
 

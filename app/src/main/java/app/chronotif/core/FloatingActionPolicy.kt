@@ -43,6 +43,13 @@ internal object FloatingActionPolicy {
             title.trim().lowercase(java.util.Locale.ROOT) in
                 setOf("remind me in 24 hrs", "remind me in 24 hours")
 
+    /** Restore R21K's explicit Samsung Health reminder routing. Skip is a distinct
+     * original action: never translate it into Snooze or infer a medication record.
+     * Every independent platform, profile, creator and visibility guard still applies. */
+    fun samsungHealthReminderHandoff(packageName: String, title: String): Boolean =
+        packageName == "com.sec.android.app.shealth" &&
+            title.trim().lowercase(java.util.Locale.ROOT) in setOf("take", "snooze", "skip")
+
     /** Narrow scope for user-tapped, app-authored actions demonstrated in the native shade.
      * Gmail's specific read label is accepted when its semantic hint is missing.
      * ClearSMS's original Delete action is an explicit broadcast; only its exact
@@ -55,6 +62,7 @@ internal object FloatingActionPolicy {
             gmailReadHandoff(packageName, markAsRead, title) ||
             calendarReminder(packageName, title, broadcast, service) ||
             ((broadcast || service) && softwareUpdateReminder(packageName, title)) ||
+            ((broadcast || service) && samsungHealthReminderHandoff(packageName, title)) ||
             (packageName == "app.clearsms" && broadcast &&
                 title.trim().equals("Delete", ignoreCase = true)) ||
             (packageName == "com.termux" && ongoing && service && title == "Exit") ||
