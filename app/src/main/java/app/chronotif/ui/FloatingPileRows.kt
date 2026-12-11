@@ -307,8 +307,8 @@ internal class FloatingRearCards(private val context: Context) {
     private val pal = Palette(context)
 
     fun draw(canvas: Canvas, card: CardView, left: Float, top: Float, limitBottom: Float, count: Int,
-        outerPile: Boolean = false) {
-        if (count !in 1..2 || card.width <= 0 || card.height <= 0 || card.pileRadius <= 0f) return
+        outerPile: Boolean = false, motionAlpha: Float = 1f) {
+        if (motionAlpha <= 0f || count !in 1..2 || card.width <= 0 || card.height <= 0 || card.pileRadius <= 0f) return
         val right = left + card.width
         val bottom = top + card.height
         val radius = card.pileRadius
@@ -338,7 +338,9 @@ internal class FloatingRearCards(private val context: Context) {
             val clip = canvas.save()
             if (layer == 1) canvas.clipOutPath(rearOutlines[0])
             val colour = FloatingGlass.pilePeekColour(FloatingGlass.text(pal.text), card.pileColour, layer)
-            paint.color = if (outerPile) FloatingCardAppearance.outerPileColour(colour) else colour
+            val tint = if (outerPile) FloatingCardAppearance.outerPileColour(colour) else colour
+            paint.color = FloatingCardAppearance.withOpacity(tint,
+                (motionAlpha.coerceIn(0f, 1f) * 100f + .5f).toInt())
             canvas.drawPath(rearOutlines[layer], paint)
             canvas.restoreToCount(clip)
         }
