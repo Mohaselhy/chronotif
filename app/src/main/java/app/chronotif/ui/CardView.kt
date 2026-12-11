@@ -875,6 +875,9 @@ class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetai
 
     init {
         clipChildren = false
+        // Rear artwork is recorded in this parent's display list, not the card's.
+        // Redraw it for every drag and property animation frame.
+        if (inlineLockDetails) card.swipe.onMotionFrame = { invalidate() }
         // Slivers sit below the card rather than behind it: the card is translucent.
         sliver2.background = pal.sliver(2, dp(12).toFloat())
         sliver1.background = pal.sliver(1, dp(14).toFloat())
@@ -891,7 +894,12 @@ class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetai
 
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
         if (inlineLockDetails && rearCount > 0 && !closingPreviewOwnsRear) {
-            rearCards.draw(canvas, card, card.left.toFloat(), card.top.toFloat(), height.toFloat(), rearCount)
+            val saved = canvas.save()
+            canvas.translate(card.left.toFloat(), card.top.toFloat())
+            canvas.concat(card.matrix)
+            rearCards.draw(canvas, card, 0f, 0f, (height - card.top).toFloat(),
+                rearCount, motionAlpha = card.alpha)
+            canvas.restoreToCount(saved)
         }
         super.dispatchDraw(canvas)
     }
