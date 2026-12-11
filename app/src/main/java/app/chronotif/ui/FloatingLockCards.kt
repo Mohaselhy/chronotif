@@ -383,6 +383,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var gesture = 0
         private var single = false
         private var collapsedTouch = false
+        private var deliberateListScroll = false
         private var moved = false
         private var mediaTouch = false
         private var mediaCancelled = false
@@ -528,7 +529,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
 
         override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
             super.onScrollChanged(l, t, oldl, oldt)
-            if (expanded() && t != oldt) {
+            if (expanded() && t != oldt && deliberateListScroll) {
                 postOnAnimation {
                     if (isAttachedToWindow && expanded() && !folding())
                         (getChildAt(0) as? FloatingPileRows)?.releaseConsumedReserve()
@@ -748,6 +749,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 }
             }
             recordVerticalMotion(e)
+            if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_CANCEL ||
+                e.actionMasked == MotionEvent.ACTION_UP) deliberateListScroll = false
             if (liveDrag) {
                 lastDragEvent = android.os.SystemClock.uptimeMillis()
                 when (e.actionMasked) {
@@ -882,6 +885,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     if (gesture != 0) { gesture = 0; return true }
                 }
                 MotionEvent.ACTION_MOVE -> if (single && gesture == 0) {
+                    // Only a deliberate outer vertical gesture can consume reserve.
+                    // Automatic ScrollView layout/focus corrections must not release it.
+                    if (!readingGesture && !mediaTouch &&
+                        abs(e.rawY - startY) > slop && abs(e.rawY - startY) > abs(e.rawX - startX)) {
+                        deliberateListScroll = true
+                    }
                     // Header drags are an explicit fold affordance at any
                     // scroll position. Ordinary reading/list drags retain the
                     // edge handoff when there is still content to scroll.
