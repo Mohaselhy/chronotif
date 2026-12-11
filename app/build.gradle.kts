@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r21k-samsung-health-background"
+                versionNameSuffix = "-custom-stage13x-r21l-clock-dismiss"
             }
             isMinifyEnabled = true
             isShrinkResources = true

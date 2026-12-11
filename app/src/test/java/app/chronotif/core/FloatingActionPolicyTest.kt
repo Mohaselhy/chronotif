@@ -112,6 +112,35 @@ class FloatingActionPolicyTest {
         assertEquals(Block.SYSTEM, block(auth = true))
     }
 
+    @Test fun clockDismissUsesOriginalActionAndKeepsAuthenticationGuards() {
+        val pkg = "com.sec.android.app.clockpackage"
+        for (label in listOf("Dismiss", " Dismiss alarm ", "DISMISS")) {
+            assertTrue(FloatingActionPolicy.samsungClockDismiss(pkg, label))
+            assertTrue(FloatingActionPolicy.showCollapsedClockDismiss(pkg, label, true, false, true))
+            assertFalse(FloatingActionPolicy.showCollapsedClockDismiss(pkg, label, false, false, true))
+            assertFalse(FloatingActionPolicy.showCollapsedClockDismiss(pkg, label, true, true, true))
+            assertFalse(FloatingActionPolicy.showCollapsedClockDismiss(pkg, label, true, false, false))
+            assertFalse(FloatingActionPolicy.samsungClockDismiss("example.other", label))
+            val direct = FloatingActionPolicy.knownBenignAction(pkg, false, label, false, false, true)
+            assertTrue(direct)
+            assertTrue(FloatingActionPolicy.knownBenignAction(pkg, false, label, false, true, false))
+            assertFalse(FloatingActionPolicy.knownBenignAction(pkg, false, label, false, false, false))
+            assertTrue(FloatingActionPolicy.useNativeUnlock(false, true,
+                FloatingActionPolicy.samsungClockDismiss(pkg, label)))
+            assertNull(block(knownBenignAction = direct))
+            assertEquals(Block.SYSTEM, block(auth = true, knownBenignAction = direct))
+            assertEquals(Block.SYSTEM, block(reply = true, knownBenignAction = direct))
+            assertEquals(Block.SYSTEM, block(creator = false, knownBenignAction = direct))
+            assertEquals(Block.SYSTEM, block(background = false, knownBenignAction = direct))
+            assertEquals(Block.PROFILE, block(sameProfile = false, knownBenignAction = direct))
+            assertEquals(Block.UNAVAILABLE, block(intent = false, knownBenignAction = direct))
+        }
+        for (label in listOf("Dismiss all", "Snooze", "Delete", "Open", "")) {
+            assertFalse(FloatingActionPolicy.samsungClockDismiss(pkg, label))
+            assertFalse(FloatingActionPolicy.knownBenignAction(pkg, false, label, false, true, true))
+        }
+    }
+
     @Test fun ordinaryExternalActionOnSecureLockRemainsSystemOnly() =
         assertEquals(Block.LOCAL_POLICY, block())
 
