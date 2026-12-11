@@ -1298,8 +1298,18 @@ class NotifList(
     private fun reconcile(rows: List<Row>) {
         resume?.let(container::removeCallbacks)
         resume = null
+        // The last visible card has no surviving geometry to animate. Hide
+        // the empty content before releasing the reserve or requesting layout;
+        // the host closes the empty window immediately after this render.
+        if (floatingLock && rows.isEmpty()) {
+            container.visibility = View.INVISIBLE
+            clearRemovalGaps()
+            applyRows(emptyList(), emptySet())
+            return
+        }
         val actual = withRemovalGaps(rows)
         applyRows(actual, actual.mapTo(HashSet()) { it.id })
+        if (floatingLock && container.visibility == View.INVISIBLE) container.visibility = View.VISIBLE
         animateRemovalGaps()
     }
 
