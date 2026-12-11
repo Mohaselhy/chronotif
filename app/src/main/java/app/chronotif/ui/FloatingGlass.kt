@@ -83,44 +83,25 @@ internal object FloatingGlass {
         return RippleDrawable(ColorStateList.valueOf(ripple), surface, Ui.rounded(-1, radius))
     }
 
-    /** The collapsed pile hint follows the selected glass material, without adding opacity. */
+    /** Rear layers follow the card hue, with a lighter tint and progressively lower alpha. */
     fun pilePeekColour(fg: Int, fallback: Int, layer: Int = 0): Int {
-        val strength = if (layer == 0) 100 else 80
-        if (liveEnabled()) {
-            val rgb = customRgb() ?: if (darkSurface(fg)) 0x25282C else 0xE5E6E8
-            val alpha = FloatingCardAppearance.opacityAlpha(Prefs.floatingLiveTint)
-            return FloatingCardAppearance.withOpacity((alpha shl 24) or
-                FloatingCardAppearance.customRearRgb(rgb, layer), strength)
+        val dark = darkSurface(fg)
+        val cool = Prefs.floatingGlassTint == 1
+        val surface = when {
+            liveEnabled() -> (FloatingCardAppearance.opacityAlpha(Prefs.floatingLiveTint) shl 24) or
+                (customRgb() ?: if (dark) 0x25282C else 0xE5E6E8)
+            Prefs.floatingSamsungStyle -> solidColour(fallback)
+            Prefs.floatingCardShape == 3 -> (surfaceAlpha() shl 24) or
+                (customRgb() ?: if (dark) {
+                    if (cool) 0x203244 else 0x25282C
+                } else {
+                    if (cool) 0xD9E7F1 else 0xE5E6E8
+                })
+            else -> solidColour(fallback)
         }
-        backgroundRgb()?.let { rgb ->
-            val alpha = if (Prefs.floatingSamsungStyle) FloatingCardAppearance.opacityAlpha(Prefs.floatingSamsungOpacity)
-                else if (Prefs.floatingCardShape == 3) surfaceAlpha() else fallback ushr 24
-            val tint = FloatingCardAppearance.customRearRgb(rgb, layer)
-            return FloatingCardAppearance.withOpacity((alpha shl 24) or tint, strength)
-        }
-        if (Prefs.floatingCardShape != 3) {
-            val colour = if (layer == 0)
-                (fallback and 0xFF000000.toInt()) or FloatingCardAppearance.mixRgb(fallback, 0xFFFFFF, 15)
-            else fallback
-            return FloatingCardAppearance.withOpacity(colour, strength)
-        }
-        val rgb = customRgb()?.let { FloatingCardAppearance.mixRgb(it, 0, 9) }
-            ?: if (darkSurface(fg)) {
-                if (Prefs.floatingGlassTint == 1) 0x142535 else 0x17191C
-            } else {
-                if (Prefs.floatingGlassTint == 1) 0xC5D6E6 else 0xCDD0D4
-            }
-        // The first rear card is a lighter tint, not extra transparency.
-        // Leave the third card's original colour and alpha unchanged.
-        val tint = if (layer == 0) {
-            val middle = customRgb() ?: if (darkSurface(fg)) {
-                if (Prefs.floatingGlassTint == 1) 0x203244 else 0x25282C
-            } else {
-                if (Prefs.floatingGlassTint == 1) 0xD9E7F1 else 0xE5E6E8
-            }
-            FloatingCardAppearance.mixRgb(middle, 0xFFFFFF, 15)
-        } else rgb
-        return FloatingCardAppearance.withOpacity((surfaceAlpha() shl 24) or tint, strength)
+        val tint = FloatingCardAppearance.mixRgb(surface, 0xFFFFFF, if (layer == 0) 22 else 34)
+        return FloatingCardAppearance.withOpacity(
+            (surface and 0xFF000000.toInt()) or tint, if (layer == 0) 70 else 45)
     }
 
     fun chip(fg: Int): Int = if (darkSurface(fg)) 0x30FFFFFF else 0x22000000
