@@ -387,6 +387,11 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var single = false
         private var collapsedTouch = false
         private var deliberateListScroll = false
+        private var groupSwipeTarget: CardView? = null
+        private var groupSwipeIdentity: Pair<String, Any?>? = null
+        private var groupSwipeClaimed = false
+        private var groupSwipeX = 0f
+        private var groupSwipeY = 0f
         private var moved = false
         private var mediaTouch = false
         private var mediaCancelled = false
@@ -669,6 +674,95 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             return swipeClaimed
         }
 
+        // The first actual card at the top edge belongs to the main fold.
+        // Section headers and transparent removal gaps are not cards.
+        private fun isFirstCard(card: CardView): Boolean {
+            val rows = getChildAt(0) as? LinearLayout ?: return false
+            for (i in 0 until rows.childCount) {
+                val row = rows.getChildAt(i)
+                val front = when (row) {
+                    is CardView -> row
+                    is StackView -> row.card
+                    else -> null
+                }
+                if (front != null && front.isShown) return front === card
+            }
+            return false
+        }
+
+        private fun routeGroupToggle(e: MotionEvent): Boolean {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                groupSwipeTarget = null
+                groupSwipeIdentity = null
+                groupSwipeClaimed = false
+                if (!expanded() || findReadingBody(this, e) != null || hitsMedia(e)) return false
+                val card = hitCard(this, e) ?: return false
+                if (card.groupToggle() == null || card.swipe.dismissing) return false
+                // At the top card, downward means fold the entire main pile.
+                // A tap still toggles its individual group.
+                if (!canScrollVertically(-1) && isFirstCard(card)) return false
+                groupSwipeTarget = card
+                groupSwipeIdentity = card.swipeIdentity()
+                groupSwipeX = e.rawX
+                groupSwipeY = e.rawY
+                return false
+            }
+            val target = groupSwipeTarget
+            val dx = e.rawX - groupSwipeX
+            val down = e.rawY - groupSwipeY
+            fun valid() = target != null && expanded() && target.isAttachedToWindow &&
+                target.isShown && target.groupToggle() != null && !target.swipe.dismissing &&
+                target.swipeIdentity() == groupSwipeIdentity && LockPolicy.allowsFloatingCards(context)
+            fun claim() {
+                if (groupSwipeClaimed) return
+                val cancel = MotionEvent.obtain(e)
+                cancel.action = MotionEvent.ACTION_CANCEL
+                super.dispatchTouchEvent(cancel)
+                cancel.recycle()
+                cancelSwipe()
+                groupSwipeClaimed = true
+                deliberateListScroll = false
+            }
+            when (e.actionMasked) {
+                MotionEvent.ACTION_MOVE -> {
+                    if (groupSwipeClaimed) return true
+                    if (!valid()) { groupSwipeTarget = null; return false }
+                    if (down < -slop || abs(dx) > slop && abs(dx) >= down) {
+                        groupSwipeTarget = null
+                        return false
+                    }
+                    if (down > maxOf(slop, dp(12).toFloat()) && down > abs(dx) * 1.5f) {
+                        claim()
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
+                    groupSwipeTarget = null
+                    return groupSwipeClaimed
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val toggle = e.actionMasked == MotionEvent.ACTION_UP && valid() &&
+                        down >= dp(32) && down > abs(dx) * 1.5f
+                    if (toggle) claim()
+                    val consumed = groupSwipeClaimed
+                    groupSwipeTarget = null
+                    groupSwipeIdentity = null
+                    groupSwipeClaimed = false
+                    if (consumed) {
+                        single = false
+                        gesture = 0
+                        readingGesture = false
+                        readingBody = null
+                        headerDrag = false
+                        startedOnCard = false
+                        if (toggle) target?.groupToggle()?.invoke()
+                    }
+                    return consumed
+                }
+            }
+            return groupSwipeClaimed
+        }
+
         private fun findReadingBody(view: View, e: MotionEvent): CardDetailScroll? {
             if (!view.isShown) return null
             val at = IntArray(2)
@@ -703,8 +797,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
 
         private fun collapseEdgeAvailable(): Boolean =
-            FloatingCascadeTiming.collapseFromPosition(headerDrag,
-                canScrollVertically(-1), bodyCanScrollBack())
+            !canScrollVertically(-1) && !bodyCanScrollBack()
 
         // A short, deliberate flick from the card outside its reading region
         // may fold even when the outer list has been scrolled. Longer gestures
@@ -791,7 +884,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 abs(e.rawX - x) > slop || abs(e.rawY - y) > slop) {
                 clearDepthPress()
             }
+            if (groupSwipeClaimed && routeGroupToggle(e)) return true
             if (routeCardSwipe(e)) {
+                groupSwipeTarget = null
+                groupSwipeIdentity = null
                 if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
                     collapsedTouch = false
                     single = false
@@ -804,6 +900,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 }
                 return true
             }
+            if (expanded() && !collapsedTouch && routeGroupToggle(e)) return true
             if (collapsedTouch) {
                 when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
@@ -924,8 +1021,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     // A short, fast DOWN-to-UP gesture can skip an eligible
                     // MOVE entirely. Preserve media and internal reading taps.
                     if (single && !mediaTouch &&
-                        ((atTop && collapseEdgeAvailable() && releaseSwipe(e, false)) ||
-                            directCloseFlick(e))) {
+                        atTop && collapseEdgeAvailable() && releaseSwipe(e, false)) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
                         super.dispatchTouchEvent(cancel)
