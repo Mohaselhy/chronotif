@@ -698,9 +698,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 if (!expanded() || findReadingBody(this, e) != null || hitsMedia(e)) return false
                 val card = hitCard(this, e) ?: return false
                 if (card.groupToggle() == null || card.swipe.dismissing) return false
-                // At the top card, downward means fold the entire main pile.
-                // A tap still toggles its individual group.
-                if (!canScrollVertically(-1) && isFirstCard(card)) return false
+                // Close an open group first, including at the very top.
+                // On a separate gesture its collapsed preview can fold the main pile.
+                if (!canScrollVertically(-1) && isFirstCard(card) &&
+                    card.groupCloseOverride == null) return false
                 groupSwipeTarget = card
                 groupSwipeIdentity = card.swipeIdentity()
                 groupSwipeX = e.rawX
@@ -997,7 +998,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     val edgeNow = collapseEdgeAvailable()
                     if (!edgeNow || !atTop) resetCollapseOrigin(e)
                     atTop = edgeNow
-                    if (expanded() && edgeNow && !mediaTouch &&
+                    if (expanded() && edgeNow && !mediaTouch && groupSwipeTarget == null &&
                         verticalIntent(e.rawY - y, e.rawX - x)) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
@@ -1020,7 +1021,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     }
                     // A short, fast DOWN-to-UP gesture can skip an eligible
                     // MOVE entirely. Preserve media and internal reading taps.
-                    if (single && !mediaTouch &&
+                    if (single && !mediaTouch && groupSwipeTarget == null &&
                         atTop && collapseEdgeAvailable() && releaseSwipe(e, false)) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
