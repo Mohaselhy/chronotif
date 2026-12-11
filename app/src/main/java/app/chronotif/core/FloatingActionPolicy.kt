@@ -29,6 +29,13 @@ internal object FloatingActionPolicy {
         gmailReadHandoff: Boolean = false): Boolean =
         eligibleAfterUnlock && (platformNeedsUnlock || gmailReadHandoff)
 
+    /** Original reminder controls, not event deletion or arbitrary calendar actions.
+     * The caller must still enforce every independent guard in block(). */
+    private fun calendarReminder(packageName: String, title: String, broadcast: Boolean, service: Boolean): Boolean =
+        (broadcast || service) &&
+            packageName in setOf("com.samsung.android.calendar", "com.google.android.calendar", "com.android.calendar") &&
+            title.trim().lowercase(java.util.Locale.ROOT) in setOf("snooze", "dismiss")
+
     /** Narrow scope for user-tapped, app-authored actions demonstrated in the native shade.
      * Gmail's specific read label is accepted when its semantic hint is missing.
      * ClearSMS's original Delete action is an explicit broadcast; only its exact
@@ -39,6 +46,7 @@ internal object FloatingActionPolicy {
         ongoing: Boolean, service: Boolean, broadcast: Boolean = false): Boolean =
         markAsRead ||
             gmailReadHandoff(packageName, markAsRead, title) ||
+            calendarReminder(packageName, title, broadcast, service) ||
             (packageName == "app.clearsms" && broadcast &&
                 title.trim().equals("Delete", ignoreCase = true)) ||
             (packageName == "com.termux" && ongoing && service && title == "Exit") ||
