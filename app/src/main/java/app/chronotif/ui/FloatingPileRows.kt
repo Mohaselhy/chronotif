@@ -40,6 +40,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private var heldHeight = 0
     private var naturalHeight = 0
     private var topReserve = 0
+    private var bottomReserve = 0
     private var savedBottom = 0
     private val location = IntArray(2)
     private var guard: android.view.ViewTreeObserver.OnPreDrawListener? = null
@@ -119,17 +120,17 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         naturalHeight = measuredHeight
         // Measure all real rows naturally. Reserve only empty space above them;
         // do not remeasure or stretch the real card heights to fill the hold.
-        val target = maxOf(naturalHeight + topReserve, heldHeight)
+        val target = maxOf(naturalHeight + topReserve + bottomReserve, heldHeight)
         if (target != measuredHeight) setMeasuredDimension(measuredWidth, target)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        if (heldHeight == 0 && topReserve == 0) return
+        if (heldHeight == 0 && topReserve == 0 && bottomReserve == 0) return
         // Explicit bottom-to-top layout. A shrinking removal spacer moves only
         // rows ABOVE the gap downward; rows below it keep their coordinates.
         // The measured height and ScrollView window remain stable during exit.
-        var bottom = height - paddingBottom
+        var bottom = height - paddingBottom - bottomReserve
         for (i in childCount - 1 downTo 0) {
             val child = getChildAt(i)
             if (child.visibility == View.GONE) continue
@@ -149,11 +150,12 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         clearGuard()
         if (!settle || viewport == null || !isAttachedToWindow) {
             topReserve = 0
+            bottomReserve = 0
             clearLowerPins()
             requestLayout()
             return
         }
-        val handoff = FloatingRemovalAnchor.handoff(oldHeight, naturalHeight,
+        val handoff = FloatingRemovalAnchor.handoff(oldHeight, naturalHeight + bottomReserve,
             viewport.height - viewport.paddingTop - viewport.paddingBottom, viewport.scrollY)
         topReserve = handoff.topReserve
         settleWindow(viewport, savedBottom, handoff.scroll)
@@ -161,9 +163,19 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
 
     /** Empty top reserve is consumed by natural scrolling, not a reverse animation. */
     fun releaseConsumedReserve() {
-        if (heldHeight != 0 || topReserve == 0 || guard != null) return
+        if (heldHeight != 0 || guard != null) return
         val viewport = parent as? android.widget.ScrollView ?: return
         val scroll = viewport.scrollY
+        // Release lower reserve only when real rows still fill the viewport
+        // and removing it cannot clamp scroll or shift the bottom-anchored window.
+        if (bottomReserve > 0 && naturalHeight + topReserve >= viewport.height &&
+            scroll <= (naturalHeight + topReserve + viewport.paddingTop +
+                viewport.paddingBottom - viewport.height).coerceAtLeast(0)) {
+            bottomReserve = 0
+            requestLayout()
+            return
+        }
+        if (topReserve == 0 || bottomReserve != 0) return
         val wrapsAtBottom = naturalHeight <= viewport.height && !viewport.canScrollVertically(1)
         if (scroll < topReserve && !wrapsAtBottom) return
         val target = if (wrapsAtBottom) 0 else (scroll - topReserve).coerceAtLeast(0)
@@ -176,24 +188,63 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private fun settleWindow(viewport: android.widget.ScrollView, bottom: Int, targetScroll: Int) {
         clearGuard()
         var traversals = 0
+        var desiredScroll = targetScroll
+        var corrections = 0
+        val reserveLimit = viewport.height.coerceAtLeast(1)
         var lastHeight = -1
         var stable = 0
         val listener = android.view.ViewTreeObserver.OnPreDrawListener {
             val range = (height + viewport.paddingTop + viewport.paddingBottom - viewport.height).coerceAtLeast(0)
-            val target = targetScroll.coerceIn(0, range)
+            val target = desiredScroll.coerceIn(0, range)
             val needsScroll = viewport.scrollY != target
             if (needsScroll) viewport.scrollTo(0, target)
             viewport.getLocationOnScreen(location)
             // The pin callback runs before this guard, but a scroll correction
             // above may have moved the children again in this very traversal.
             applyLowerPins()
+            // Solve against the actual position of a surviving lower row, rather
+            // than releasing its translation on a guessed window-settle frame.
+            // First use available scroll; only then allocate invisible reserve.
+            val anchor = lowerPins.entries.firstOrNull { (child, pin) ->
+                child.parent === this && child.tag == pin.tag
+            }
+            if (!needsScroll && !viewport.isLayoutRequested && !isLayoutRequested &&
+                anchor != null && corrections < 4) {
+                val (child, pin) = anchor
+                child.getLocationOnScreen(location)
+                val naturalTop = location[1] - child.translationY + pin.baseline
+                val delta = (pin.screenTop - naturalTop).toInt()
+                if (kotlin.math.abs(delta) > 1) {
+                    val corrected = (viewport.scrollY - delta).coerceIn(0, range)
+                    val remainder = delta - (viewport.scrollY - corrected)
+                    desiredScroll = corrected
+                    corrections++
+                    if (remainder > 1 && height >= viewport.height) {
+                        val extra = remainder.coerceAtMost(reserveLimit - topReserve)
+                        if (extra > 0) topReserve += extra
+                    } else if (remainder < -1) {
+                        val extra = (-remainder).coerceAtMost(reserveLimit - bottomReserve)
+                        if (extra > 0) {
+                            bottomReserve += extra
+                            // A capped viewport does not move when reserve grows.
+                            // Scroll through the new lower reserve instead.
+                            if (height > viewport.height) desiredScroll += extra
+                        }
+                    }
+                    requestLayout()
+                    viewport.requestLayout()
+                    viewport.postInvalidateOnAnimation()
+                    return@OnPreDrawListener false
+                }
+            }
+            viewport.getLocationOnScreen(location)
             val ready = !needsScroll && !viewport.isLayoutRequested && !isLayoutRequested &&
                 kotlin.math.abs(location[1] + viewport.height - bottom) <= 1 &&
                 lowerPinsSettled()
             stable = if (ready && lastHeight == viewport.height) stable + 1 else 0
             lastHeight = viewport.height
             traversals++
-            if (isAttachedToWindow && stable < 1 && traversals < 12) {
+            if (isAttachedToWindow && stable < 1 && traversals < 20) {
                 viewport.postInvalidateOnAnimation()
                 false
             } else {
@@ -211,9 +262,10 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     }
 
     fun cancelRemovalReflow() {
-        val relayout = heldHeight != 0 || topReserve != 0
+        val relayout = heldHeight != 0 || topReserve != 0 || bottomReserve != 0
         heldHeight = 0
         topReserve = 0
+        bottomReserve = 0
         clearLowerPins()
         clearGuard()
         if (relayout) requestLayout()
