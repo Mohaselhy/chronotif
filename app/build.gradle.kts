@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r22f-charging-dismiss"
+                versionNameSuffix = "-custom-stage13x-r22g-update-reminder"
             }
             isMinifyEnabled = true
             isShrinkResources = true

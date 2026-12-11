@@ -36,6 +36,13 @@ internal object FloatingActionPolicy {
             packageName in setOf("com.samsung.android.calendar", "com.google.android.calendar", "com.android.calendar") &&
             title.trim().lowercase(java.util.Locale.ROOT) in setOf("snooze", "dismiss")
 
+    /** Samsung's own finite postponement action, never update installation or disabling updates.
+     * Android's independent authentication, creator, profile and intent guards still apply. */
+    fun softwareUpdateReminder(packageName: String, title: String): Boolean =
+        packageName in setOf("com.wssyncmldm", "com.sec.android.soagent") &&
+            title.trim().lowercase(java.util.Locale.ROOT) in
+                setOf("remind me in 24 hrs", "remind me in 24 hours")
+
     /** Narrow scope for user-tapped, app-authored actions demonstrated in the native shade.
      * Gmail's specific read label is accepted when its semantic hint is missing.
      * ClearSMS's original Delete action is an explicit broadcast; only its exact
@@ -47,6 +54,7 @@ internal object FloatingActionPolicy {
         markAsRead ||
             gmailReadHandoff(packageName, markAsRead, title) ||
             calendarReminder(packageName, title, broadcast, service) ||
+            ((broadcast || service) && softwareUpdateReminder(packageName, title)) ||
             (packageName == "app.clearsms" && broadcast &&
                 title.trim().equals("Delete", ignoreCase = true)) ||
             (packageName == "com.termux" && ongoing && service && title == "Exit") ||
