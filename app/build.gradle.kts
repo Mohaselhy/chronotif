@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r21p-summary-grace"
+                versionNameSuffix = "-custom-stage13x-r22b-group-toggle"
             }
             isMinifyEnabled = true
             isShrinkResources = true

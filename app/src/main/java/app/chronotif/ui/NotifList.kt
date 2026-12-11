@@ -103,6 +103,7 @@ class NotifList(
     private val bound = HashMap<String, Any?>()
     private val expanded = HashSet<String>()
     private val openStacks = HashSet<String>()
+    private val topGroupClosers = HashMap<String, () -> Unit>()
     private val pendingDismiss = HashSet<String>()
     private var replying: Pair<String, Int>? = null
     private var runningRevealed = false
@@ -258,6 +259,7 @@ class NotifList(
     }
 
     fun render() {
+        topGroupClosers.clear()
         val today = Ui.Today()
         val vis = HashMap<String, LockPolicy.Vis>()
         val lock = if (onLock) LockPolicy.Snapshot(ctx) else null
@@ -654,7 +656,19 @@ class NotifList(
                 openStacks -= stackId
                 clear(stack)
             }
+            val first = rows.size
             stack.forEach { it.show(CardView.Style.FULL) }
+            if (floatingLock && !floatingCollapsed && !replyingHere) {
+                rows.drop(first).firstOrNull { it.id.startsWith("c:") || it.id.startsWith("m:") }?.let { row ->
+                    topGroupClosers.putIfAbsent(row.id, {
+                        host.animateStackChange {
+                            openStacks -= stackId
+                            render()
+                            source.noticed(CardSource.Noticed.STACK_CLOSED)
+                        }
+                    })
+                }
+            }
             return
         }
         entries.forEach { shownUpTo = maxOf(shownUpTo, it.alertTime) }
@@ -716,7 +730,10 @@ class NotifList(
                     openStacks -= stackId
                     clear()
                 }
+                val first = rows.size
                 msgs.asReversed().forEach { rows += messageCard(stackId, e, c, it, it.id == newest, CardView.Style.FULL, today) }
+                if (floatingLock && !floatingCollapsed && !replyingHere)
+                    rows.getOrNull(first)?.let { topGroupClosers[it.id] = close }
             }
             else -> rows += Row("cs:$stackId", { StackView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { !floatingMotionSuspended }) }) { v ->
                 v as StackView
@@ -1355,6 +1372,8 @@ class NotifList(
                 r.draw(v, look)
                 bound[r.id] = look
             }
+            // Group membership can change even when a card's content look is identical.
+            if (v is CardView) v.groupCloseOverride = topGroupClosers[r.id]
             if (container.getChildAt(i) !== v) {
                 if (v.parent === container) {
                     container.removeView(v)
