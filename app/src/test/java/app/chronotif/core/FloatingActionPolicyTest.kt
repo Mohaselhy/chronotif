@@ -106,6 +106,35 @@ class FloatingActionPolicyTest {
         assertFalse(known("example.other", "Dismiss"))
     }
 
+    @Test fun softwareUpdateReminderIsNarrowAndRetainsIndependentGuards() {
+        fun known(pkg: String, title: String, broadcast: Boolean = true, service: Boolean = false) =
+            FloatingActionPolicy.knownBenignAction(pkg, false, title, true, service, broadcast)
+        for (pkg in listOf("com.wssyncmldm", "com.sec.android.soagent")) {
+            for (title in listOf("Remind me in 24 hrs", " Remind me in 24 hours ")) {
+                assertTrue(FloatingActionPolicy.softwareUpdateReminder(pkg, title))
+                assertTrue(known(pkg, title))
+                assertTrue(known(pkg, title, broadcast = false, service = true))
+                assertFalse(known(pkg, title, broadcast = false))
+                assertNull(block(knownBenignAction = known(pkg, title)))
+                assertEquals(Block.SYSTEM, block(auth = true, knownBenignAction = true))
+                assertEquals(Block.SYSTEM, block(reply = true, knownBenignAction = true))
+                assertEquals(Block.SYSTEM, block(creator = false, knownBenignAction = true))
+                assertEquals(Block.SYSTEM, block(background = false, knownBenignAction = true))
+                assertEquals(Block.PROFILE, block(sameProfile = false, knownBenignAction = true))
+                assertEquals(Block.UNAVAILABLE, block(intent = false, knownBenignAction = true))
+                assertTrue(FloatingActionPolicy.useNativeUnlock(false, true,
+                    FloatingActionPolicy.softwareUpdateReminder(pkg, title)))
+                assertFalse(FloatingActionPolicy.useNativeUnlock(false, false,
+                    FloatingActionPolicy.softwareUpdateReminder(pkg, title)))
+            }
+            for (title in listOf("Install", "Update now", "Disable updates", "Remind me later")) {
+                assertFalse(known(pkg, title))
+                assertFalse(FloatingActionPolicy.softwareUpdateReminder(pkg, title))
+            }
+        }
+        assertFalse(known("example.other", "Remind me in 24 hrs"))
+    }
+
     @Test fun ordinaryExternalActionOnSecureLockRemainsSystemOnly() =
         assertEquals(Block.LOCAL_POLICY, block())
 

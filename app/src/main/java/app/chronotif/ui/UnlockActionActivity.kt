@@ -56,6 +56,8 @@ class UnlockActionActivity : Activity() {
                     action.title?.toString().orEmpty(),
                 ) || FloatingActionPolicy.installerXCompletionHandoff(
                     entry.pkg, action.title?.toString().orEmpty(),
+                ) || FloatingActionPolicy.softwareUpdateReminder(
+                    entry.pkg, action.title?.toString().orEmpty(),
                 ),
             )
 
