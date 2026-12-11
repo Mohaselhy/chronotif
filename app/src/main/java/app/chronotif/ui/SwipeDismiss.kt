@@ -29,6 +29,7 @@ class SwipeDismiss(
     private var dragging = false
     private var resisting = false
     private var returning = false
+    private var exitAnimating = false
     private var startOffset = 0f
     internal val inMotion: Boolean get() = dragging || dismissing || returning
     private var tracker: VelocityTracker? = null
@@ -94,11 +95,16 @@ class SwipeDismiss(
                 val fling = abs(vx) > cfg.scaledMinimumFlingVelocity * 6 && sign(vx) == sign(dx)
                 if (!resisting && e.actionMasked == MotionEvent.ACTION_UP && (abs(dx) > v.width * 0.4f || fling)) {
                     dismissing = true
+                    exitAnimating = true
                     val exit = v.animate().translationX(sign(dx) * v.width).alpha(0f)
                         .setDuration(Motion.ms(if (floatingMotion) 190L else 160L))
                     if (floatingMotion) exit.rotationY(0f).setInterpolator(android.view.animation.AccelerateInterpolator(1.15f))
                     exit.setUpdateListener { onMotionFrame?.invoke() }
-                    exit.withEndAction { onMotionFrame?.invoke(); onDismiss() }.start()
+                    exit.withEndAction {
+                        exitAnimating = false
+                        onMotionFrame?.invoke()
+                        onDismiss()
+                    }.start()
                 } else {
                     val back = v.animate().translationX(0f).alpha(1f)
                         .setDuration(Motion.ms(if (floatingMotion) 220L else 160L))
@@ -122,8 +128,12 @@ class SwipeDismiss(
     }
 
     /** The view is being reused for fresh content: forget any finished dismissal. */
-    fun reset(v: View) {
+    fun reset(v: View, force: Boolean = false) {
+        // Rebinding unchanged floating content must not snap a disappearing
+        // card back into view before Android confirms its removal.
+        if (floatingMotion && exitAnimating && !force) return
         if (dismissing) {
+            exitAnimating = false
             dismissing = false
             returning = false
             v.animate().withEndAction(null).cancel()

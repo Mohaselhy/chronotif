@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r21n-synced-rear"
+                versionNameSuffix = "-custom-stage13x-r21o-terminal-dismiss"
             }
             isMinifyEnabled = true
             isShrinkResources = true
