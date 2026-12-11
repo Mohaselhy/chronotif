@@ -387,6 +387,11 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var single = false
         private var collapsedTouch = false
         private var deliberateListScroll = false
+        private var groupSwipeTarget: CardView? = null
+        private var groupSwipeIdentity: Pair<String, Any?>? = null
+        private var groupSwipeClaimed = false
+        private var groupSwipeX = 0f
+        private var groupSwipeY = 0f
         private var moved = false
         private var mediaTouch = false
         private var mediaCancelled = false
@@ -669,6 +674,83 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             return swipeClaimed
         }
 
+        /**
+         * An upward swipe on an already revealed collapsed group opens only
+         * that group. A separate DOWN after the outer pile opens is required.
+         * Reuse the local group tap path; never launch an app or an action.
+         */
+        private fun routeGroupOpen(e: MotionEvent): Boolean {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                groupSwipeTarget = null
+                groupSwipeIdentity = null
+                groupSwipeClaimed = false
+                if (!expanded() || findReadingBody(this, e) != null || hitsMedia(e)) return false
+                val card = hitCard(this, e) ?: return false
+                if (card.parent !is StackView || card.tapOverride == null || card.swipe.dismissing) return false
+                groupSwipeTarget = card
+                groupSwipeIdentity = card.swipeIdentity()
+                groupSwipeX = e.rawX
+                groupSwipeY = e.rawY
+                return false
+            }
+            val target = groupSwipeTarget
+            val dx = e.rawX - groupSwipeX
+            val up = groupSwipeY - e.rawY
+            fun valid() = target != null && expanded() && target.isAttachedToWindow &&
+                target.isShown && target.parent is StackView && target.tapOverride != null &&
+                !target.swipe.dismissing && target.swipeIdentity() == groupSwipeIdentity &&
+                LockPolicy.allowsFloatingCards(context)
+            fun claim() {
+                if (groupSwipeClaimed) return
+                val cancel = MotionEvent.obtain(e)
+                cancel.action = MotionEvent.ACTION_CANCEL
+                super.dispatchTouchEvent(cancel)
+                cancel.recycle()
+                cancelSwipe()
+                groupSwipeClaimed = true
+                deliberateListScroll = false
+            }
+            when (e.actionMasked) {
+                MotionEvent.ACTION_MOVE -> {
+                    if (groupSwipeClaimed) return true
+                    if (!valid()) { groupSwipeTarget = null; return false }
+                    // Downward and horizontal gestures keep their original owners.
+                    if (up < -slop || abs(dx) > slop && abs(dx) >= up) {
+                        groupSwipeTarget = null
+                        return false
+                    }
+                    if (up > maxOf(slop, dp(12).toFloat()) && up > abs(dx) * 1.5f) {
+                        claim()
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
+                    groupSwipeTarget = null
+                    return groupSwipeClaimed
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val openGroup = e.actionMasked == MotionEvent.ACTION_UP && valid() &&
+                        up >= dp(32) && up > abs(dx) * 1.5f
+                    if (openGroup) claim()
+                    val consumed = groupSwipeClaimed
+                    groupSwipeTarget = null
+                    groupSwipeIdentity = null
+                    groupSwipeClaimed = false
+                    if (consumed) {
+                        single = false
+                        gesture = 0
+                        readingGesture = false
+                        readingBody = null
+                        headerDrag = false
+                        startedOnCard = false
+                        if (openGroup) target?.expandInline()
+                    }
+                    return consumed
+                }
+            }
+            return groupSwipeClaimed
+        }
+
         private fun findReadingBody(view: View, e: MotionEvent): CardDetailScroll? {
             if (!view.isShown) return null
             val at = IntArray(2)
@@ -791,7 +873,11 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 abs(e.rawX - x) > slop || abs(e.rawY - y) > slop) {
                 clearDepthPress()
             }
+            // A claimed group drag owns its remaining events, including UP.
+            if (groupSwipeClaimed && routeGroupOpen(e)) return true
             if (routeCardSwipe(e)) {
+                groupSwipeTarget = null
+                groupSwipeIdentity = null
                 if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
                     collapsedTouch = false
                     single = false
@@ -804,6 +890,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 }
                 return true
             }
+            if (expanded() && !collapsedTouch && routeGroupOpen(e)) return true
             if (collapsedTouch) {
                 when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
