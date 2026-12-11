@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r22e-calendar-background"
+                versionNameSuffix = "-custom-stage13x-r22f-charging-dismiss"
             }
             isMinifyEnabled = true
             isShrinkResources = true

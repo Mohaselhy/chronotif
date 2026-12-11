@@ -23,6 +23,7 @@ import android.widget.Toast
 import app.chronotif.CardSource
 import app.chronotif.FingerprintSensor
 import app.chronotif.LockPolicy
+import app.chronotif.NotifStore
 import app.chronotif.R
 import kotlin.math.abs
 
@@ -50,7 +51,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private var foldTarget: Boolean? = null
 
     private fun compactSignature(): CompactSignature {
-        val entries = source.visible()
+        val entries = source.visible().filterNot(NotifStore::isFloatingChargingHidden)
         val policy = LockPolicy.Snapshot(context)
         val visible = entries.map { it.key to LockPolicy.visibility(it, policy) }
             .filter { it.second != LockPolicy.Vis.HIDE }
