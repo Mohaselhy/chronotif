@@ -87,7 +87,7 @@ internal object FloatingCardAppearance {
 
     fun pileLayers(count: Int): Int = (count.coerceIn(1, 3) - 1)
     fun pileLayerHeight(layer: Int): Int = if (layer == 0) 4 else 3
-    fun pileLayerInset(layer: Int): Int = if (layer == 0) 5 else 10
+    fun pileLayerInset(layer: Int): Int = if (layer == 0) 2 else 5
     fun pilePeekHeight(count: Int): Int = (0 until pileLayers(count)).sumOf(::pileLayerHeight)
 
     // Outer floating pile only; leave app/conversation groups unchanged.
