@@ -25,6 +25,12 @@ internal object FloatingActionPolicy {
         packageName == "com.rosan.installer.x.revived" &&
             title.trim().lowercase(java.util.Locale.ROOT) in setOf("done", "ok", "close")
 
+    /** Calendar reminder buttons can continue through native authentication.
+     * This does not permit direct execution on a secure locked device. */
+    fun calendarReminderHandoff(packageName: String, title: String): Boolean =
+        packageName in setOf("com.samsung.android.calendar", "com.google.android.calendar", "com.android.calendar") &&
+            title.trim().lowercase(java.util.Locale.ROOT) in setOf("snooze", "dismiss")
+
     fun useNativeUnlock(platformNeedsUnlock: Boolean, eligibleAfterUnlock: Boolean,
         gmailReadHandoff: Boolean = false): Boolean =
         eligibleAfterUnlock && (platformNeedsUnlock || gmailReadHandoff)
