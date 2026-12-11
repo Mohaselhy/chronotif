@@ -81,6 +81,31 @@ class FloatingActionPolicyTest {
         assertEquals(Block.UNAVAILABLE, block(intent = false, knownBenignAction = known()))
     }
 
+    @Test fun calendarReminderActionsRetainAllIndependentGuards() {
+        fun known(pkg: String, title: String, broadcast: Boolean = true, service: Boolean = false) =
+            FloatingActionPolicy.knownBenignAction(pkg, false, title, false, service, broadcast)
+        for (pkg in listOf("com.samsung.android.calendar", "com.google.android.calendar", "com.android.calendar")) {
+            for (label in listOf("Snooze", "Dismiss", " SNOOZE ")) {
+                val reminder = known(pkg, label)
+                assertTrue(reminder)
+                assertTrue(known(pkg, label, broadcast = false, service = true))
+                assertFalse(known(pkg, label, broadcast = false))
+                assertNull(block(knownBenignAction = reminder))
+                assertEquals(Block.SYSTEM, block(auth = true, knownBenignAction = reminder))
+                assertEquals(Block.SYSTEM, block(reply = true, knownBenignAction = reminder))
+                assertEquals(Block.SYSTEM, block(creator = false, knownBenignAction = reminder))
+                assertEquals(Block.SYSTEM, block(background = false, knownBenignAction = reminder))
+                assertEquals(Block.PROFILE, block(sameProfile = false, knownBenignAction = reminder))
+                assertEquals(Block.UNAVAILABLE, block(intent = false, knownBenignAction = reminder))
+            }
+            assertFalse(known(pkg, "Delete"))
+            assertFalse(known(pkg, "Dismiss all"))
+            assertFalse(known(pkg, "Open"))
+        }
+        assertFalse(known("example.other", "Snooze"))
+        assertFalse(known("example.other", "Dismiss"))
+    }
+
     @Test fun ordinaryExternalActionOnSecureLockRemainsSystemOnly() =
         assertEquals(Block.LOCAL_POLICY, block())
 
