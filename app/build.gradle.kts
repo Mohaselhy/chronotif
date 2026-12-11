@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r21g-pin-lower-cards"
+                versionNameSuffix = "-custom-stage13x-r21i-removal-continuity"
             }
             isMinifyEnabled = true
             isShrinkResources = true

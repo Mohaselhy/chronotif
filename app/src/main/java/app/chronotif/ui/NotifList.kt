@@ -1229,12 +1229,6 @@ class NotifList(
         val old = (0 until container.childCount).map { container.getChildAt(it) }
         val oldIds = old.mapNotNull { it.tag as? String }.filterNot { it.startsWith("removal-gap:") }
         val wanted = rows.map { it.id }.toHashSet()
-        // Only animate pure removal with unchanged survivor order. New arrivals,
-        // regrouping and arbitrary rearrangement use the normal immediate layout.
-        if (oldIds.filter { it in wanted } != rows.map { it.id }) {
-            clearRemovalGaps()
-            return rows
-        }
         fun nextSurvivor(index: Int): String? {
             for (i in index + 1 until old.size) {
                 val id = old[i].tag as? String
@@ -1253,6 +1247,23 @@ class NotifList(
         }
         val swipeRemoval = lastSwiped >= 0
         val pile = container as? FloatingPileRows
+        val nextIds = rows.map { it.id }
+        val oldSet = oldIds.toHashSet()
+        val surviving = oldIds.filter { it in wanted }
+        // A new row above the surviving lower cards need not cancel an active
+        // removal. Keep the R21G gap and screen-position anchors in that case.
+        // Still honor actual reorderings, new rows below an anchor, and privacy
+        // removals immediately; never retain notification content in a gap.
+        val lowerAnchor = if (swipeRemoval) nextSurvivor(lastSwiped) else
+            removalGaps.values.mapNotNull { it.before }.minByOrNull { nextIds.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }
+        val boundary = lowerAnchor?.let(nextIds::indexOf)?.takeIf { it >= 0 } ?: nextIds.size
+        val compatibleAddition = (swipeRemoval || removalGaps.isNotEmpty()) &&
+            surviving == nextIds.filter { it in oldSet } &&
+            nextIds.drop(boundary).all { it in oldSet }
+        if (surviving != nextIds && !compatibleAddition) {
+            clearRemovalGaps()
+            return rows
+        }
         // Capture the live screen position of every surviving row below
         // the removed card, including Running cards and section labels.
         if (swipeRemoval) {
