@@ -32,6 +32,18 @@ internal object FloatingActionPolicy {
         packageName == "com.sec.android.app.shealth" &&
             title.trim().lowercase(java.util.Locale.ROOT) in setOf("take", "snooze")
 
+    fun isSamsungClock(packageName: String): Boolean =
+        packageName == "com.sec.android.app.clockpackage"
+
+    /** Only the Clock's own explicit dismiss button; not notification clearing. */
+    fun samsungClockDismiss(packageName: String, title: String): Boolean =
+        isSamsungClock(packageName) &&
+            title.trim().lowercase(java.util.Locale.ROOT) in setOf("dismiss", "dismiss alarm")
+
+    fun showCollapsedClockDismiss(packageName: String, title: String, openPile: Boolean,
+        redacted: Boolean, hasIntent: Boolean): Boolean =
+        openPile && !redacted && hasIntent && samsungClockDismiss(packageName, title)
+
     fun useNativeUnlock(platformNeedsUnlock: Boolean, eligibleAfterUnlock: Boolean,
         gmailReadHandoff: Boolean = false): Boolean =
         eligibleAfterUnlock && (platformNeedsUnlock || gmailReadHandoff)
@@ -52,6 +64,7 @@ internal object FloatingActionPolicy {
             // Explicit original reminder action, never an automatic record.
             // block() still enforces every independent platform/intent guard.
             ((broadcast || service) && samsungHealthReminderHandoff(packageName, title)) ||
+            ((broadcast || service) && samsungClockDismiss(packageName, title)) ||
             // Verified upstream completion button: Done sends the app's own
             // Finish broadcast, not an install, launch, or privilege request.
             // The independent platform authentication/profile/creator guards

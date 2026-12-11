@@ -31,6 +31,7 @@ import app.chronotif.R
 import app.chronotif.Viewable
 import app.chronotif.core.Kind
 import app.chronotif.core.ActionButtonOrder
+import app.chronotif.core.FloatingActionPolicy
 
 /** [id] names the card: a notification's key, or one of a conversation's message cards. */
 interface CardCallbacks {
@@ -425,6 +426,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     fun bind(
         e: Entry, c: Content, style: Style, expanded: Boolean, replyIndex: Int, today: Ui.Today,
         newSince: Long = Long.MAX_VALUE, id: String = e.key, at: Long = e.alertTime,
+        openClockPile: Boolean = false,
     ) {
         val keyChanged = this.id != id
         if (inlineLockDetails) {
@@ -638,16 +640,21 @@ class CardView(context: Context, private val cb: CardCallbacks,
         }
 
         actions.removeAllViews()
-        val readOnRight = markReadIndex in displayIndices
+        val visibleIndices = if (expanded) displayIndices else displayIndices.filter { index ->
+            inlineLockDetails && FloatingActionPolicy.showCollapsedClockDismiss(
+                e.pkg, acts[index].title?.toString().orEmpty(), openClockPile,
+                c.redacted, acts[index].actionIntent != null)
+        }
+        val readOnRight = markReadIndex in visibleIndices
         // Physical right, even in an RTL locale. Only the row with a read button changes.
         actions.layoutDirection = if (readOnRight) View.LAYOUT_DIRECTION_LTR else View.LAYOUT_DIRECTION_INHERIT
         actions.gravity = if (readOnRight) Gravity.RIGHT else Gravity.START
-        if (expanded) displayIndices.forEachIndexed { position, originalIndex ->
+        visibleIndices.forEachIndexed { position, originalIndex ->
             val chip = actionChip(acts[originalIndex], e, originalIndex)
             val lp = if (inlineLockDetails) {
-                val gap = if (position == displayIndices.lastIndex) 0 else dp(Prefs.floatingActionGap)
+                val gap = if (position == visibleIndices.lastIndex) 0 else dp(Prefs.floatingActionGap)
                 LayoutParams(0, LayoutParams.WRAP_CONTENT,
-                    if (originalIndex == markReadIndex && displayIndices.size > 1) 1.35f else 1f).apply {
+                    if (originalIndex == markReadIndex && visibleIndices.size > 1) 1.35f else 1f).apply {
                     marginEnd = gap
                 }
             } else if (readOnRight && originalIndex != markReadIndex) {

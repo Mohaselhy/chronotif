@@ -29,6 +29,7 @@ import app.chronotif.R
 import app.chronotif.SeenChannels
 import app.chronotif.Viewable
 import app.chronotif.core.Attention
+import app.chronotif.core.FloatingActionPolicy
 import app.chronotif.core.Kind
 import app.chronotif.core.Level
 
@@ -317,7 +318,9 @@ class NotifList(
                 CardLook(e, style, open = e.key in expanded && !r,
                     reply = replying?.takeIf { it.first == e.key }?.second ?: -1, newSince, r,
                     dismissing = e.key in pendingDismiss, ago = Ui.relTime(ctx, e.alertTime, today),
-                    name = conversationName(e), icons = Apps.generation).also {
+                    name = conversationName(e), icons = Apps.generation,
+                    openClockPile = floatingLock && !floatingCollapsed &&
+                        FloatingActionPolicy.isSamsungClock(e.pkg)).also {
                     it.today = today
                     it.content = contentOf(e, r)
                 }
@@ -1365,6 +1368,7 @@ class NotifList(
     private data class CardLook(
         val e: Entry, val style: CardView.Style, val open: Boolean, val reply: Int, val newSince: Long,
         val redacted: Boolean, val dismissing: Boolean, val ago: String, val name: Any?, val icons: Int,
+        val openClockPile: Boolean,
     ) {
         lateinit var today: Ui.Today
         lateinit var content: Content
@@ -1392,7 +1396,8 @@ class NotifList(
 
         fun drawCard(v: View, l: CardLook) {
             v as CardView
-            v.bind(l.e, l.content, l.style, l.open, l.reply, l.today, l.newSince)
+            v.bind(l.e, l.content, l.style, l.open, l.reply, l.today, l.newSince,
+                openClockPile = l.openClockPile)
             // Do not interrupt the Running card's exit animation when progress
             // posts another update before onDismiss has run.
             if (!l.dismissing && !(v.swipe.floatingMotion && l.e.kind == Kind.RUNNING && v.swipe.dismissing))
