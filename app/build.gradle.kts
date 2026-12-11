@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r22c-group-first"
+                versionNameSuffix = "-custom-stage13x-r22e-calendar-background"
             }
             isMinifyEnabled = true
             isShrinkResources = true
