@@ -317,11 +317,14 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         folding = false
         foldTarget = null
         compactSignature = null
+        val old = panel
+        // Do not expose an intermediate wrap-content layout while tearing
+        // down the last card's reserve and animation state.
+        old?.visibility = View.INVISIBLE
         list?.stopFloatingMotion()
         list = null
         rowsView = null
         expanded = false
-        val old = panel
         panel = null
         activeGeometry = null
         old?.let { runCatching { wm.removeViewImmediate(it) } }
