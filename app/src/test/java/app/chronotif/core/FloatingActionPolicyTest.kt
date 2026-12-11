@@ -135,6 +135,34 @@ class FloatingActionPolicyTest {
         assertFalse(known("example.other", "Remind me in 24 hrs"))
     }
 
+    @Test fun samsungHealthReminderActionsUseOriginalBackgroundOrNativeAuthentication() {
+        val pkg = "com.sec.android.app.shealth"
+        for (label in listOf("Take", " TAKE ", "Snooze", "snooze", "Skip", " SKIP ")) {
+            val handoff = FloatingActionPolicy.samsungHealthReminderHandoff(pkg, label)
+            assertTrue(handoff)
+            assertTrue(FloatingActionPolicy.useNativeUnlock(false, true, handoff))
+            assertFalse(FloatingActionPolicy.useNativeUnlock(false, false, handoff))
+            assertFalse(FloatingActionPolicy.samsungHealthReminderHandoff("example.other", label))
+            val broadcast = FloatingActionPolicy.knownBenignAction(pkg, false, label, false, false, true)
+            val service = FloatingActionPolicy.knownBenignAction(pkg, false, label, false, true, false)
+            assertTrue(broadcast)
+            assertTrue(service)
+            assertFalse(FloatingActionPolicy.knownBenignAction(pkg, false, label, false, false, false))
+            assertFalse(FloatingActionPolicy.knownBenignAction("example.other", false, label, false, true, true))
+            assertNull(block(knownBenignAction = broadcast))
+            assertEquals(Block.SYSTEM, block(auth = true, knownBenignAction = broadcast))
+            assertEquals(Block.SYSTEM, block(reply = true, knownBenignAction = broadcast))
+            assertEquals(Block.SYSTEM, block(creator = false, knownBenignAction = broadcast))
+            assertEquals(Block.SYSTEM, block(background = false, knownBenignAction = broadcast))
+            assertEquals(Block.PROFILE, block(sameProfile = false, knownBenignAction = broadcast))
+            assertEquals(Block.UNAVAILABLE, block(intent = false, knownBenignAction = broadcast))
+        }
+        for (label in listOf("Take all", "Snooze all", "Skip all", "Open", "Dismiss", "")) {
+            assertFalse(FloatingActionPolicy.samsungHealthReminderHandoff(pkg, label))
+            assertFalse(FloatingActionPolicy.knownBenignAction(pkg, false, label, false, true, true))
+        }
+    }
+
     @Test fun ordinaryExternalActionOnSecureLockRemainsSystemOnly() =
         assertEquals(Block.LOCAL_POLICY, block())
 

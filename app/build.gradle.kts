@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r22h-card-tap"
+                versionNameSuffix = "-custom-stage13x-r22i-health-reminder"
             }
             isMinifyEnabled = true
             isShrinkResources = true
