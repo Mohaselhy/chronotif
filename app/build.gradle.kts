@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r21l-soft-rear"
+                versionNameSuffix = "-custom-stage13x-r21m-fixed-removal-viewport"
             }
             isMinifyEnabled = true
             isShrinkResources = true
