@@ -81,6 +81,23 @@ class FloatingActionPolicyTest {
         assertEquals(Block.UNAVAILABLE, block(intent = false, knownBenignAction = known()))
     }
 
+    @Test fun calendarReminderHandoffRequiresNativeAuthenticationAndOriginalIntentEligibility() {
+        for (pkg in listOf("com.samsung.android.calendar", "com.google.android.calendar", "com.android.calendar")) {
+            for (title in listOf("Snooze", "Dismiss", " SNOOZE ")) {
+                val handoff = FloatingActionPolicy.calendarReminderHandoff(pkg, title)
+                assertTrue(handoff)
+                assertTrue(FloatingActionPolicy.useNativeUnlock(false, true, handoff))
+                assertFalse(FloatingActionPolicy.useNativeUnlock(false, false, handoff))
+                assertFalse(FloatingActionPolicy.knownBenignAction(pkg, false, title, false, false, true))
+            }
+            assertFalse(FloatingActionPolicy.calendarReminderHandoff(pkg, "Dismiss all"))
+            assertFalse(FloatingActionPolicy.calendarReminderHandoff(pkg, "Delete"))
+        }
+        assertFalse(FloatingActionPolicy.calendarReminderHandoff("example.other", "Snooze"))
+        assertEquals(Block.LOCAL_POLICY, block())
+        assertEquals(Block.SYSTEM, block(auth = true))
+    }
+
     @Test fun ordinaryExternalActionOnSecureLockRemainsSystemOnly() =
         assertEquals(Block.LOCAL_POLICY, block())
 
