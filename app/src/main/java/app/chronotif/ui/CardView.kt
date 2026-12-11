@@ -108,6 +108,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
 
     /** Owners (e.g. a collapsed stack) can redirect gestures. */
     var tapOverride: (() -> Unit)? = null
+    internal var groupCloseOverride: (() -> Unit)? = null
+    internal fun groupToggle(): (() -> Unit)? = groupCloseOverride ?: tapOverride.takeIf { parent is StackView }
     var swipeAllowed: () -> Boolean = { entry?.clearable == true }
     var onSwiped: () -> Unit = { entry?.let(cb::onDismiss) }
     val swipe = SwipeDismiss({ swipeAllowed() }, { onSwiped() }, resist = { !Prefs.swipeToClear }).apply {
@@ -239,7 +241,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         if (inlineLockDetails) addView(actions, Ui.lp().apply { topMargin = dp(10) })
 
         setOnClickListener {
-            val tap = tapOverride
+            val tap = groupCloseOverride ?: tapOverride
             val e = entry
             when {
                 tap != null -> tap()
@@ -485,7 +487,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
             // A grouped row still expands its group first; chevron still
             // expands/collapses details, and the folded pile keeps its gesture.
             title.setOnClickListener {
-                val group = tapOverride
+                val group = groupCloseOverride ?: tapOverride
                 if (group != null) group() else openFloatingNotification()
             }
             title.setOnLongClickListener { performLongClick() }
