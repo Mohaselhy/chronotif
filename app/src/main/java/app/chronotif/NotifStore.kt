@@ -81,15 +81,17 @@ object NotifStore {
                 !e.ranking.isSuspended &&
                 e.ranking.suppressedVisualEffects and
                 android.app.NotificationManager.Policy.SUPPRESSED_EFFECT_NOTIFICATION_LIST == 0 &&
-                !(e.isSummary && (e.groupId in groupsWithChildren || isEmptyClearSmsSummary(e))) &&
+                !(e.isSummary && (e.groupId in groupsWithChildren || isEmptyGroupSummary(e))) &&
                 (includeExcluded || Prefs.levelOf(e).level != Level.EXCLUDED)
         }
     }
 
-    /** ClearSMS can leave a contentless auto-group summary briefly after its last child is removed. */
-    private fun isEmptyClearSmsSummary(e: Entry): Boolean {
-        if (e.pkg != "app.clearsms" || !e.isSummary) return false
+    /** Android can leave a contentless group summary briefly after its last child is removed. */
+    private fun isEmptyGroupSummary(e: Entry): Boolean {
+        if (!e.isSummary) return false
         val x = e.n.extras
+        if (e.n.contentView != null || e.n.bigContentView != null || e.n.headsUpContentView != null ||
+            x.getInt(Notification.EXTRA_PROGRESS_MAX) > 0 || x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)) return false
         return listOf(
             Notification.EXTRA_TITLE, Notification.EXTRA_TITLE_BIG, Notification.EXTRA_TEXT,
             Notification.EXTRA_BIG_TEXT, Notification.EXTRA_SUB_TEXT, Notification.EXTRA_SUMMARY_TEXT,
