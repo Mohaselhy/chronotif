@@ -41,6 +41,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private var naturalHeight = 0
     private var topReserve = 0
     private var savedBottom = 0
+    private var savedScroll = 0
     private val location = IntArray(2)
     private var guard: android.view.ViewTreeObserver.OnPreDrawListener? = null
     private var guardObserver: android.view.ViewTreeObserver? = null
@@ -50,6 +51,11 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private val lowerPins = LinkedHashMap<View, RowPin>()
     private var pinObserver: android.view.ViewTreeObserver? = null
     private val pinDraw = android.view.ViewTreeObserver.OnPreDrawListener {
+        if (heldHeight > 0) {
+            (parent as? android.widget.ScrollView)?.let { viewport ->
+                if (viewport.scrollY != savedScroll) viewport.scrollTo(0, savedScroll)
+            }
+        }
         applyLowerPins()
         true
     }
@@ -68,7 +74,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
             child.getLocationOnScreen(location)
             lowerPins[child] = RowPin(child.tag, location[1], child.translationY)
         }
-        if (lowerPins.isNotEmpty() && pinObserver == null) {
+        if (pinObserver == null) {
             pinObserver = viewTreeObserver.also { it.addOnPreDrawListener(pinDraw) }
         }
     }
@@ -109,6 +115,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         clearGuard()
         viewport.getLocationOnScreen(location)
         savedBottom = location[1] + viewport.height
+        savedScroll = viewport.scrollY
         heldHeight = height
         pinLowerRows(below)
         requestLayout()
@@ -119,7 +126,8 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         naturalHeight = measuredHeight
         // Measure all real rows naturally. Reserve only empty space above them;
         // do not remeasure or stretch the real card heights to fill the hold.
-        val target = maxOf(naturalHeight + topReserve, heldHeight)
+        val target = if (heldHeight > 0) maxOf(naturalHeight, heldHeight)
+            else naturalHeight + topReserve
         if (target != measuredHeight) setMeasuredDimension(measuredWidth, target)
     }
 
@@ -153,10 +161,12 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
             requestLayout()
             return
         }
-        val handoff = FloatingRemovalAnchor.handoff(oldHeight, naturalHeight,
-            viewport.height - viewport.paddingTop - viewport.paddingBottom, viewport.scrollY)
-        topReserve = handoff.topReserve
-        settleWindow(viewport, savedBottom, handoff.scroll)
+        // Keep the exact old measured extent after the shrinking gap finishes.
+        // The window and its scroll range must not resize in the dismissal frame.
+        // Reserve only transparent space above the real rows; a subsequent
+        // deliberate scroll/fold can consume it without retaining dismissed content.
+        topReserve = (oldHeight - naturalHeight).coerceAtLeast(0)
+        settleWindow(viewport, savedBottom, savedScroll)
     }
 
     /** Empty top reserve is consumed by natural scrolling, not a reverse animation. */
