@@ -387,6 +387,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var gesture = 0
         private var single = false
         private var collapsedTouch = false
+        private var heldFoldedCard: CardView? = null
+        private var heldFoldedIdentity: Pair<String, Any?>? = null
         private var deliberateListScroll = false
         private var groupSwipeTarget: CardView? = null
         private var groupSwipeIdentity: Pair<String, Any?>? = null
@@ -586,6 +588,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             acceptedDrag = false
             transition.cancel()
             readingBody = null
+            heldFoldedCard = null
+            heldFoldedIdentity = null
             clearDepthPress()
             super.onDetachedFromWindow()
         }
@@ -912,6 +916,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         moved = false
                         mediaTouch = hitsMedia(e)
                         mediaCancelled = false
+                        heldFoldedCard = if (mediaTouch) null else hitCard(this, e)
+                        heldFoldedIdentity = heldFoldedCard?.swipeIdentity()
                     }
                     MotionEvent.ACTION_POINTER_DOWN -> single = false
                     MotionEvent.ACTION_MOVE -> {
@@ -932,6 +938,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     }
                     MotionEvent.ACTION_CANCEL -> {
                         single = false
+                        heldFoldedCard = null
+                        heldFoldedIdentity = null
                         collapsedTouch = false
                     }
                     MotionEvent.ACTION_UP -> {
@@ -939,12 +947,22 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         val dy = e.rawY - y
                         val swipe = if (mediaTouch) -dy > dp(32) && -dy > abs(dx)
                             else releaseSwipe(e, true)
-                        val tap = !moved && abs(dx) <= slop && abs(dy) <= slop &&
-                            e.eventTime - downTime < ViewConfiguration.getLongPressTimeout()
+                        val stationary = !moved && abs(dx) <= slop && abs(dy) <= slop
+                        val held = e.eventTime - downTime >= ViewConfiguration.getLongPressTimeout()
+                        val tap = stationary && !held
+                        val longCard = heldFoldedCard?.takeIf {
+                            single && !mediaTouch && stationary && held && !swipe &&
+                                it.isAttachedToWindow && it.isShown && !it.swipe.dismissing &&
+                                it.swipeIdentity() == heldFoldedIdentity && hitCard(this, e) === it
+                        }
+                        heldFoldedCard = null
+                        heldFoldedIdentity = null
                         collapsedTouch = false
                         // Media transport controls continue to receive normal taps;
                         // only the notification card/count or an upward swipe opens the Pile.
-                        if (single && (swipe || (!mediaTouch && tap))) {
+                        if (longCard != null && LockPolicy.allowsFloatingCards(context)) {
+                            longCard.performLongClick()
+                        } else if (single && (swipe || (!mediaTouch && tap))) {
                             if (mediaTouch && !mediaCancelled) {
                                 val cancel = MotionEvent.obtain(e)
                                 cancel.action = MotionEvent.ACTION_CANCEL

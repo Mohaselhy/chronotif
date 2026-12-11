@@ -331,7 +331,7 @@ class NotifList(
         }
 
         fun player(e: Entry) {
-            rows += Row("mp:${e.key}", { MediaPlayerView(ctx, this) }) { v ->
+            rows += Row("mp:${e.key}", { MediaPlayerView(ctx, this, floatingLock = floatingLock) }) { v ->
                 v as MediaPlayerView
                 v.bind(e, contentOf(e, redacted(e)))
                 if (e.key !in pendingDismiss) v.swipe.reset(v)
@@ -794,12 +794,13 @@ class NotifList(
     // --- Card callbacks ---------------------------------------------------------------
 
     override fun onTap(e: Entry, c: Content) {
-        if (e.n.contentIntent == null) {
-            if (!c.redacted) onToggleExpand(e, e.key)
+        // Floating card content invokes this callback only for an explicit long press.
+        if (floatingLock) {
+            if (source === CardSource.Real && e.n.contentIntent != null) host.requestNotificationUnlock(e)
             return
         }
-        if (floatingLock) {
-            if (source === CardSource.Real) host.requestNotificationUnlock(e)
+        if (e.n.contentIntent == null) {
+            if (!c.redacted) onToggleExpand(e, e.key)
             return
         }
         // A call screen shows over the lock screen, as from the system shade, so going back to the call needs no unlock.

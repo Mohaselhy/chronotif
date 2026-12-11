@@ -218,10 +218,9 @@ class CardView(context: Context, private val cb: CardCallbacks,
         if (inlineLockDetails) {
             details.addView(LinearLayout(context).apply {
                 orientation = VERTICAL
-                // A tap on the reading content is an explicit open request.
-                // ScrollView still intercepts vertical drags; the parent still
-                // handles horizontal swipes. Never launch on MOVE or DOWN.
-                setOnClickListener { openFloatingNotification() }
+                // Reading-body taps toggle locally. Long press alone requests app opening.
+                // Keep the existing inner scroll and horizontal gesture ownership.
+                setOnClickListener { toggleFloatingCard() }
                 setOnLongClickListener { this@CardView.performLongClick() }
                 addView(detailBody, Ui.lp())
                 addView(lines, Ui.lp())
@@ -246,19 +245,17 @@ class CardView(context: Context, private val cb: CardCallbacks,
             val e = entry
             when {
                 tap != null -> tap()
-                e != null && current != null && inlineLockDetails -> {
-                    if (cardExpanded || current?.redacted == true) {
-                        openFloatingNotification()
-                    } else if (current?.redacted == false) cb.onToggleExpand(e, id)
-                }
+                e != null && current != null && inlineLockDetails -> toggleFloatingCard()
                 e != null && current != null -> cb.onTap(e, current!!)
             }
         }
-        // Press and hold holds the card up on its own (the Preview), stacks included.
+        // Floating cards use an explicit long press to open the original notification.
+        // The ordinary panel keeps its existing Preview behavior.
         setOnLongClickListener {
             val e = entry
             val c = current
-            if (e != null && c != null) cb.onPreview(this, e, c, at)
+            if (inlineLockDetails) openFloatingNotification()
+            else if (e != null && c != null) cb.onPreview(this, e, c, at)
             true
         }
         // Floating cards route horizontal gestures at the bounded list, including
@@ -266,7 +263,15 @@ class CardView(context: Context, private val cb: CardCallbacks,
         if (!inlineLockDetails) setOnTouchListener(swipe)
     }
 
-    /** Explicit card open, never a substitute launcher intent or authentication bypass. */
+    /** A short tap never requests unlock. Preserve existing group-tap priority. */
+    private fun toggleFloatingCard() {
+        val e = entry ?: return
+        val group = groupCloseOverride ?: tapOverride
+        if (group != null) group()
+        else if (current?.redacted == false) cb.onToggleExpand(e, id)
+    }
+
+    /** Explicit long press, never a substitute launcher intent or authentication bypass. */
     private fun openFloatingNotification() {
         val e = entry ?: return
         val c = current ?: return
@@ -481,16 +486,10 @@ class CardView(context: Context, private val cb: CardCallbacks,
 
         iconBox.bind(e, c)
         if (inlineLockDetails) {
-            val canOpen = e.n.contentIntent != null
-            iconBox.setOnClickListener { openFloatingNotification() }
-            iconBox.contentDescription = if (canOpen) context.getString(R.string.floating_open_app, c.appName) else c.appName
-            // In the opened pile a title tap has an unambiguous target.
-            // A grouped row still expands its group first; chevron still
-            // expands/collapses details, and the folded pile keeps its gesture.
-            title.setOnClickListener {
-                val group = groupCloseOverride ?: tapOverride
-                if (group != null) group() else openFloatingNotification()
-            }
+            iconBox.setOnClickListener { toggleFloatingCard() }
+            iconBox.contentDescription = c.appName
+            // Title and icon behave like the rest of the card, not launch buttons.
+            title.setOnClickListener { toggleFloatingCard() }
             title.setOnLongClickListener { performLongClick() }
             iconBox.setOnLongClickListener { performLongClick() }
         }

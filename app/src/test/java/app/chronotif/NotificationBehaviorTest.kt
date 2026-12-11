@@ -760,6 +760,64 @@ class NotificationBehaviorTest {
     }
 
     @Test
+    fun floatingCardShortTapsToggleAndLongPressOpensOriginalNotification() {
+        val pi = android.app.PendingIntent.getActivity(context, 42,
+            Intent(context, Activity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE)
+        val e = post(Notification.Builder(context, "updates")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Test card")
+            .setContentText("Test body")
+            .setContentIntent(pi)
+            .addAction(Notification.Action.Builder(null, "Test action", pi).build())
+            .build())
+        val c = Content.of(context, e, false)
+        withPanelList { _, container ->
+            var toggles = 0
+            var opens = 0
+            var actions = 0
+            val callbacks = object : app.chronotif.ui.CardCallbacks {
+                override fun onTap(e: Entry, c: Content) { opens++ }
+                override fun onToggleExpand(e: Entry, id: String) { toggles++ }
+                override fun onAction(e: Entry, id: String, index: Int) { actions++ }
+                override fun onSendReply(e: Entry, id: String, index: Int, text: CharSequence) {}
+                override fun onDismiss(e: Entry) {}
+                override fun onViewImages(anchor: View, e: Entry, items: List<Viewable>, start: Int) {}
+                override fun onPreview(anchor: View, e: Entry, c: Content, at: Long) {}
+            }
+            val card = app.chronotif.ui.CardView(container.context, callbacks, inlineLockDetails = true)
+            fun bind(expanded: Boolean, content: Content = c) = card.bind(e, content,
+                app.chronotif.ui.CardView.Style.FULL, expanded, -1, app.chronotif.ui.Ui.Today())
+            bind(false)
+            card.performClick()
+            assertEquals(1, toggles)
+            assertEquals(0, opens)
+            bind(true)
+            card.performClick()
+            assertEquals(2, toggles)
+            views(card).filterIsInstance<TextView>().first { it.text == "Test card" }.performClick()
+            assertEquals(3, toggles)
+            assertEquals(0, opens)
+            views(card).filterIsInstance<TextView>().first { it.text == "Test action" }.performClick()
+            assertEquals(1, actions)
+            assertEquals(0, opens)
+            card.performLongClick()
+            assertEquals(1, opens)
+            var group = 0
+            card.tapOverride = { group++ }
+            card.performClick()
+            assertEquals(1, group)
+            assertEquals(3, toggles)
+            card.performLongClick()
+            assertEquals(2, opens)
+            card.tapOverride = null
+            bind(false, Content.of(context, e, true))
+            card.performClick()
+            assertEquals(3, toggles)
+            assertEquals(2, opens)
+        }
+    }
+
+    @Test
     fun withSwipeToClearOffASwipeLeavesTheCardInPlace() {
         val n = Notification.Builder(context, "updates")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
