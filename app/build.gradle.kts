@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r21g-pin-lower-cards"
+                versionNameSuffix = "-custom-stage13x-r21k-flat-group"
             }
             isMinifyEnabled = true
             isShrinkResources = true
