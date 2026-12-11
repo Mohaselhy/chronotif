@@ -69,7 +69,7 @@ object NotifStore {
     }
 
     /**
-     * What the UI shows: group summaries with children, suspended apps, DND-hidden ones and Excluded
+     * What the UI shows: group summaries with children or no meaningful content, suspended apps, DND-hidden ones and Excluded
      * apps and channels drop out (ADR 0032). [includeExcluded] is only for safety checks, such as not
      * covering an Excluded app's alarm.
      */
@@ -81,9 +81,27 @@ object NotifStore {
                 !e.ranking.isSuspended &&
                 e.ranking.suppressedVisualEffects and
                 android.app.NotificationManager.Policy.SUPPRESSED_EFFECT_NOTIFICATION_LIST == 0 &&
-                !(e.isSummary && e.groupId in groupsWithChildren) &&
+                !(e.isSummary && (e.groupId in groupsWithChildren || isEmptyGroupSummary(e))) &&
                 (includeExcluded || Prefs.levelOf(e).level != Level.EXCLUDED)
         }
+    }
+
+    /** Android can leave a contentless group summary briefly after its last child is removed. */
+    private fun isEmptyGroupSummary(e: Entry): Boolean {
+        if (!e.isSummary || e.kind != Kind.NOTIFICATION || !e.clearable) return false
+        val x = e.n.extras
+        // A summary may be actionable or image-only even without any text.
+        if (!e.n.actions.isNullOrEmpty() || e.n.getLargeIcon() != null ||
+            x.containsKey(Notification.EXTRA_PICTURE) || x.containsKey("android.pictureIcon") ||
+            x.containsKey(Notification.EXTRA_HISTORIC_MESSAGES)) return false
+        if (e.n.contentView != null || e.n.bigContentView != null || e.n.headsUpContentView != null ||
+            x.getInt(Notification.EXTRA_PROGRESS_MAX) > 0 || x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)) return false
+        return listOf(
+            Notification.EXTRA_TITLE, Notification.EXTRA_TITLE_BIG, Notification.EXTRA_TEXT,
+            Notification.EXTRA_BIG_TEXT, Notification.EXTRA_SUB_TEXT, Notification.EXTRA_SUMMARY_TEXT,
+        ).all { x.getCharSequence(it).isNullOrBlank() } &&
+            x.getCharSequenceArray(Notification.EXTRA_TEXT_LINES).orEmpty().all { it.isNullOrBlank() } &&
+            !x.containsKey(Notification.EXTRA_MESSAGES)
     }
 
     /** How many notifications show something in New ([showsNew]): the edge handle's and the tile's count. */
