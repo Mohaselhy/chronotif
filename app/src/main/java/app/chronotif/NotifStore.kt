@@ -56,6 +56,10 @@ object NotifStore {
     private val listeners = ArrayList<() -> Unit>()
     private val main = Handler(Looper.getMainLooper())
     private var pending = false
+    // A group summary can outlive its final child for a few listener callbacks.
+    // Keep this short grace window group-local; never suppress fresh child cards.
+    private val emptiedGroups = HashMap<String, Long>()
+    private const val SUMMARY_GRACE_MS = 1000L
 
     var connected = false
         private set
@@ -81,9 +85,30 @@ object NotifStore {
                 !e.ranking.isSuspended &&
                 e.ranking.suppressedVisualEffects and
                 android.app.NotificationManager.Policy.SUPPRESSED_EFFECT_NOTIFICATION_LIST == 0 &&
-                !(e.isSummary && (e.groupId in groupsWithChildren || isEmptyGroupSummary(e))) &&
+                !(e.isSummary && (e.groupId in groupsWithChildren || isEmptyGroupSummary(e) || isSettlingGroupSummary(e))) &&
                 (includeExcluded || Prefs.levelOf(e).level != Level.EXCLUDED)
         }
+    }
+
+    /** Only ordinary clearable summaries of a recently emptied group are deferred. */
+    private fun isSettlingGroupSummary(e: Entry): Boolean =
+        e.isSummary && e.kind == Kind.NOTIFICATION && e.clearable &&
+            (emptiedGroups[e.groupId] ?: 0L) > android.os.SystemClock.elapsedRealtime()
+
+    private fun noteLastChildRemoved(e: Entry) {
+        if (e.isSummary || e.kind != Kind.NOTIFICATION) return
+        val group = e.groupId ?: return
+        if (entries.values.any { !it.isSummary && it.groupId == group }) return
+        val deadline = android.os.SystemClock.elapsedRealtime() + SUMMARY_GRACE_MS
+        emptiedGroups[group] = deadline
+        main.postDelayed({
+            if (emptiedGroups[group] == deadline) {
+                emptiedGroups.remove(group)
+                // A real standalone summary that survives the grace period
+                // becomes visible again; nothing is cancelled or deleted.
+                if (entries.values.any { it.isSummary && it.groupId == group }) changed()
+            }
+        }, SUMMARY_GRACE_MS)
     }
 
     /** Android can leave a contentless group summary briefly after its last child is removed. */
@@ -131,6 +156,7 @@ object NotifStore {
 
     fun connect(active: Array<StatusBarNotification>?, map: RankingMap) {
         connected = true
+        emptiedGroups.clear()
         entries.clear()
         hidden.keys.retainAll(active.orEmpty().map { it.key }.toSet())
         clock.clear()
@@ -142,6 +168,7 @@ object NotifStore {
 
     fun disconnect() {
         connected = false
+        emptiedGroups.clear()
         entries.clear()
         hidden.clear()
         clock.clear()
@@ -154,7 +181,7 @@ object NotifStore {
     }
 
     fun remove(key: String, map: RankingMap?) {
-        entries.remove(key)
+        entries.remove(key)?.let(::noteLastChildRemoved)
         hidden.remove(key)
         clock.onRemoved(key)
         if (Prefs.openedAt(key) != 0L) Prefs.forgetOpened(entries.keys)
