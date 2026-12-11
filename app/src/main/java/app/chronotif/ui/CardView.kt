@@ -898,12 +898,12 @@ class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetai
 
     fun bind(count: Int, compactPile: Boolean = false) {
         if (inlineLockDetails) {
-            // The compact pile is decorated by FloatingPileRows; expanded-list
-            // groups use exactly the same rear shapes and surface alpha locally.
-            rearCount = if (compactPile) 0 else FloatingCardAppearance.pileLayers(count)
+            // Floating groups have a single measured card, regardless of count.
+            // No decorative rear extension may change the row height on dismissal.
+            rearCount = 0
             sliver1.visibility = GONE
             sliver2.visibility = GONE
-            val margin = dp(if (compactPile) 0 else FloatingCardAppearance.pilePeekHeight(count))
+            val margin = 0
             val lp = card.layoutParams as LayoutParams
             if (lp.bottomMargin != margin) {
                 lp.bottomMargin = margin
