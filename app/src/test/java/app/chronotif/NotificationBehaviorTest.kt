@@ -768,8 +768,10 @@ class NotificationBehaviorTest {
             .setContentTitle("Test card")
             .setContentText("Test body")
             .setContentIntent(pi)
-            .addAction(Notification.Action.Builder(null, "Test action", pi).build())
-            .build())
+            .addAction(Notification.Action.Builder(
+                android.graphics.drawable.Icon.createWithResource(context, android.R.drawable.ic_dialog_info),
+                "Test action", pi).build())
+            .build(), pkg = Entry.SAMPLE_PREFIX + "taptest")
         val c = Content.of(context, e, false)
         withPanelList { _, container ->
             var toggles = 0
@@ -784,9 +786,19 @@ class NotificationBehaviorTest {
                 override fun onViewImages(anchor: View, e: Entry, items: List<Viewable>, start: Int) {}
                 override fun onPreview(anchor: View, e: Entry, c: Content, at: Long) {}
             }
-            val card = app.chronotif.ui.CardView(container.context, callbacks, inlineLockDetails = true)
-            fun bind(expanded: Boolean, content: Content = c) = card.bind(e, content,
-                app.chronotif.ui.CardView.Style.FULL, expanded, -1, app.chronotif.ui.Ui.Today())
+            val card = app.chronotif.ui.CardView(container.context, callbacks, inlineLockDetails = true,
+                allowHeightMorph = { false })
+            (container.context as Activity).setContentView(container)
+            container.addView(card)
+            fun bind(expanded: Boolean, content: Content = c) {
+                try {
+                    card.bind(e, content, app.chronotif.ui.CardView.Style.FULL,
+                        expanded, -1, app.chronotif.ui.Ui.Today())
+                } catch (failure: Exception) {
+                    // Keep the source frame in the test failure even when CI truncates stacks.
+                    throw AssertionError("Floating card bind(expanded=$expanded): ${failure.stackTraceToString()}", failure)
+                }
+            }
             bind(false)
             card.performClick()
             assertEquals(1, toggles)
