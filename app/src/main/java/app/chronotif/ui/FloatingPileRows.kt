@@ -40,6 +40,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private var heldHeight = 0
     private var naturalHeight = 0
     private var topReserve = 0
+    private var reserveExtent = 0
     private var savedBottom = 0
     private var savedScroll = 0
     private val location = IntArray(2)
@@ -126,8 +127,12 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         naturalHeight = measuredHeight
         // Measure all real rows naturally. Reserve only empty space above them;
         // do not remeasure or stretch the real card heights to fill the hold.
-        val target = if (heldHeight > 0) maxOf(naturalHeight, heldHeight)
-            else naturalHeight + topReserve
+        val target = maxOf(naturalHeight, if (heldHeight > 0) heldHeight else reserveExtent)
+        if (heldHeight == 0) {
+            // New real rows consume the reserve instead of increasing the window.
+            topReserve = (target - naturalHeight).coerceAtLeast(0)
+            if (topReserve == 0) reserveExtent = 0
+        }
         if (target != measuredHeight) setMeasuredDimension(measuredWidth, target)
     }
 
@@ -157,6 +162,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         clearGuard()
         if (!settle || viewport == null || !isAttachedToWindow) {
             topReserve = 0
+            reserveExtent = 0
             clearLowerPins()
             requestLayout()
             return
@@ -166,6 +172,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         // Reserve only transparent space above the real rows; a subsequent
         // deliberate scroll/fold can consume it without retaining dismissed content.
         topReserve = (oldHeight - naturalHeight).coerceAtLeast(0)
+        reserveExtent = if (topReserve > 0) oldHeight else 0
         settleWindow(viewport, savedBottom, savedScroll)
     }
 
@@ -180,6 +187,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         viewport.getLocationOnScreen(location)
         val bottom = location[1] + viewport.height
         topReserve = 0
+        reserveExtent = 0
         settleWindow(viewport, bottom, target)
     }
 
@@ -224,6 +232,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         val relayout = heldHeight != 0 || topReserve != 0
         heldHeight = 0
         topReserve = 0
+        reserveExtent = 0
         clearLowerPins()
         clearGuard()
         if (relayout) requestLayout()
