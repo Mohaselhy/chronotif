@@ -110,7 +110,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
     var tapOverride: (() -> Unit)? = null
     internal var groupCloseOverride: (() -> Unit)? = null
     internal fun groupToggle(): (() -> Unit)? = groupCloseOverride ?: tapOverride.takeIf { parent is StackView }
-    var swipeAllowed: () -> Boolean = { entry?.clearable == true }
+    internal var allowLocalChargingDismiss = false
+    var swipeAllowed: () -> Boolean = { entry?.clearable == true || allowLocalChargingDismiss }
     var onSwiped: () -> Unit = { entry?.let(cb::onDismiss) }
     val swipe = SwipeDismiss({ swipeAllowed() }, { onSwiped() }, resist = { !Prefs.swipeToClear }).apply {
         floatingMotion = inlineLockDetails

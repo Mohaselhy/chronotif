@@ -10,6 +10,7 @@ import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import app.chronotif.core.AlertClock
 import app.chronotif.core.Attention
+import app.chronotif.core.FloatingChargingDismissals
 import app.chronotif.core.Kind
 import app.chronotif.core.Level
 import app.chronotif.core.Meta
@@ -26,6 +27,9 @@ class Entry(
     val appId = "${sbn.packageName}|${sbn.user.hashCode()}"
     override val kind = Content.kind(sbn)
     val clearable: Boolean get() = sbn.isClearable
+    internal val isChargingInfo: Boolean get() = !isSummary && FloatingChargingDismissals.isChargingInfo(
+        kind, n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+        n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
     val isSummary get() = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
     /** Includes the system's auto-grouping, so its empty summaries can be hidden too. */
     val groupId: String? get() = if (sbn.isGroup) sbn.groupKey else null
@@ -52,6 +56,17 @@ object NotifStore {
     private val entries = LinkedHashMap<String, Entry>()
     /** Message cards swiped away, by notification key. Android can't remove one message, so only we hide it. */
     private val hidden = HashMap<String, MutableSet<String>>()
+    // Only the floating lock-screen presentation is affected; Android and the panel remain unchanged.
+    private val floatingCharging = FloatingChargingDismissals()
+
+    internal fun isFloatingChargingHidden(e: Entry): Boolean = floatingCharging.isHidden(e.key, e.isChargingInfo)
+
+    internal fun hideFloatingCharging(e: Entry): Boolean {
+        val live = entries[e.key] ?: return false
+        if (!connected || live.appId != e.appId || !live.isChargingInfo) return false
+        if (floatingCharging.hide(live.key, true)) changed()
+        return true
+    }
     private val clock = AlertClock()
     private val listeners = ArrayList<() -> Unit>()
     private val main = Handler(Looper.getMainLooper())
@@ -159,6 +174,7 @@ object NotifStore {
         emptiedGroups.clear()
         entries.clear()
         hidden.keys.retainAll(active.orEmpty().map { it.key }.toSet())
+        floatingCharging.clear()
         clock.clear()
         active?.sortedBy { it.postTime }?.forEach { put(it, map) }
         Prefs.forgetOpened(entries.keys)
@@ -171,6 +187,7 @@ object NotifStore {
         emptiedGroups.clear()
         entries.clear()
         hidden.clear()
+        floatingCharging.clear()
         clock.clear()
         changed()
     }
@@ -183,6 +200,7 @@ object NotifStore {
     fun remove(key: String, map: RankingMap?) {
         entries.remove(key)?.let(::noteLastChildRemoved)
         hidden.remove(key)
+        floatingCharging.remove(key)
         clock.onRemoved(key)
         if (Prefs.openedAt(key) != 0L) Prefs.forgetOpened(entries.keys)
         // A snoozed card keeps its pin for when it comes back.
@@ -216,7 +234,12 @@ object NotifStore {
 
     /** Demo mode: forgets everything it hides, so nothing can draw a real notification. */
     fun dropDemoHidden() {
-        entries.values.removeAll { DemoMode.hides(it.pkg) }
+        entries.values.removeAll {
+            if (!DemoMode.hides(it.pkg)) false else {
+                floatingCharging.remove(it.key)
+                true
+            }
+        }
         changed()
     }
 
@@ -234,6 +257,7 @@ object NotifStore {
         entries.remove(sbn.key)
         val e = Entry(sbn, rankingOf(sbn.key, map), alertTime)
         entries[sbn.key] = e
+        floatingCharging.onPosted(e.key, e.isChargingInfo)
         SeenChannels.note(e)
         // Search suggests the apps that notified most recently; calls, players, Running and
         // Chronotif itself aren't suggestions.

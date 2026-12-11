@@ -24,6 +24,7 @@ import app.chronotif.Apps
 import app.chronotif.Content
 import app.chronotif.Entry
 import app.chronotif.LockPolicy
+import app.chronotif.NotifStore
 import app.chronotif.Prefs
 import app.chronotif.R
 import app.chronotif.SeenChannels
@@ -264,6 +265,7 @@ class NotifList(
         val vis = HashMap<String, LockPolicy.Vis>()
         val lock = if (onLock) LockPolicy.Snapshot(ctx) else null
         val all = source.visible().filter { e ->
+            if (floatingLock && source === CardSource.Real && NotifStore.isFloatingChargingHidden(e)) return@filter false
             if (lock == null) return@filter true
             val v = LockPolicy.visibility(e, lock)
             vis[e.key] = v
@@ -319,7 +321,8 @@ class NotifList(
                 CardLook(e, style, open = e.key in expanded && !r,
                     reply = replying?.takeIf { it.first == e.key }?.second ?: -1, newSince, r,
                     dismissing = e.key in pendingDismiss, ago = Ui.relTime(ctx, e.alertTime, today),
-                    name = conversationName(e), icons = Apps.generation).also {
+                    name = conversationName(e), icons = Apps.generation,
+                    localChargingDismiss = floatingLock && source === CardSource.Real && !r && e.isChargingInfo).also {
                     it.today = today
                     it.content = contentOf(e, r)
                 }
@@ -889,8 +892,16 @@ class NotifList(
     override fun onDismiss(e: Entry) {
         if (floatingLock && e.kind == Kind.RUNNING) {
             // Running work can refresh during a gesture. Resolve the current
-            // notification and honor Android's clearability at release.
+            // notification and honor Android's clearability at release. Charging info is a
+            // user-dismissed presentation only; never attempt to stop the service.
             val live = source.get(e.key)
+            if (source === CardSource.Real && live != null && live.appId == e.appId &&
+                live.isChargingInfo && LockPolicy.allowsFloatingCards(ctx) &&
+                LockPolicy.visibility(ctx, live) == LockPolicy.Vis.SHOW &&
+                NotifStore.hideFloatingCharging(live)) {
+                render()
+                return
+            }
             if (live != null && live.kind == Kind.RUNNING && live.clearable &&
                 live.appId == e.appId && LockPolicy.allowsFloatingCards(ctx) &&
                 LockPolicy.visibility(ctx, live) != LockPolicy.Vis.HIDE) {
@@ -1394,6 +1405,7 @@ class NotifList(
     private data class CardLook(
         val e: Entry, val style: CardView.Style, val open: Boolean, val reply: Int, val newSince: Long,
         val redacted: Boolean, val dismissing: Boolean, val ago: String, val name: Any?, val icons: Int,
+        val localChargingDismiss: Boolean = false,
     ) {
         lateinit var today: Ui.Today
         lateinit var content: Content
@@ -1421,6 +1433,7 @@ class NotifList(
 
         fun drawCard(v: View, l: CardLook) {
             v as CardView
+            v.allowLocalChargingDismiss = l.localChargingDismiss
             v.bind(l.e, l.content, l.style, l.open, l.reply, l.today, l.newSince)
             // Do not interrupt the Running card's exit animation when progress
             // posts another update before onDismiss has run.
