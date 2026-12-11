@@ -22,6 +22,7 @@ class SwipeDismiss(
     private val resist: () -> Boolean = { false },
 ) : View.OnTouchListener {
     internal var floatingMotion = false
+    internal var onMotionFrame: (() -> Unit)? = null
     internal var depth: () -> Int = { 0 }
     private var downX = 0f
     private var downY = 0f
@@ -75,6 +76,7 @@ class SwipeDismiss(
                     v.rotationY = if (android.animation.ValueAnimator.areAnimatorsEnabled())
                         FloatingCardAppearance.swipeTilt(v.translationX, v.width, depth()) else 0f
                 }
+                if (dragging) onMotionFrame?.invoke()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (!dragging) {
@@ -95,7 +97,8 @@ class SwipeDismiss(
                     val exit = v.animate().translationX(sign(dx) * v.width).alpha(0f)
                         .setDuration(Motion.ms(if (floatingMotion) 190L else 160L))
                     if (floatingMotion) exit.rotationY(0f).setInterpolator(android.view.animation.AccelerateInterpolator(1.15f))
-                    exit.withEndAction(onDismiss).start()
+                    exit.setUpdateListener { onMotionFrame?.invoke() }
+                    exit.withEndAction { onMotionFrame?.invoke(); onDismiss() }.start()
                 } else {
                     val back = v.animate().translationX(0f).alpha(1f)
                         .setDuration(Motion.ms(if (floatingMotion) 220L else 160L))
@@ -104,6 +107,7 @@ class SwipeDismiss(
                         back.rotationY(0f).setInterpolator(android.view.animation.DecelerateInterpolator(1.8f))
                             .withEndAction { returning = false }
                     }
+                    back.setUpdateListener { onMotionFrame?.invoke() }
                     back.start()
                 }
                 return true
@@ -126,6 +130,7 @@ class SwipeDismiss(
             v.translationX = 0f
             v.alpha = 1f
             if (floatingMotion) v.rotationY = 0f
+            onMotionFrame?.invoke()
         }
     }
 
