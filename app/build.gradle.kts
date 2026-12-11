@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r22g-update-reminder"
+                versionNameSuffix = "-custom-stage13x-r22h-card-tap"
             }
             isMinifyEnabled = true
             isShrinkResources = true

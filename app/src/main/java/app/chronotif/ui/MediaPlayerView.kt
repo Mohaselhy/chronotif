@@ -34,7 +34,8 @@ import kotlin.math.abs
  * don't share a session fall back to their notification actions.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearLayout(context) {
+class MediaPlayerView(context: Context, private val cb: CardCallbacks,
+    private val floatingLock: Boolean = false) : LinearLayout(context) {
 
     private val pal = Palette(context)
     private val art = ImageView(context)
@@ -164,7 +165,10 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks) : LinearL
         total.gravity = Gravity.END
         addView(seekRow, Ui.lp().apply { topMargin = dp(4) })
 
-        setOnClickListener { val e = entry; val c = content; if (e != null && c != null) cb.onTap(e, c) }
+        // The floating player already shows its controls; a plain tap must not unlock.
+        val open = { val e = entry; val c = content; if (e != null && c != null) cb.onTap(e, c) }
+        setOnClickListener { if (!floatingLock) open() }
+        if (floatingLock) setOnLongClickListener { open(); true }
         setOnTouchListener(swipe)
     }
 
