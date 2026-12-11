@@ -101,7 +101,7 @@ internal object FloatingGlass {
         }
         val tint = FloatingCardAppearance.mixRgb(surface, 0xFFFFFF, if (layer == 0) 22 else 34)
         return FloatingCardAppearance.withOpacity(
-            (surface and 0xFF000000.toInt()) or tint, if (layer == 0) 70 else 45)
+            (surface and 0xFF000000.toInt()) or tint, if (layer == 0) 45 else 28)
     }
 
     fun chip(fg: Int): Int = if (darkSurface(fg)) 0x30FFFFFF else 0x22000000
