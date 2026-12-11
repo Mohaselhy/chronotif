@@ -155,7 +155,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
             requestLayout()
             return
         }
-        val handoff = FloatingRemovalAnchor.handoff(oldHeight, naturalHeight,
+        val handoff = FloatingRemovalAnchor.handoff(oldHeight, naturalHeight + bottomReserve,
             viewport.height - viewport.paddingTop - viewport.paddingBottom, viewport.scrollY)
         topReserve = handoff.topReserve
         settleWindow(viewport, savedBottom, handoff.scroll)
@@ -163,9 +163,19 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
 
     /** Empty top reserve is consumed by natural scrolling, not a reverse animation. */
     fun releaseConsumedReserve() {
-        if (heldHeight != 0 || topReserve == 0 || guard != null) return
+        if (heldHeight != 0 || guard != null) return
         val viewport = parent as? android.widget.ScrollView ?: return
         val scroll = viewport.scrollY
+        // Release lower reserve only when real rows still fill the viewport
+        // and removing it cannot clamp scroll or shift the bottom-anchored window.
+        if (bottomReserve > 0 && naturalHeight + topReserve >= viewport.height &&
+            scroll <= (naturalHeight + topReserve + viewport.paddingTop +
+                viewport.paddingBottom - viewport.height).coerceAtLeast(0)) {
+            bottomReserve = 0
+            requestLayout()
+            return
+        }
+        if (topReserve == 0 || bottomReserve != 0) return
         val wrapsAtBottom = naturalHeight <= viewport.height && !viewport.canScrollVertically(1)
         if (scroll < topReserve && !wrapsAtBottom) return
         val target = if (wrapsAtBottom) 0 else (scroll - topReserve).coerceAtLeast(0)
