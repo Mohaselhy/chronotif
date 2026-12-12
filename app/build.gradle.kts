@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r23j-dual-swipe-media"
+                versionNameSuffix = "-custom-stage13x-r23k-slim-pill-video-resume"
             }
             isMinifyEnabled = true
             isShrinkResources = true

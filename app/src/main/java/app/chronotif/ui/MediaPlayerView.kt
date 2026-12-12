@@ -75,8 +75,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         setImageResource(R.drawable.ic_media_play)
         imageTintList = ColorStateList.valueOf(Color.WHITE)
         scaleType = ImageView.ScaleType.FIT_CENTER
-        setPadding(dp(9), dp(9), dp(9), dp(9))
-        background = Ui.pressable(0, dp(18).toFloat(), 0x33FFFFFF)
+        setPadding(dp(7), dp(7), dp(7), dp(7))
+        background = Ui.pressable(0, dp(FloatingActionPills.HEIGHT_DP / 2).toFloat(), 0x33FFFFFF)
         contentDescription = context.getString(R.string.media_play)
         isEnabled = false
         alpha = .35f
@@ -168,7 +168,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             mediaBar.setOnClickListener { toggleFloatingMedia() }
             // Keep the row full width for the existing bottom anchor, but only the
             // actual right-aligned capsule is visible and accepts media taps.
-            addView(actionPills, Ui.lp(-1, dp(36)))
+            addView(actionPills, Ui.lp(-1, dp(FloatingActionPills.HEIGHT_DP)))
             mediaBody.orientation = VERTICAL
             mediaBody.gravity = Gravity.CENTER_HORIZONTAL
             mediaBody.setPadding(dp(14), 0, dp(14), dp(12))
@@ -295,7 +295,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             mediaBody.forceLayout()
             mediaBody.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            if (dp(36) + mediaBody.measuredHeight <= available) {
+            if (dp(FloatingActionPills.HEIGHT_DP) + mediaBody.measuredHeight <= available) {
                 setMediaExpanded(true, true)
                 return true
             }

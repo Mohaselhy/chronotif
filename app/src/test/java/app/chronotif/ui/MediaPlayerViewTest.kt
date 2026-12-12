@@ -53,7 +53,7 @@ class MediaPlayerViewTest {
             player.layout(0, 0, width, player.measuredHeight)
         }
         layout()
-        org.junit.Assert.assertEquals(activity.dp(36), player.measuredHeight)
+        org.junit.Assert.assertEquals(activity.dp(32), player.measuredHeight)
         assertFalse(player.floatingMediaExpanded)
         val host = player.getChildAt(0) as android.view.ViewGroup
         val bar = host.getChildAt(host.childCount - 1) // moving face above both reveal controls
@@ -80,7 +80,7 @@ class MediaPlayerViewTest {
         assertTrue(player.collapseFromMediaSwipe())
         layout()
         assertFalse(player.floatingMediaExpanded)
-        org.junit.Assert.assertEquals(activity.dp(36), player.measuredHeight)
+        org.junit.Assert.assertEquals(activity.dp(32), player.measuredHeight)
         assertFalse(player.usesFullMediaViewport)
     }
 
