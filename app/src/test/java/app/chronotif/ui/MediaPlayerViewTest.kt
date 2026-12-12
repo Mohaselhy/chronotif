@@ -64,8 +64,9 @@ class MediaPlayerViewTest {
         assertTrue(player.floatingMediaExpanded)
         assertTrue(player.usesFullMediaViewport)
         layout()
-        assertTrue(player.measuredHeight > activity.dp(140))
-        player.collapseFloatingMedia()
+        assertTrue(player.measuredHeight > activity.dp(200))
+        org.junit.Assert.assertEquals(activity.dp(168), player.thumb.layoutParams.width)
+        assertTrue(player.collapseFromMediaSwipe())
         layout()
         assertFalse(player.floatingMediaExpanded)
         org.junit.Assert.assertEquals(activity.dp(36), player.measuredHeight)
@@ -82,6 +83,17 @@ class MediaPlayerViewTest {
         org.junit.Assert.assertEquals(safe, FloatingMediaViewport.cap(safe, folded, false, true, null))
         org.junit.Assert.assertEquals(400, FloatingMediaViewport.cap(safe, folded, true, true, 400))
         org.junit.Assert.assertEquals(0, FloatingMediaViewport.room(safe, 196, 36, true))
+    }
+
+    @Test
+    fun relativeSeekIsClampedAndDownSwipeDoesNotClaimHorizontalOrUpwardGestures() {
+        org.junit.Assert.assertEquals(0L, MediaRefinements.relativePosition(4000L, -10000L, 60000L))
+        org.junit.Assert.assertEquals(60000L, MediaRefinements.relativePosition(55000L, 10000L, 60000L))
+        org.junit.Assert.assertEquals(30000L, MediaRefinements.relativePosition(20000L, 10000L, 60000L))
+        assertTrue(MediaRefinements.downwardSwipe(5f, 40f, 20f))
+        assertFalse(MediaRefinements.downwardSwipe(40f, 30f, 20f))
+        assertFalse(MediaRefinements.downwardSwipe(0f, -40f, 20f))
+        assertFalse(MediaRefinements.downwardSwipe(0f, 10f, 20f))
     }
 
     @Test

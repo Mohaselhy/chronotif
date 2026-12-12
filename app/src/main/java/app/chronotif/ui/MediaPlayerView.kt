@@ -32,6 +32,7 @@ import app.chronotif.Entry
 import app.chronotif.MediaActionSignal
 import app.chronotif.MediaDismiss
 import app.chronotif.R
+import app.chronotif.Prefs
 import kotlin.math.abs
 import kotlin.math.sin
 
@@ -58,6 +59,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private val prev = control(R.drawable.ic_media_prev, R.string.media_previous, 44)
     private val playPause = control(R.drawable.ic_media_play, R.string.media_play, 56)
     private val next = control(R.drawable.ic_media_next, R.string.media_next, 44)
+    private val rewindTen by lazy { MediaTimeSkipView(context, false) }
+    private val forwardTen by lazy { MediaTimeSkipView(context, true) }
     private val seekRow = LinearLayout(context)
     private val elapsed = Ui.text(context, 12f, pal.textSecondary, lines = 1)
     private val total = Ui.text(context, 12f, pal.textSecondary, lines = 1)
@@ -68,9 +71,9 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private var afterMediaCollapse: (() -> Unit)? = null
     private val mediaMorph = FloatingHeightMorph(this) { finishMediaCollapse() }
     private var mediaExpanded = false
-    private var lastTintArt: Drawable? = null
-    private var albumTint: Int? = null
-    private var surfaceState: Pair<Boolean, Int?>? = null
+    private var surfaceState: String? = null
+    private var pendingSeekAt = 0L
+    private var pendingSeekPosition = 0L
     internal val floatingMediaExpanded get() = mediaExpanded
     internal val usesFullMediaViewport get() = floatingLock && (mediaExpanded || mediaMorph.running)
 
@@ -116,6 +119,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private val callback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
             playback = state
+            pendingSeekAt = 0L
             refresh()
         }
         override fun onMetadataChanged(metadata: MediaMetadata?) {
@@ -154,7 +158,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             addView(mediaBody, Ui.lp())
             updateMediaSurface()
         }
-        val artworkSize = dp(if (floatingLock) 112 else 64)
+        val artworkSize = dp(if (floatingLock) 168 else 64)
 
         art.scaleType = ImageView.ScaleType.CENTER_CROP
         Ui.clipRounded(art, dp(14).toFloat())
@@ -200,6 +204,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             }
             override fun onStartTrackingTouch(s: SeekBar) {
                 seeking = true
+                pendingSeekAt = 0L
             }
             override fun onStopTrackingTouch(s: SeekBar) {
                 seeking = false
@@ -237,11 +242,29 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         if (!floatingLock || !allowMediaMorph() || mediaMorph.running || swipe.dismissing) return false
         if (mediaExpanded) return true
         if (width <= 0) return false
-        mediaBody.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        if (dp(36) + mediaBody.measuredHeight > availableMediaHeight(this)) return false
-        setMediaExpanded(true, true)
-        return true
+        val available = availableMediaHeight(this)
+        // Prefer substantially larger album art. On short screens, keep the
+        // same safe-window rule and reduce the artwork before denying expansion.
+        val sizes = intArrayOf(168, 152, 136, 112)
+        for (size in sizes) {
+            val px = minOf(dp(size), (width - dp(28)).coerceAtLeast(1))
+            val boxParams = artBox.layoutParams
+            boxParams.width = px
+            boxParams.height = px
+            artBox.layoutParams = boxParams
+            val imageParams = art.layoutParams
+            imageParams.width = px
+            imageParams.height = px
+            art.layoutParams = imageParams
+            mediaBody.forceLayout()
+            mediaBody.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            if (dp(36) + mediaBody.measuredHeight <= available) {
+                setMediaExpanded(true, true)
+                return true
+            }
+        }
+        return false
     }
 
     internal fun showMediaSpaceHint() {
@@ -255,6 +278,17 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         target.getLocationOnScreen(at)
         return rawX >= at[0] && rawX < at[0] + target.width &&
             rawY >= at[1] && rawY < at[1] + target.height
+    }
+
+    internal fun canStartMediaDownSwipe(event: MotionEvent): Boolean =
+        floatingLock && mediaExpanded && !mediaMorph.running && !swipe.inMotion &&
+            allowMediaMorph() && hitsFloatingMedia(event.rawX, event.rawY) && !touchesSeekBar(event)
+
+    internal fun collapseFromMediaSwipe(): Boolean {
+        if (!floatingLock || !mediaExpanded || mediaMorph.running || swipe.dismissing || !allowMediaMorph()) return false
+        swipe.abort(this)
+        setMediaExpanded(false, true)
+        return true
     }
 
     internal fun collapseFloatingMedia() {
@@ -320,57 +354,55 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         canvas.restoreToCount(saved)
     }
 
+    private fun mediaText(default: Int): Int = if (floatingLock) FloatingGlass.text(default) else default
+
     private fun updateMediaSurface() {
         if (!floatingLock) return
-        val state = mediaExpanded to albumTint
+        val fg = mediaText(pal.text)
+        val secondary = mediaText(pal.textSecondary)
+        val colour = FloatingGlass.solidColour(pal.card)
+        val glass = Prefs.floatingCardShape == 3
+        val live = glass && FloatingGlass.liveEnabled()
+        val state = "$mediaExpanded:$fg:$secondary:$colour:$glass:$live:${Prefs.floatingCardShape}:" +
+            "${Prefs.floatingGlassIntensity}:${Prefs.floatingGlassTint}:${Prefs.floatingGlassColour}:" +
+            "${Prefs.floatingBackgroundColour}:${Prefs.floatingGlassOpacity}:${Prefs.floatingEnhancedGlass}:" +
+            "${Prefs.floatingLiveTint}:${Prefs.floatingLiveRim}"
         if (surfaceState == state) return
         surfaceState = state
-        val radius = dp(if (mediaExpanded) 26 else 18).toFloat()
-        val tint = albumTint
-        val fg = pal.text
-        val lightText = Color.red(fg) + Color.green(fg) + Color.blue(fg) > 384
-        val base = if (lightText) 0x20212A else 0xF1EDF3
-        fun mixed(rgb: Int, amount: Int): Int = FloatingCardAppearance.mixRgb(base, rgb, amount)
-        val surface = if (tint == null) FloatingGlass.background(radius, fg, pal.ripple)
-        else {
-            val a = FloatingGlass.surfaceAlpha().coerceIn(160, 250)
-            fun color(rgb: Int) = (a shl 24) or (rgb and 0xFFFFFF)
-            val fill = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(color(mixed(tint, 33)), color(base), color(mixed(tint, 46)))).apply {
-                cornerRadius = radius
-                setStroke(dp(1), if (lightText) 0x44FFFFFF else 0x33000000)
-            }
-            RippleDrawable(ColorStateList.valueOf(pal.ripple), fill, Ui.rounded(-1, radius))
-        }
+        val radius = FloatingCardAppearance.radius(Prefs.floatingCardShape, dp(22).toFloat(),
+            dp(30).toFloat(), dp(36).toFloat(), width, 0, true)
         if (mediaExpanded) {
-            background = surface
+            // Same configured solid / glass / live-glass palette as floating
+            // notification cards. Album art does not override the user's colour.
+            background = when {
+                live -> FloatingGlass.liveBackground(radius, fg, pal.ripple)
+                glass -> FloatingGlass.background(radius, fg, pal.ripple)
+                else -> Ui.pressable(colour, radius, pal.ripple)
+            }
             mediaBar.background = null
             pillGlyph.ink = fg
         } else {
             background = null
             val pillFill = GradientDrawable().apply {
-                cornerRadius = radius
+                cornerRadius = dp(18).toFloat()
                 setColor(0xC52D2D30.toInt())
                 setStroke(dp(1), 0x44FFFFFF)
             }
-            mediaBar.background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), pillFill, Ui.rounded(-1, radius))
+            mediaBar.background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), pillFill, Ui.rounded(-1, dp(18).toFloat()))
             pillGlyph.ink = Color.WHITE
         }
-        val ink = if (tint == null) pal.text else FloatingCardAppearance.mixRgb(fg, tint, 30) or Color.BLACK
-        (seek as? PixelMediaSeekBar)?.ink = ink
-    }
-
-    private fun sampleTint(bitmap: Bitmap?): Int? {
-        if (bitmap == null || bitmap.isRecycled || bitmap.width == 0 || bitmap.height == 0) return null
-        return runCatching {
-            var red = 0; var green = 0; var blue = 0; var count = 0
-            for (y in 1..5) for (x in 1..5) {
-                val c = bitmap.getPixel((bitmap.width - 1) * x / 6, (bitmap.height - 1) * y / 6)
-                if (Color.alpha(c) < 128) continue
-                red += Color.red(c); green += Color.green(c); blue += Color.blue(c); count++
-            }
-            if (count == 0) null else Color.rgb(red / count, green / count, blue / count)
-        }.getOrNull()
+        title.setTextColor(fg)
+        artist.setTextColor(secondary)
+        elapsed.setTextColor(secondary)
+        total.setTextColor(secondary)
+        val chip = if (glass || FloatingGlass.backgroundRgb() != null) FloatingGlass.chip(fg) else pal.chip
+        for (button in listOf(prev, playPause, next)) button.imageTintList = ColorStateList.valueOf(fg)
+        playPause.background = Ui.pressable(chip, dp(28).toFloat(), pal.ripple)
+        for (button in listOf(rewindTen, forwardTen)) {
+            button.ink = fg
+            button.background = Ui.pressable(0, dp(22).toFloat(), pal.ripple)
+        }
+        (seek as? PixelMediaSeekBar)?.ink = fg
     }
 
     private fun updateWave() {
@@ -427,6 +459,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         content = c
         val token = MediaDismiss.mediaToken(e.n)
         if (controller?.sessionToken != token) {
+            pendingSeekAt = 0L
             if (listening) controller?.unregisterCallback(callback)
             controller = token?.let { runCatching { MediaController(context, it) }.getOrNull() }
             if (listening) controller?.registerCallback(callback)
@@ -493,11 +526,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         if (artwork == null) { this.artwork = null; artSource = null }
         art.setImageDrawable(artwork ?: Apps.icon(context, e))
         badge.visibility = if (artwork != null) VISIBLE else GONE
-        if (floatingLock && (lastTintArt !== artwork || redacted)) {
-            lastTintArt = artwork
-            albumTint = sampleTint(bitmap)
-            updateMediaSurface()
-        }
+        if (floatingLock) updateMediaSurface()
 
         title.text = if (redacted) c.appName else meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?.takeIf { it.isNotBlank() } ?: c.title
@@ -528,7 +557,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             e.n.actions.orEmpty().take(5).forEachIndexed { i, a ->
                 controls.addView(ImageView(context).apply {
                     setImageDrawable(Apps.actionIcon(context, a))
-                    imageTintList = ColorStateList.valueOf(pal.text)
+                    imageTintList = ColorStateList.valueOf(mediaText(pal.text))
                     setPadding(dp(10), dp(10), dp(10), dp(10))
                     background = Ui.pressable(0, dp(22).toFloat(), pal.ripple)
                     contentDescription = a.title
@@ -551,8 +580,49 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         enable(prev, actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L)
         enable(next, actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L)
         controls.addView(prev, Ui.lp(dp(44), dp(44)))
-        controls.addView(playPause, Ui.lp(dp(56), dp(56)).apply { marginStart = dp(28); marginEnd = dp(28) })
+        if (floatingLock) {
+            val canSeek = content?.redacted == false &&
+                (meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L) > 0L &&
+                actions and PlaybackState.ACTION_SEEK_TO != 0L
+            for (button in listOf(rewindTen, forwardTen)) {
+                button.isEnabled = canSeek
+                button.alpha = if (canSeek) 1f else .35f
+            }
+            rewindTen.setOnClickListener { seekRelative(-10_000L) }
+            forwardTen.setOnClickListener { seekRelative(10_000L) }
+            controls.addView(rewindTen, Ui.lp(dp(44), dp(44)))
+            controls.addView(playPause, Ui.lp(dp(56), dp(56)).apply { marginStart = dp(4); marginEnd = dp(4) })
+            controls.addView(forwardTen, Ui.lp(dp(44), dp(44)))
+        } else {
+            controls.addView(playPause, Ui.lp(dp(56), dp(56)).apply { marginStart = dp(28); marginEnd = dp(28) })
+        }
         controls.addView(next, Ui.lp(dp(44), dp(44)))
+    }
+
+    private fun seekRelative(delta: Long) {
+        val ctl = controller ?: return
+        val state = playback ?: return
+        val duration = seek.max.toLong()
+        if (content?.redacted != false || duration <= 0 ||
+            state.actions and PlaybackState.ACTION_SEEK_TO == 0L) return
+        val now = SystemClock.elapsedRealtime()
+        val position = if (pendingSeekAt != 0L && now - pendingSeekAt < 1500L) pendingSeekPosition
+            else currentPosition(state, now, duration)
+        val target = MediaRefinements.relativePosition(position, delta, duration)
+        if (runCatching { ctl.transportControls.seekTo(target) }.isSuccess) {
+            pendingSeekPosition = target
+            pendingSeekAt = now
+            seek.progress = target.toInt()
+            elapsed.text = clock(target)
+        }
+    }
+
+    private fun currentPosition(state: PlaybackState, now: Long, duration: Long): Long {
+        var position = state.position
+        if (state.state == PlaybackState.STATE_PLAYING && state.lastPositionUpdateTime > 0) {
+            position += ((now - state.lastPositionUpdateTime) * state.playbackSpeed).toLong()
+        }
+        return position.coerceIn(0, duration.coerceAtLeast(0))
     }
 
     /** Moves the seek bar along without re-reading everything else. */
@@ -560,11 +630,10 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         if (seeking) return
         val state = playback ?: return
         val duration = seek.max.toLong()
-        var position = state.position
-        if (state.state == PlaybackState.STATE_PLAYING && state.lastPositionUpdateTime > 0) {
-            position += ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong()
-        }
-        position = position.coerceIn(0, duration.coerceAtLeast(0))
+        val now = SystemClock.elapsedRealtime()
+        if (pendingSeekAt != 0L && now - pendingSeekAt < 1500L) return
+        pendingSeekAt = 0L
+        val position = currentPosition(state, now, duration)
         seek.progress = position.toInt()
         elapsed.text = clock(position)
     }
@@ -704,4 +773,51 @@ internal object FloatingMediaViewport {
 
     fun room(maxHeight: Int, rowsHeight: Int, playerHeight: Int, scrolled: Boolean): Int =
         if (scrolled) 0 else (maxHeight - (rowsHeight - playerHeight).coerceAtLeast(0)).coerceAtLeast(0)
+}
+
+
+/** Seek controls use the existing Android media session, not notification actions. */
+private class MediaTimeSkipView(context: Context, private val forward: Boolean) : android.view.View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val arrow = Path()
+    var ink: Int = Color.WHITE
+        set(value) { field = value; invalidate() }
+
+    init {
+        contentDescription = if (forward) "Forward 10 seconds" else "Rewind 10 seconds"
+        isFocusable = true
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val d = resources.displayMetrics.density
+        val x = width / 2f
+        val y = height / 2f
+        val r = 10f * d
+        paint.color = ink
+        paint.strokeWidth = 1.8f * d
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.style = Paint.Style.STROKE
+        val saved = canvas.save()
+        if (!forward) canvas.scale(-1f, 1f, x, y)
+        canvas.drawArc(x-r, y-r, x+r, y+r, -118f, 285f, false, paint)
+        arrow.reset()
+        arrow.moveTo(x-7*d, y-13*d)
+        arrow.lineTo(x-1*d, y-9*d)
+        arrow.lineTo(x-7*d, y-5*d)
+        canvas.drawPath(arrow, paint)
+        canvas.restoreToCount(saved)
+        paint.style = Paint.Style.FILL
+        paint.textSize = 9f*d
+        paint.textAlign = Paint.Align.CENTER
+        canvas.drawText("10", x, y-(paint.ascent()+paint.descent())/2f, paint)
+    }
+}
+
+internal object MediaRefinements {
+    fun relativePosition(position: Long, delta: Long, duration: Long): Long =
+        (position.coerceIn(0L, duration.coerceAtLeast(0L)) + delta).coerceIn(0L, duration.coerceAtLeast(0L))
+
+    fun downwardSwipe(dx: Float, dy: Float, threshold: Float): Boolean =
+        dy >= threshold && dy > abs(dx) * 1.5f
 }
