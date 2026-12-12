@@ -342,7 +342,7 @@ class NotifList(
                     },
                     allowMediaMorph = {
                         val pile = container as? FloatingPileRows
-                        !floatingMotionSuspended && pile?.removalReflowHeld != true &&
+                        floatingMotionSuspended == false && pile?.removalReflowHeld != true &&
                             pile?.atomicRemovalPending != true
                     })
             }) { v ->
