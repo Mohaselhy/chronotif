@@ -333,11 +333,7 @@ class NotifList(
             rows += Row.drawn("c:${e.key}", { CardView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { !floatingMotionSuspended }) }, look, ::drawCard)
         }
 
-        val recorderShown = floatingLock && source === CardSource.Real && RecorderPillView.shortcutAvailable(ctx)
-        val recorderEntry = if (recorderShown) all.firstOrNull { e ->
-            vis[e.key] == LockPolicy.Vis.SHOW && RecorderPillView.eligible(e)
-        } else null
-        val clearableOrdinary = all.filter { it.kind == Kind.NOTIFICATION && it.clearable }
+         val clearableOrdinary = all.filter { it.kind == Kind.NOTIFICATION && it.clearable }
         val clearAction: (() -> Unit)? = if (floatingLock && source === CardSource.Real && clearableOrdinary.isNotEmpty()) {
             {
                 if (LockPolicy.allowsFloatingCards(ctx)) {
@@ -365,7 +361,7 @@ class NotifList(
             }) { v ->
                 v as MediaPlayerView
                 v.bind(e, contentOf(e, redacted(e)))
-                if (floatingLock) v.bindFloatingPills(recorderShown, recorderEntry, clearAction)
+                if (floatingLock) v.bindFloatingPills(clearAction)
                 if (e.key !in pendingDismiss) v.swipe.reset(v)
                 v.layoutParams = gap(8)
             }
@@ -404,10 +400,9 @@ class NotifList(
             val selected = candidates.firstOrNull { !redacted(it) && LockPolicy.playing(ctx, it) }
                 ?: candidates.firstOrNull { !redacted(it) } ?: candidates.firstOrNull()
             if (selected != null) player(selected)
-            else if (recorderShown ||
-                (Prefs.floatingLockMedia && MediaAppShortcuts.available(ctx))) {
-                rows += Row("ap:recorder", { FloatingActionPills(ctx, this) }) { v ->
-                    (v as FloatingActionPills).bind(recorderShown, recorderEntry, clearAction)
+            else if (Prefs.floatingLockMedia && (clearAction != null || MediaAppShortcuts.available(ctx))) {
+                rows += Row("ap:media", { FloatingActionPills(ctx, this) }) { v ->
+                    (v as FloatingActionPills).bind(clearAction)
                     v.layoutParams = gap(8)
                 }
             }

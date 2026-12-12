@@ -901,8 +901,4 @@
     <string name="floating_live_blur">System backdrop blur</string>
     <string name="floating_live_blur_desc">Optional Android window blur may soften the entire lock-screen backdrop, not only the cards. Set to zero to leave the backdrop unchanged.</string>
     <string name="floating_live_blur_unavailable">System blur is currently unavailable. Live transparency still works.</string>
-    <string name="floating_recorder_pill">Voice Recorder pill</string>
-    <string name="floating_recorder_pill_desc">Open the recorder to start recording, or control an existing recording when its notification allows it.</string>
-    <string name="recorder_record">Record</string>
-    <string name="recorder_open">Open Voice Recorder to start recording</string>
 </resources>

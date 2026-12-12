@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r23i-recorder-swipe-media-toggle"
+                versionNameSuffix = "-custom-stage13x-r23j-dual-swipe-media"
             }
             isMinifyEnabled = true
             isShrinkResources = true

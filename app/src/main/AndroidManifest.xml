@@ -137,10 +137,10 @@
         </activity>
 
         <activity
-            android:name=".ui.OpenRecorderActivity"
+            android:name=".ui.OpenMediaAppActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:taskAffinity="${applicationId}.openrecorder"
+            android:taskAffinity="${applicationId}.openmediaapp"
             android:theme="@style/Theme.Chronotif.Panel" />
 
         <!-- One explicitly tapped notification body, after native authentication only. -->

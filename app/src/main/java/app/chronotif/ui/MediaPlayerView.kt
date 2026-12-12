@@ -70,7 +70,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private var mediaClosing = false
     private val mediaBody = LinearLayout(context)
     private val pillGlyph = MediaPillGlyph(context)
-    private val youtubeButton = MediaAppShortcuts.button(context, "Play or pause Morphe YouTube", true)
+    private val youtubeButton = MediaAppShortcuts.button(context, MediaAppShortcuts.Target.YOUTUBE)
     private val pillPlay = ImageView(context).apply {
         setImageResource(R.drawable.ic_media_play)
         imageTintList = ColorStateList.valueOf(Color.WHITE)
@@ -159,9 +159,9 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             mediaBar.orientation = HORIZONTAL
             mediaBar.gravity = Gravity.CENTER_VERTICAL
             mediaBar.layoutDirection = LAYOUT_DIRECTION_LTR
-            mediaBar.addView(youtubeButton, Ui.lp(dp(40), -1))
+            mediaBar.addView(youtubeButton, LayoutParams(0, -1, 1f))
             mediaBar.addView(pillGlyph, LayoutParams(0, -1, 1f))
-            mediaBar.addView(pillPlay, Ui.lp(dp(40), -1))
+            mediaBar.addView(pillPlay, LayoutParams(0, -1, 1f))
             pillGlyph.setOnClickListener { toggleFloatingMedia() }
             pillGlyph.contentDescription = "Expand media player"
             mediaBar.contentDescription = "Expand media player"
@@ -248,7 +248,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
                 if (e != null && c != null && !c.redacted &&
                     app.chronotif.LockPolicy.allowsFloatingCards(context)) {
                     if (e.n.contentIntent != null) cb.onTap(e, c)
-                    else OpenRecorderActivity.requestApp(context, e.pkg)
+                    else OpenMediaAppActivity.requestApp(context, e.pkg)
                 }
             }
             mediaBody.setOnClickListener { openMedia() }
@@ -259,8 +259,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         setOnTouchListener(swipe)
     }
 
-    internal fun bindFloatingPills(showRecorder: Boolean, recording: Entry?, clearAll: (() -> Unit)?) {
-        if (floatingLock) actionPills.bind(showRecorder, recording, clearAll)
+    internal fun bindFloatingPills(clearAll: (() -> Unit)?) {
+        if (floatingLock) actionPills.bind(clearAll)
     }
 
     /** No notification animation is changed; the existing bottom-anchored host sizes this row. */
@@ -454,13 +454,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             pillGlyph.ink = fg
         } else {
             background = null
-            val pillFill = GradientDrawable().apply {
-                cornerRadius = dp(18).toFloat()
-                setColor(0xC52D2D30.toInt())
-                setStroke(dp(1), 0x44FFFFFF)
-            }
-            mediaBar.background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), pillFill, Ui.rounded(-1, dp(18).toFloat()))
-            pillGlyph.ink = Color.WHITE
+            mediaBar.background = FloatingActionPills.surface(context)
+            pillGlyph.ink = fg
         }
         title.setTextColor(fg)
         artist.setTextColor(secondary)
@@ -624,10 +619,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     }
 
     private fun updateShortcutIcons() {
-        val active = MediaAppShortcuts.isPlaying(context, false)
-        pillPlay.setImageResource(if (active) R.drawable.ic_media_pause else R.drawable.ic_media_play)
-        pillPlay.contentDescription = if (active) "Pause music or Samsung video" else "Play music or Samsung video"
-        MediaAppShortcuts.updateButton(context, youtubeButton, true)
+        MediaAppShortcuts.updateButton(context, pillPlay, MediaAppShortcuts.Target.MUSIC)
+        MediaAppShortcuts.updateButton(context, youtubeButton, MediaAppShortcuts.Target.YOUTUBE)
     }
 
     private fun bindControls(e: Entry) {
@@ -636,7 +629,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         if (floatingLock) {
             updateShortcutIcons()
             pillPlay.setOnClickListener {
-                MediaAppShortcuts.toggle(context, false)
+                MediaAppShortcuts.toggle(context, MediaAppShortcuts.Target.MUSIC)
                 postDelayed({ if (isAttachedToWindow) updateShortcutIcons() }, 350L)
             }
             enable(pillPlay, true)

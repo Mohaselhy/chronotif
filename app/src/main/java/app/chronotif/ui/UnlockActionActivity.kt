@@ -60,8 +60,7 @@ class UnlockActionActivity : Activity() {
                     entry.pkg, action.title?.toString().orEmpty(),
                 ) || FloatingActionPolicy.samsungHealthReminderHandoff(
                     entry.pkg, action.title?.toString().orEmpty(),
-                ) || (RecorderPillView.eligible(entry) &&
-                    RecorderPillView.recorderAction(action.title?.toString().orEmpty())),
+                ),
             )
 
         private fun matches(a: Notification.Action, b: Notification.Action): Boolean =

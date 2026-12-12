@@ -55,9 +55,19 @@ class MediaPlayerViewTest {
         layout()
         org.junit.Assert.assertEquals(activity.dp(36), player.measuredHeight)
         assertFalse(player.floatingMediaExpanded)
-        val bar = (player.getChildAt(0) as android.view.ViewGroup).getChildAt(0)
-        org.junit.Assert.assertEquals(activity.dp(128), bar.width)
-        org.junit.Assert.assertEquals(width, bar.right)
+        val host = player.getChildAt(0) as android.view.ViewGroup
+        val bar = host.getChildAt(host.childCount - 1) // moving face above both reveal controls
+        org.junit.Assert.assertEquals(activity.dp(144), bar.width)
+        org.junit.Assert.assertEquals(width - activity.dp(48), bar.right)
+        org.junit.Assert.assertEquals(width, host.width)
+        // Both directions must keep the complete capsule inside the host.
+        assertTrue(bar.left >= activity.dp(48))
+        assertTrue(host.width - bar.right >= activity.dp(48))
+        val buttons = bar as android.view.ViewGroup
+        org.junit.Assert.assertEquals(3, buttons.childCount)
+        for (i in 0 until buttons.childCount) {
+            org.junit.Assert.assertEquals(activity.dp(48), buttons.getChildAt(i).width)
+        }
         bar.performClick()
         assertFalse(player.floatingMediaExpanded)
         available = activity.dp(700)
@@ -98,10 +108,6 @@ class MediaPlayerViewTest {
         assertFalse(MediaRefinements.downwardSwipe(0f, 40f, MediaRefinements.MEDIA_DOWN_COMMIT_DP.toFloat()))
         assertTrue(MediaRefinements.downwardSwipe(8f, 70f, MediaRefinements.MEDIA_DOWN_COMMIT_DP.toFloat()))
         assertFalse(MediaRefinements.downwardSwipe(50f, 70f, MediaRefinements.MEDIA_DOWN_COMMIT_DP.toFloat()))
-        assertTrue(RecorderPillView.recorderAction("Pause"))
-        assertTrue(RecorderPillView.recorderAction("Stop recording"))
-        assertFalse(RecorderPillView.recorderAction("Start recording"))
-        assertFalse(RecorderPillView.recorderAction("Delete"))
     }
 
     @Test
