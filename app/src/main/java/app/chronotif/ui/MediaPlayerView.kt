@@ -585,7 +585,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         val visible = mediaPages.size > 1 && index >= 0 && content?.redacted == false
         sourceLabel.visibility = if (visible) VISIBLE else GONE
         if (visible) setMediaText(sourceLabel,
-            "${content?.appName.orEmpty()}  •  ${index + 1}/${mediaPages.size}")
+            "${content?.appName?.toString().orEmpty()}  •  ${index + 1}/${mediaPages.size}")
         else setMediaText(sourceLabel, "")
     }
 
