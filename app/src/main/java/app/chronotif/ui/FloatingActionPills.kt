@@ -34,9 +34,8 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
         gravity = Gravity.CENTER_VERTICAL
         layoutDirection = View.LAYOUT_DIRECTION_LTR
         addView(youtube, LinearLayout.LayoutParams(0, -1, 1f))
-        addView(Ui.text(context, 19f, FloatingGlass.text(Palette(context).text), lines = 1).apply {
-            text = "⋮"
-            gravity = Gravity.CENTER
+        addView(MediaPillGlyph(context).apply {
+            ink = FloatingGlass.text(Palette(context).text)
             alpha = .35f
             contentDescription = "No media card available"
         }, LinearLayout.LayoutParams(0, -1, 1f))
@@ -82,6 +81,7 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     private var progress = 0f
     private val capsule = Path()
     private val movingCapsule = Path()
+    private val rim = MediaSurfaceOutline(context)
     private val finishClear = Runnable {
         val callback = capturedClear
         capturedClear = null
@@ -172,6 +172,7 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
         val next = incoming
         if (next == null || expandedMedia) {
             super.dispatchDraw(canvas)
+            if (!expandedMedia) drawRim(canvas)
             return
         }
         val base = viewFor(origin)
@@ -192,6 +193,12 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
         canvas.restoreToCount(under)
         drawChild(canvas, top, drawingTime)
         canvas.restoreToCount(outer)
+        drawRim(canvas)
+    }
+
+    private fun drawRim(canvas: Canvas) {
+        rim.draw(canvas, face.left.toFloat(), face.top.toFloat(), face.right.toFloat(),
+            face.bottom.toFloat(), face.height / 2f)
     }
 
     private fun cancelSettle() {
@@ -337,7 +344,7 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     }
 
     companion object {
-        internal const val HEIGHT_DP = 48
+        internal const val HEIGHT_DP = 56
         internal const val WIDTH_DP = 144
         internal fun swipeProgress(dx: Float, width: Float): Float =
             if (width > 0f) (abs(dx) / width).coerceIn(0f, 1f) else 0f

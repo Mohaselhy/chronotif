@@ -433,7 +433,8 @@ internal object MediaAppShortcuts {
         ImageView(context).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
             val padding = context.dp(14)
-            setPadding(padding, padding, padding, padding)
+            val verticalPadding = context.dp(18)
+            setPadding(padding, verticalPadding, padding, verticalPadding)
             setImageResource(R.drawable.ic_media_play)
             contentDescription = "Play or pause " + label(kind)
             setOnClickListener {
