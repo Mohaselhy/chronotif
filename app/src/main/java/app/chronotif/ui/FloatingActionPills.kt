@@ -29,20 +29,11 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
         addView(MediaAppShortcuts.button(context, "YouTube", true) {
             MediaAppShortcuts.openYouTube(context)
         }, android.widget.LinearLayout.LayoutParams(0, -1, 1f))
-        addView(MediaAppShortcuts.button(context, "Last music or video app", false) {
-            MediaAppShortcuts.openLastPlayer(context)
+        addView(MediaAppShortcuts.button(context, "Resume background music or video", false) {
+            MediaAppShortcuts.resumeLastPlayer(context)
         }, android.widget.LinearLayout.LayoutParams(0, -1, 1f))
     }
-    private val clear = Ui.text(context, 20f, Color.WHITE, lines = 1).apply {
-        text = "×"
-        gravity = Gravity.CENTER
-        contentDescription = "Dismiss all notifications"
-        background = GradientDrawable().apply {
-            cornerRadius = dp(18).toFloat()
-            setColor(0xC52D2D30.toInt())
-            setStroke(dp(1), 0x44FFFFFF)
-        }
-    }
+    private val clear = SwipeClearPill(context)
     private var recorderShown = false
     private var clearAction: (() -> Unit)? = null
     private var expandedMedia = false
@@ -51,7 +42,7 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
         clipChildren = true
         addView(media ?: idleMedia, LayoutParams(dp(128), -1, Gravity.RIGHT))
         addView(recorder, LayoutParams(dp(128), -1, Gravity.LEFT))
-        addView(clear, LayoutParams(dp(36), dp(36), Gravity.CENTER))
+        addView(clear, LayoutParams(dp(56), dp(36), Gravity.CENTER))
         updateVisibility()
     }
 
@@ -62,7 +53,7 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
             else recorder.bind(recording, Content.of(context, recording, false))
         }
         clearAction = dismissAll
-        clear.setOnClickListener { clearAction?.invoke() }
+        clear.bind(dismissAll)
         updateVisibility()
     }
 
