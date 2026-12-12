@@ -14,5 +14,9 @@ class SwipeClearPillTest {
         assertEquals(0, FloatingActionPills.swipeDirection(40f, 0f, 80f, 8f))
         assertEquals(1, FloatingActionPills.swipeDirection(60f, 5f, 80f, 8f))
         assertEquals(-1, FloatingActionPills.swipeDirection(-60f, 5f, 80f, 8f))
+        assertEquals(.25f, FloatingActionPills.swipeProgress(36f, 144f), .001f)
+        assertEquals(.5f, FloatingActionPills.swipeProgress(-72f, 144f), .001f)
+        assertEquals(1f, FloatingActionPills.swipeProgress(200f, 144f), .001f)
+        assertEquals(0f, FloatingActionPills.swipeProgress(0f, 144f), .001f)
     }
 }
