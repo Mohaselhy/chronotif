@@ -44,6 +44,8 @@ internal object MediaAppShortcuts {
     private var lastPackage: String? = null
     private var lastVideoPackage: String? = null
     private var videoResume: VideoResume? = null
+    private var videoCheckPending = false
+    private val main = Handler(Looper.getMainLooper())
 
     fun isPlayer(pkg: String): Boolean = pkg in musicPackages
 
@@ -111,7 +113,16 @@ internal object MediaAppShortcuts {
         }
         val fromNotifications = media.filter { matches(it.pkg, kind) }
             .mapNotNull { controller(context, it) }
-        return (eligible + fromNotifications).distinctBy { it.sessionToken }
+        // The system's current media-key target can exist even when a player
+        // has no visible active notification. Only accept a matching video package.
+        val systemVideo = if (kind == Target.VIDEO && android.os.Build.VERSION.SDK_INT >= 33) {
+            runCatching {
+                val token = context.getSystemService(MediaSessionManager::class.java).mediaKeyEventSession
+                    ?: return@runCatching null
+                MediaController(context, token).takeIf { videoAllowed(context, it.packageName) }
+            }.getOrNull()
+        } else null
+        return (eligible + fromNotifications + listOfNotNull(systemVideo)).distinctBy { it.sessionToken }
             .sortedWith(compareByDescending<MediaController> { playing(state(it)) }
                 .thenByDescending { kind == Target.MUSIC && it.packageName == lastPackage }
                 .thenByDescending { state(it)?.lastPositionUpdateTime ?: 0L })
@@ -131,7 +142,7 @@ internal object MediaAppShortcuts {
 
     fun toggle(context: Context, kind: Target) {
         if (!allowed(context)) return
-        if (kind == Target.VIDEO && videoResume != null) return
+        if (kind == Target.VIDEO && (videoResume != null || videoCheckPending)) return
         val target = sessions(context, kind).firstOrNull()
         if (target != null) {
             val current = state(target)
@@ -152,7 +163,10 @@ internal object MediaAppShortcuts {
             }.getOrDefault(false)
             if (sent) {
                 if (kind == Target.MUSIC) lastPackage = target.packageName
-                if (kind == Target.VIDEO) lastVideoPackage = target.packageName
+                if (kind == Target.VIDEO) {
+                    lastVideoPackage = target.packageName
+                    if (!pause) confirmVideo(context, target.packageName) { resumeVideo(context) }
+                }
                 return
             }
         }
@@ -171,7 +185,10 @@ internal object MediaAppShortcuts {
                 !action.actionIntent.isActivity && Act.canRunFloatingAction(context, e, action) &&
                 CardSource.Real.dispatchAction(context, e, action, showFailure = false) == Act.Sent.SENT) {
                 if (kind == Target.MUSIC) lastPackage = e.pkg
-                if (kind == Target.VIDEO) lastVideoPackage = e.pkg
+                if (kind == Target.VIDEO) {
+                    lastVideoPackage = e.pkg
+                    if (!LockPolicy.playing(context, e)) confirmVideo(context, e.pkg) { resumeVideo(context) }
+                }
                 return
             }
         }
@@ -186,6 +203,55 @@ internal object MediaAppShortcuts {
         allowed(context) && Prefs.floatingLockMedia && pkg in videoPackages && included(pkg) &&
             context.getSystemService(android.os.PowerManager::class.java).isInteractive &&
             entries(context).none { it.pkg == pkg && LockPolicy.visibility(context, it) != LockPolicy.Vis.SHOW }
+
+    private fun confirmVideo(context: Context, pkg: String, onFailure: () -> Unit) {
+        videoCheckPending = true
+        main.postDelayed({
+            videoCheckPending = false
+            if (videoAllowed(context, pkg) &&
+                sessions(context, Target.VIDEO).none { it.packageName == pkg && playing(state(it)) }) {
+                onFailure()
+            }
+        }, 1800L)
+    }
+
+    /** The documented media-button receiver is opt-in, and may restart
+     * an inactive player. Never broadcast to other apps or guess a private component. */
+    private fun resumeViaReceiver(context: Context): Boolean {
+        val app = context.applicationContext
+        val packages = (listOfNotNull(lastVideoPackage) + videoPackages).distinct()
+        val pm = app.packageManager
+        val receivers = packages.filter { videoAllowed(app, it) }.flatMap { pkg ->
+            runCatching {
+                pm.queryBroadcastReceivers(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg), 0)
+                    .mapNotNull { result ->
+                        val info = result.activityInfo ?: return@mapNotNull null
+                        if (info.packageName != pkg || !info.exported || !info.enabled ||
+                            !info.applicationInfo.enabled ||
+                            (info.permission != null && app.checkSelfPermission(info.permission) !=
+                                PackageManager.PERMISSION_GRANTED)) null
+                        else ComponentName(info.packageName, info.name)
+                    }
+            }.getOrDefault(emptyList())
+        }.distinct()
+        val component = receivers.filter { it.packageName == lastVideoPackage }.singleOrNull()
+            ?: receivers.singleOrNull() ?: return false
+        if (!videoAllowed(app, component.packageName)) return false
+        val sent = runCatching {
+            val now = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                app.sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(component)
+                    .putExtra(Intent.EXTRA_KEY_EVENT,
+                        KeyEvent(now, android.os.SystemClock.uptimeMillis(), action,
+                            KeyEvent.KEYCODE_MEDIA_PLAY, 0)))
+            }
+            true
+        }.getOrDefault(false)
+        if (sent) confirmVideo(app, component.packageName) {
+            Toast.makeText(app, "Samsung Video received a play request but did not resume", Toast.LENGTH_SHORT).show()
+        }
+        return sent
+    }
 
     private fun resumeVideo(context: Context): Boolean {
         val app = context.applicationContext
@@ -205,7 +271,9 @@ internal object MediaAppShortcuts {
             }.getOrDefault(emptyList())
         }.distinct()
         if (components.isEmpty()) {
-            Toast.makeText(app, "Samsung Video does not expose a supported resume service", Toast.LENGTH_SHORT).show()
+            if (!resumeViaReceiver(app)) {
+                Toast.makeText(app, "Samsung Video has no accessible playback resume service or receiver", Toast.LENGTH_SHORT).show()
+            }
             return true
         }
         VideoResume(app, components).also { videoResume = it; it.start() }
@@ -234,7 +302,7 @@ internal object MediaAppShortcuts {
             done = true
             close()
             if (videoResume === this) videoResume = null
-            if (!success && allowed(context)) {
+            if (!success && allowed(context) && !resumeViaReceiver(context)) {
                 Toast.makeText(context, "Samsung Video could not resume the last video", Toast.LENGTH_SHORT).show()
             }
         }
@@ -337,7 +405,7 @@ internal object MediaAppShortcuts {
     fun button(context: Context, kind: Target): ImageView =
         ImageView(context).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
-            val padding = context.dp(12)
+            val padding = context.dp(14)
             setPadding(padding, padding, padding, padding)
             setImageResource(R.drawable.ic_media_play)
             contentDescription = "Play or pause " + label(kind)

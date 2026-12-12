@@ -75,7 +75,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         setImageResource(R.drawable.ic_media_play)
         imageTintList = ColorStateList.valueOf(Color.WHITE)
         scaleType = ImageView.ScaleType.FIT_CENTER
-        setPadding(dp(12), dp(12), dp(12), dp(12))
+        setPadding(dp(14), dp(14), dp(14), dp(14))
         background = Ui.pressable(0, dp(FloatingActionPills.HEIGHT_DP / 2).toFloat(), 0x33FFFFFF)
         contentDescription = context.getString(R.string.media_play)
         isEnabled = false

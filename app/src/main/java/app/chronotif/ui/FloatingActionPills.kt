@@ -2,6 +2,12 @@
 package app.chronotif.ui
 
 import android.annotation.SuppressLint
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
+import android.graphics.Canvas
+import android.graphics.Path
+import android.graphics.RectF
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -15,8 +21,8 @@ import android.widget.LinearLayout
 import app.chronotif.Prefs
 import kotlin.math.abs
 
-/** Fixed right-aligned capsule. Swipes replace the entire face in place;
- * neither a reveal margin nor a translated/clipped foreground is needed. */
+/** Fixed right-aligned capsule, with a finger-following rounded overlay.
+ * The outer silhouette stays fixed; the incoming face slides inside it. */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     private val media: View? = null) : FrameLayout(context) {
@@ -70,6 +76,12 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     private var startX = 0f
     private var startY = 0f
     private var committing = false
+    private var settling: ValueAnimator? = null
+    private var incoming: Mode? = null
+    private var incomingSign = 1
+    private var progress = 0f
+    private val capsule = Path()
+    private val movingCapsule = Path()
     private val finishClear = Runnable {
         val callback = capturedClear
         capturedClear = null
@@ -119,12 +131,110 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
         face.visibility = if (value == Mode.NORMAL) VISIBLE else INVISIBLE
         videoFace.visibility = if (value == Mode.VIDEO) VISIBLE else INVISIBLE
         clear.visibility = if (value == Mode.CLEAR) VISIBLE else INVISIBLE
+        incoming = null
+        progress = 0f
+        for (child in listOf(face, videoFace, clear)) child.translationX = 0f
         if (value == Mode.VIDEO) {
             MediaAppShortcuts.updateButton(context, video, MediaAppShortcuts.Target.VIDEO)
         }
+        invalidate()
+    }
+
+    private fun viewFor(value: Mode): View = when (value) {
+        Mode.NORMAL -> face
+        Mode.VIDEO -> videoFace
+        Mode.CLEAR -> clear
+    }
+
+    private fun overlay(value: Mode, direction: Int, amount: Float) {
+        val next = value.takeUnless { it == origin }
+        if (next == null) {
+            show(origin)
+            return
+        }
+        if (incoming != next && next == Mode.VIDEO) {
+            MediaAppShortcuts.updateButton(context, video, MediaAppShortcuts.Target.VIDEO)
+        }
+        incoming = next
+        incomingSign = if (direction < 0) -1 else 1
+        progress = amount.coerceIn(0f, 1f)
+        val under = viewFor(origin)
+        val top = viewFor(next)
+        val span = face.width.coerceAtLeast(1).toFloat()
+        for (child in listOf(face, videoFace, clear)) {
+            child.visibility = if (child === under || child === top) VISIBLE else INVISIBLE
+            child.translationX = if (child === top) -incomingSign * span * (1f - progress) else 0f
+        }
+        invalidate()
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        val next = incoming
+        if (next == null || expandedMedia) {
+            super.dispatchDraw(canvas)
+            return
+        }
+        val base = viewFor(origin)
+        val top = viewFor(next)
+        val radius = face.height / 2f
+        capsule.rewind()
+        capsule.addRoundRect(RectF(face.left.toFloat(), face.top.toFloat(),
+            face.right.toFloat(), face.bottom.toFloat()), radius, radius, Path.Direction.CW)
+        movingCapsule.rewind()
+        movingCapsule.addRoundRect(RectF(top.left + top.translationX, top.top.toFloat(),
+            top.right + top.translationX, top.bottom.toFloat()), radius, radius, Path.Direction.CW)
+        val outer = canvas.save()
+        canvas.clipPath(capsule)
+        val under = canvas.save()
+        // Avoid bleeding the old surface through a translucent new face.
+        canvas.clipOutPath(movingCapsule)
+        drawChild(canvas, base, drawingTime)
+        canvas.restoreToCount(under)
+        drawChild(canvas, top, drawingTime)
+        canvas.restoreToCount(outer)
+    }
+
+    private fun cancelSettle() {
+        val old = settling
+        settling = null
+        old?.cancel()
+    }
+
+    private fun settle(value: Mode, direction: Int, commit: Boolean) {
+        cancelSettle()
+        val next = if (commit) value else incoming
+        if (next == null || next == origin) {
+            mode = origin
+            show(mode)
+            capturedClear = null
+            return
+        }
+        val from = if (incoming == next) progress else 0f
+        val to = if (commit) 1f else 0f
+        val sign = if (incoming == next) incomingSign else direction
+        val anim = ValueAnimator.ofFloat(from, to)
+        settling = anim
+        anim.duration = Motion.ms(190L)
+        anim.addUpdateListener {
+            if (settling === anim) overlay(next, sign, it.animatedValue as Float)
+        }
+        anim.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                if (settling !== anim) return
+                settling = null
+                mode = if (commit) value else origin
+                show(mode)
+                if (mode == Mode.CLEAR) {
+                    committing = true
+                    postDelayed(finishClear, 100L)
+                } else capturedClear = null
+            }
+        })
+        anim.start()
     }
 
     private fun reset() {
+        cancelSettle()
         removeCallbacks(finishClear)
         active = false
         dragging = false
@@ -144,7 +254,7 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     }
 
     fun hitsPill(x: Float, y: Float): Boolean =
-        hit(face, x, y) || hit(videoFace, x, y) || hit(clear, x, y)
+        hit(viewFor(mode), x, y) || (incoming != null && hit(viewFor(origin), x, y))
 
     private fun cancelChild(e: MotionEvent) {
         val cancel = MotionEvent.obtain(e)
@@ -165,7 +275,7 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
         if (expandedMedia) return super.dispatchTouchEvent(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (committing) return hitsPill(e.rawX, e.rawY)
+                if (committing || settling != null) return hitsPill(e.rawX, e.rawY)
                 if (!hitsPill(e.rawX, e.rawY)) return super.dispatchTouchEvent(e)
                 origin = mode
                 startX = e.rawX
@@ -185,8 +295,10 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
                     cancelChild(e)
                     if (abs(dx) > abs(dy) * 1.5f) dragging = true else rejected = true
                 }
-                if (dragging) show(destination(swipeDirection(dx, dy, distance, slop)))
-                else if (!rejected) super.dispatchTouchEvent(e)
+                if (dragging) {
+                    val direction = if (dx < 0f) -1 else 1
+                    overlay(destination(direction), direction, swipeProgress(dx, face.width.toFloat()))
+                } else if (!rejected) super.dispatchTouchEvent(e)
                 return true
             }
             MotionEvent.ACTION_UP -> if (active) {
@@ -199,24 +311,18 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
                     return super.dispatchTouchEvent(e)
                 }
                 if (!dragging && !rejected) cancelChild(e)
-                mode = destination(if (rejected) 0 else swipeDirection(dx, dy, distance, slop))
-                show(mode)
+                val direction = if (rejected) 0 else swipeDirection(dx, dy, distance, slop)
+                val target = destination(direction)
                 dragging = false
                 rejected = false
-                if (mode == Mode.CLEAR) {
-                    // Hold red briefly on release, then run the original guarded clear.
-                    committing = true
-                    postDelayed(finishClear, 140L)
-                } else capturedClear = null
+                settle(target, direction, direction != 0 && target != origin)
                 return true
             }
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> if (active) {
                 if (!dragging && !rejected) cancelChild(e)
                 active = false
                 parent?.requestDisallowInterceptTouchEvent(false)
-                mode = origin
-                show(mode)
-                capturedClear = null
+                settle(origin, incomingSign, false)
                 dragging = false
                 rejected = false
                 return true
@@ -231,8 +337,10 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     }
 
     companion object {
-        internal const val HEIGHT_DP = 44
+        internal const val HEIGHT_DP = 48
         internal const val WIDTH_DP = 144
+        internal fun swipeProgress(dx: Float, width: Float): Float =
+            if (width > 0f) (abs(dx) / width).coerceIn(0f, 1f) else 0f
         internal fun swipeDirection(dx: Float, dy: Float, reveal: Float, slop: Float): Int {
             if (abs(dx) < maxOf(reveal * .65f, slop * 2f) || abs(dx) <= abs(dy) * 1.5f) return 0
             return if (dx > 0f) 1 else -1

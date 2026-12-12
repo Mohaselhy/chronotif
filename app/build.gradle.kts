@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r23m-fixed-pill"
+                versionNameSuffix = "-custom-stage13x-r23n-follow-swipe"
             }
             isMinifyEnabled = true
             isShrinkResources = true
