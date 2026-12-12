@@ -65,7 +65,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private val mediaBar = LinearLayout(context)
     private val mediaBody = LinearLayout(context)
     private val pillGlyph = MediaPillGlyph(context)
-    private val mediaMorph = FloatingHeightMorph(this)
+    private var afterMediaCollapse: (() -> Unit)? = null
+    private val mediaMorph = FloatingHeightMorph(this) { finishMediaCollapse() }
     private var mediaExpanded = false
     private var lastTintArt: Drawable? = null
     private var albumTint: Int? = null
@@ -223,7 +224,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 
     /** No notification animation is changed; the existing bottom-anchored host sizes this row. */
     private fun toggleFloatingMedia() {
-        if (!floatingLock || !allowMediaMorph() || mediaMorph.running || swipe.dismissing) return
+        if (!floatingLock || !allowMediaMorph() || afterMediaCollapse != null || mediaMorph.running || swipe.dismissing) return
         if (mediaExpanded) {
             setMediaExpanded(false, true)
             return
@@ -261,6 +262,24 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         mediaMorph.cancel()
         if (mediaExpanded) setMediaExpanded(false, false)
         requestLayout()
+        finishMediaCollapse()
+    }
+
+    // Finish the media's own height morph before starting the existing pile
+    // transition. Its compact-height cache must never include the large player.
+    internal fun collapseForStack(done: () -> Unit) {
+        if (!floatingLock) { done(); return }
+        afterMediaCollapse = done
+        if (mediaExpanded) setMediaExpanded(false, true)
+        if (!mediaMorph.running) finishMediaCollapse()
+    }
+
+    private fun finishMediaCollapse() {
+        if (mediaExpanded || mediaMorph.running) return
+        val done = afterMediaCollapse ?: return
+        afterMediaCollapse = null
+        // Post through the main loop even if the media notification vanished.
+        android.os.Handler(android.os.Looper.getMainLooper()).post(done)
     }
 
     private fun setMediaExpanded(value: Boolean, animate: Boolean) {
@@ -435,6 +454,10 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     override fun onDetachedFromWindow() {
         stopListening()
         mediaMorph.cancel()
+        if (afterMediaCollapse != null) {
+            if (mediaExpanded) setMediaExpanded(false, false)
+            finishMediaCollapse()
+        }
         super.onDetachedFromWindow()
     }
 
@@ -600,6 +623,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 
 /** Draw at dp sizes, not font-glyph sizes: no clipping on large-font devices. */
 private class MediaPillGlyph(context: Context) : android.view.View(context) {
+    private companion object { val BAR_HEIGHTS = floatArrayOf(7f, 18f, 12f, 6f) }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     var ink: Int = Color.WHITE
         set(value) { field = value; invalidate() }
@@ -620,7 +644,7 @@ private class MediaPillGlyph(context: Context) : android.view.View(context) {
             return
         }
         val phase = (SystemClock.uptimeMillis() % 1100L) / 1100.0 * 2.0 * Math.PI
-        val bars = floatArrayOf(7f, 18f, 12f, 6f)
+        val bars = BAR_HEIGHTS
         for (i in bars.indices) {
             val factor = if (moving) (0.72 + 0.28 * sin(phase + i * 1.4)).toFloat() else 1f
             val half = bars[i] * factor * d / 2f
@@ -668,4 +692,16 @@ private class PixelMediaSeekBar(context: Context) : SeekBar(context) {
         canvas.drawRoundRect(end-2*density, center-7*density, end+2*density, center+7*density, 2*density, 2*density, paint)
         if (moving && isShown && windowVisibility == VISIBLE) postInvalidateDelayed(32L)
     }
+}
+
+
+/** The full safe window is available only for an explicitly opened media row. */
+internal object FloatingMediaViewport {
+    fun cap(maxHeight: Int, collapsedHeight: Int, stackExpanded: Boolean,
+        mediaOpen: Boolean, transitionCap: Int?): Int =
+        if (stackExpanded || mediaOpen) minOf(maxHeight, transitionCap ?: maxHeight)
+        else collapsedHeight
+
+    fun room(maxHeight: Int, rowsHeight: Int, playerHeight: Int, scrolled: Boolean): Int =
+        if (scrolled) 0 else (maxHeight - (rowsHeight - playerHeight).coerceAtLeast(0)).coerceAtLeast(0)
 }

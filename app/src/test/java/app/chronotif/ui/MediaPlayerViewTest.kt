@@ -73,6 +73,18 @@ class MediaPlayerViewTest {
     }
 
     @Test
+    fun mediaExpansionUsesSafeRoomNotTheFoldedNotificationLimit() {
+        val safe = 600
+        val folded = 320
+        // The old guard rejected a 280px player with 160px of other rows.
+        org.junit.Assert.assertEquals(440, FloatingMediaViewport.room(safe, 196, 36, false))
+        org.junit.Assert.assertEquals(folded, FloatingMediaViewport.cap(safe, folded, false, false, null))
+        org.junit.Assert.assertEquals(safe, FloatingMediaViewport.cap(safe, folded, false, true, null))
+        org.junit.Assert.assertEquals(400, FloatingMediaViewport.cap(safe, folded, true, true, 400))
+        org.junit.Assert.assertEquals(0, FloatingMediaViewport.room(safe, 196, 36, true))
+    }
+
+    @Test
     fun hidingTheKeptPanelStopsThePlayerAndShowingItResumes() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val session = MediaSession(activity, "test")

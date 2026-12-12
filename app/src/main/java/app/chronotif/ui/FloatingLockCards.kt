@@ -50,6 +50,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private var foldIdleSince = 0L
     private var foldTarget: Boolean? = null
     private var mediaAfterFold: MediaPlayerView? = null
+    private var mediaStackPending = false
 
     private fun compactSignature(): CompactSignature {
         val entries = source.visible().filterNot(NotifStore::isFloatingChargingHidden)
@@ -230,12 +231,30 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
     private fun setExpanded(value: Boolean, openFront: Boolean = false) {
         if (!allowed()) { hideAll(); return }
-        if (panel == null || expanded == value || folding) return
+        val v = panel ?: return
+        if (expanded == value || folding || mediaStackPending) return
+        val media = openMediaRow()
+        if (media != null) {
+            mediaStackPending = true
+            media.collapseForStack {
+                mediaStackPending = false
+                if (panel === v && !folding && allowed() && expanded != value)
+                    setExpanded(value, openFront)
+            }
+            return
+        }
         animateStackChange(value) { applyExpanded(value, openFront) }
     }
 
+    private fun openMediaRow(): MediaPlayerView? {
+        val rows = rowsView ?: return null
+        return (0 until rows.childCount).asSequence().mapNotNull {
+            rows.getChildAt(it) as? MediaPlayerView
+        }.firstOrNull { it.usesFullMediaViewport }
+    }
+
     private fun beginInteractiveStack(opening: Boolean): Boolean {
-        if (!allowed() || folding || expanded == opening) return false
+        if (!allowed() || folding || expanded == opening || mediaStackPending || openMediaRow() != null) return false
         val v = panel ?: return false
         val cards = list ?: return false
         val g = activeGeometry ?: return false
@@ -306,11 +325,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // the folded rows have been laid out at their final size.
         v.postOnAnimation {
             if (panel === v && !expanded && !folding && allowed()) {
-                val target = player.takeIf { it.isAttachedToWindow && it.isShown }
-                    ?: (0 until (rowsView?.childCount ?: 0)).mapNotNull {
-                        rowsView?.getChildAt(it) as? MediaPlayerView
-                    }.firstOrNull()
-                if (target != null && !target.expandFloatingMedia()) target.showMediaSpaceHint()
+                if (player.isAttachedToWindow && player.isShown && !player.expandFloatingMedia())
+                    player.showMediaSpaceHint()
             }
         }
     }
@@ -345,6 +361,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
     private fun closePanel() {
         mediaAfterFold = null
+        mediaStackPending = false
         main.removeCallbacks(watchdog)
         folding = false
         foldTarget = null
@@ -555,7 +572,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             }
             // Only an explicitly expanded media player may grow beyond the
             // original folded-notification height. The sensor/status bounds stay fixed.
-            val cap = if (expanded() || openMedia) minOf(maxHeight, collapseCap ?: maxHeight) else collapsedHeight
+            val cap = FloatingMediaViewport.cap(maxHeight, collapsedHeight, expanded(), openMedia, collapseCap)
             val available = View.MeasureSpec.getSize(h).takeIf { it > 0 } ?: maxHeight
             super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(minOf(cap, available), View.MeasureSpec.AT_MOST))
         }

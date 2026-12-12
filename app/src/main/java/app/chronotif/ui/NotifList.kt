@@ -338,8 +338,8 @@ class NotifList(
                 MediaPlayerView(ctx, this, floatingLock = floatingLock,
                     availableMediaHeight = { player ->
                         val viewport = container.parent as? android.widget.ScrollView
-                        if (viewport == null || viewport.scrollY != 0 || viewport.canScrollVertically(1)) 0
-                        else (floatingMediaViewportHeight - (container.height - player.height)).coerceAtLeast(0)
+                        FloatingMediaViewport.room(floatingMediaViewportHeight, container.height, player.height,
+                            viewport == null || viewport.scrollY != 0 || viewport.canScrollVertically(1))
                     },
                     allowMediaMorph = {
                         val pile = container as? FloatingPileRows
