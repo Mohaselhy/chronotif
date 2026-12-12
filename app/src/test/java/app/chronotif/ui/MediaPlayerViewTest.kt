@@ -40,6 +40,35 @@ class MediaPlayerViewTest {
     }
 
     @Test
+    fun floatingMediaStartsSlimAndExpandsOnlyWithSpace() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        var available = 0
+        val player = MediaPlayerView(activity, NoCallbacks, floatingLock = true,
+            availableMediaHeight = { available })
+        val width = activity.dp(340)
+        val widthSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
+        val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        fun layout() {
+            player.measure(widthSpec, heightSpec)
+            player.layout(0, 0, width, player.measuredHeight)
+        }
+        layout()
+        org.junit.Assert.assertEquals(activity.dp(24), player.measuredHeight)
+        assertFalse(player.floatingMediaExpanded)
+        player.getChildAt(0).performClick()
+        assertFalse(player.floatingMediaExpanded)
+        available = activity.dp(700)
+        player.getChildAt(0).performClick()
+        assertTrue(player.floatingMediaExpanded)
+        layout()
+        assertTrue(player.measuredHeight > activity.dp(140))
+        player.collapseFloatingMedia()
+        layout()
+        assertFalse(player.floatingMediaExpanded)
+        org.junit.Assert.assertEquals(activity.dp(24), player.measuredHeight)
+    }
+
+    @Test
     fun hidingTheKeptPanelStopsThePlayerAndShowingItResumes() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val session = MediaSession(activity, "test")
