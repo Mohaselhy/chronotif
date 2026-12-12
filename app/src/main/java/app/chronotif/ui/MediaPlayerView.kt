@@ -19,6 +19,8 @@ import android.media.session.MediaController
 import android.media.session.PlaybackState
 import android.os.SystemClock
 import android.text.format.DateUtils
+import android.text.TextUtils
+import android.widget.TextView
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ViewConfiguration
@@ -87,6 +89,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private var surfaceState: String? = null
     private var pendingSeekAt = 0L
     private var pendingSeekPosition = 0L
+    private var sessionControlsBuilt = false
+    private var fallbackNotification: android.app.Notification? = null
     internal val floatingMediaExpanded get() = mediaExpanded
     internal val usesFullMediaViewport get() = floatingLock && (mediaExpanded || mediaMorph.running)
 
@@ -196,6 +200,12 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         if (floatingLock) {
             title.gravity = Gravity.CENTER
             artist.gravity = Gravity.CENTER
+            title.setSingleLine(true)
+            artist.setSingleLine(true)
+            title.ellipsize = TextUtils.TruncateAt.END
+            artist.ellipsize = TextUtils.TruncateAt.END
+            title.setHorizontallyScrolling(false)
+            artist.setHorizontallyScrolling(false)
             texts.gravity = Gravity.CENTER_HORIZONTAL
             body.addView(artBox, Ui.lp(artworkSize, artworkSize).apply { gravity = Gravity.CENTER_HORIZONTAL })
             body.addView(texts, Ui.lp().apply { topMargin = dp(8) })
@@ -589,28 +599,32 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         val meta = meta
         val redacted = c.redacted
 
-        badge.setImageDrawable(Apps.icon(context, e))
+        val appIcon = Apps.icon(context, e)
+        if (badge.drawable !== appIcon) badge.setImageDrawable(appIcon)
         val bitmap = if (redacted) null else meta?.let(::artBitmap)
         val artwork = if (redacted) null else bitmap?.let { keep(it) } ?: Apps.largeIcon(context, e)?.let { keep(it) }
         if (artwork == null) { this.artwork = null; artSource = null }
-        art.setImageDrawable(artwork ?: Apps.icon(context, e))
+        val displayArt = artwork ?: appIcon
+        if (art.drawable !== displayArt) art.setImageDrawable(displayArt)
         badge.visibility = if (artwork != null) VISIBLE else GONE
         if (floatingLock) updateMediaSurface()
 
-        title.text = if (redacted) c.appName else meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        val track = if (redacted) c.appName else meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?.takeIf { it.isNotBlank() } ?: c.title
         val by = if (redacted) null else meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
             ?.takeIf { it.isNotBlank() } ?: c.text
-        artist.text = by
+        setMediaText(title, track)
+        setMediaText(artist, by)
         artist.visibility = if (by.isNullOrEmpty()) GONE else VISIBLE
 
         bindControls(e)
 
         val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
         seekRow.visibility = if (duration > 0 && !redacted) VISIBLE else GONE
-        seek.max = duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val max = duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        if (seek.max != max) seek.max = max
         seek.isEnabled = (playback?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO != 0L
-        total.text = clock(duration)
+        setMediaText(total, clock(duration))
         tick()
 
         removeCallbacks(ticker)
@@ -624,7 +638,6 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     }
 
     private fun bindControls(e: Entry) {
-        controls.removeAllViews()
         val ctl = controller
         if (floatingLock) {
             updateShortcutIcons()
@@ -635,6 +648,11 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             enable(pillPlay, true)
         }
         if (ctl == null) {
+            // Keep unchanged notification action views attached.
+            if (!sessionControlsBuilt && fallbackNotification === e.n) return
+            controls.removeAllViews()
+            sessionControlsBuilt = false
+            fallbackNotification = e.n
             // No session to drive: offer the notification's own actions, as icons.
             e.n.actions.orEmpty().take(5).forEachIndexed { i, a ->
                 controls.addView(ImageView(context).apply {
@@ -650,6 +668,12 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             return
         }
         controls.visibility = VISIBLE
+        val rebuild = !sessionControlsBuilt
+        if (rebuild) {
+            controls.removeAllViews()
+            sessionControlsBuilt = true
+            fallbackNotification = null
+        }
         val actions = playback?.actions ?: 0L
         val playing = playing()
         playPause.setImageResource(if (playing) R.drawable.ic_media_pause else R.drawable.ic_media_play)
@@ -661,7 +685,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         next.setOnClickListener { ctl.transportControls.skipToNext() }
         enable(prev, actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L)
         enable(next, actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L)
-        controls.addView(prev, Ui.lp(dp(44), dp(44)))
+        if (rebuild) controls.addView(prev, Ui.lp(dp(44), dp(44)))
         if (floatingLock) {
             val canSeek = content?.redacted == false &&
                 (meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L) > 0L &&
@@ -672,13 +696,15 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             }
             rewindTen.setOnClickListener { seekRelative(-10_000L) }
             forwardTen.setOnClickListener { seekRelative(10_000L) }
-            controls.addView(rewindTen, Ui.lp(dp(44), dp(44)))
-            controls.addView(playPause, Ui.lp(dp(56), dp(56)).apply { marginStart = dp(4); marginEnd = dp(4) })
-            controls.addView(forwardTen, Ui.lp(dp(44), dp(44)))
-        } else {
+            if (rebuild) {
+                controls.addView(rewindTen, Ui.lp(dp(44), dp(44)))
+                controls.addView(playPause, Ui.lp(dp(56), dp(56)).apply { marginStart = dp(4); marginEnd = dp(4) })
+                controls.addView(forwardTen, Ui.lp(dp(44), dp(44)))
+            }
+        } else if (rebuild) {
             controls.addView(playPause, Ui.lp(dp(56), dp(56)).apply { marginStart = dp(28); marginEnd = dp(28) })
         }
-        controls.addView(next, Ui.lp(dp(44), dp(44)))
+        if (rebuild) controls.addView(next, Ui.lp(dp(44), dp(44)))
     }
 
     private fun seekRelative(delta: Long) {
@@ -717,7 +743,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         pendingSeekAt = 0L
         val position = currentPosition(state, now, duration)
         seek.progress = position.toInt()
-        elapsed.text = clock(position)
+        setMediaText(elapsed, clock(position))
     }
 
     private fun playing(): Boolean = when (playback?.state) {
@@ -769,6 +795,12 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     }
 
     private fun clock(ms: Long) = DateUtils.formatElapsedTime(ms / 1000)
+
+    // Do not restart TextView layout for an identical metadata update.
+    private fun setMediaText(view: TextView, value: CharSequence?) {
+        val text = value ?: ""
+        if (!TextUtils.equals(view.text, text)) view.text = text
+    }
 }
 
 

@@ -115,6 +115,43 @@ class MediaPlayerViewTest {
     }
 
     @Test
+    fun identicalMediaRefreshKeepsTextAndControlsStable() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val session = MediaSession(activity, "stable")
+        try {
+            session.setPlaybackState(PlaybackState.Builder()
+                .setState(PlaybackState.STATE_PAUSED, 0, 0f).build())
+            session.isActive = true
+            val n = Notification.Builder(activity, "media")
+                .setSmallIcon(android.R.drawable.ic_media_play)
+                .setContentTitle("A long media title")
+                .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken)).build()
+            @Suppress("DEPRECATION")
+            val sbn = StatusBarNotification(activity.packageName, activity.packageName, 1, null,
+                1000, 0, 0, n, Process.myUserHandle(), 1000L)
+            val e = Entry(sbn, Ranking(), 1000)
+            val content = Content.of(activity, e, false)
+            val player = MediaPlayerView(activity, NoCallbacks, floatingLock = true)
+            player.bind(e, content)
+            val title = ReflectionHelpers.getField<android.widget.TextView>(player, "title")
+            val controls = ReflectionHelpers.getField<android.widget.LinearLayout>(player, "controls")
+            var changes = 0
+            title.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { changes++ }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+            val first = controls.getChildAt(0)
+            player.bind(e, content)
+            org.junit.Assert.assertEquals(0, changes)
+            org.junit.Assert.assertSame(first, controls.getChildAt(0))
+            org.junit.Assert.assertEquals(5, controls.childCount)
+        } finally {
+            session.release()
+        }
+    }
+
+    @Test
     fun hidingTheKeptPanelStopsThePlayerAndShowingItResumes() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val session = MediaSession(activity, "test")

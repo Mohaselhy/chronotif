@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r23o-music-resume"
+                versionNameSuffix = "-custom-stage13x-r23p-media-stability"
             }
             isMinifyEnabled = true
             isShrinkResources = true
