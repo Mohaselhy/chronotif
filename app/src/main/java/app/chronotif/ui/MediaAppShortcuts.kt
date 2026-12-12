@@ -263,7 +263,7 @@ internal object MediaAppShortcuts {
                                 if (done || generation != attempt) return
                                 if (!videoAllowed(context, component.packageName)) { finish(false); return }
                                 val item = children.singleOrNull { it.isPlayable }
-                                if (item == null || item.mediaId.isBlank()) { next(); return }
+                                if (item == null || item.mediaId.isNullOrBlank()) { next(); return }
                                 val sent = runCatching {
                                     val ctl = MediaController(context, b.sessionToken)
                                     if (ctl.packageName != component.packageName) false
