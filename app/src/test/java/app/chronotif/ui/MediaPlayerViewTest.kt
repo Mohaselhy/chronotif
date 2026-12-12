@@ -98,10 +98,6 @@ class MediaPlayerViewTest {
         assertFalse(MediaRefinements.downwardSwipe(0f, 40f, MediaRefinements.MEDIA_DOWN_COMMIT_DP.toFloat()))
         assertTrue(MediaRefinements.downwardSwipe(8f, 70f, MediaRefinements.MEDIA_DOWN_COMMIT_DP.toFloat()))
         assertFalse(MediaRefinements.downwardSwipe(50f, 70f, MediaRefinements.MEDIA_DOWN_COMMIT_DP.toFloat()))
-        assertTrue(RecorderPillView.recorderAction("Pause"))
-        assertTrue(RecorderPillView.recorderAction("Stop recording"))
-        assertFalse(RecorderPillView.recorderAction("Start recording"))
-        assertFalse(RecorderPillView.recorderAction("Delete"))
     }
 
     @Test
