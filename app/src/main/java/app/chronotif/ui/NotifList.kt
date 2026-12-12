@@ -563,6 +563,25 @@ class NotifList(
             // Reserve a small lower extension for the collapsed front card only.
             (container as? FloatingPileRows)?.setCompactStack(
                 front?.id?.takeUnless { it == "m:access" }, visibleCount)
+            if (front != null && front.id != "m:access" &&
+                FloatingCardAppearance.showOuterCountBadge(visibleCount)) {
+                compact += Row("pile:count", {
+                    android.widget.FrameLayout(ctx).apply {
+                        isClickable = false
+                        isFocusable = false
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        addView(OuterCountBadgeView(ctx), android.widget.FrameLayout.LayoutParams(
+                            dp(FloatingCardAppearance.OUTER_BADGE_SIZE),
+                            dp(FloatingCardAppearance.OUTER_BADGE_SIZE),
+                            Gravity.LEFT or Gravity.TOP).apply { leftMargin = dp(10) })
+                    }
+                }) { v ->
+                    v.layoutParams = LinearLayout.LayoutParams(-1, dp(
+                        FloatingCardAppearance.OUTER_BADGE_SIZE + FloatingCardAppearance.OUTER_BADGE_GAP))
+                    val badge = (v as android.widget.FrameLayout).getChildAt(0) as OuterCountBadgeView
+                    badge.bind(visibleCount)
+                }
+            }
             if (front != null) compact += front
             else if (media.isEmpty() && runningRow != null) compact += runningRow
             reconcile(compact)
