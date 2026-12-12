@@ -41,11 +41,21 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private var compactCount = 0
     private val compactPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val compactPalette = Palette(context)
+    private var compactExtension = 0
+    private val compactRear = FloatingRearCards(context)
 
     fun setCompactStack(front: String?, count: Int) {
         if (compactFront == front && compactCount == count) return
         compactFront = front
         compactCount = count
+        val extension = if (front != null && count > 1)
+            context.dp(FloatingCardAppearance.pilePeekHeight(count)) else 0
+        if (extension != compactExtension) {
+            val base = paddingBottom - compactExtension
+            compactExtension = extension
+            setPadding(paddingLeft, paddingTop, paddingRight, base + extension)
+            requestLayout()
+        }
         invalidate()
     }
 
@@ -62,21 +72,9 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
             if (row != null && card != null && card.width > 0 && card.pileRadius > 0f) {
                 val x = row.left + row.translationX + (if (row === card) 0 else card.left)
                 val y = row.top + row.translationY + (if (row === card) 0 else card.top)
-                val gap = (row.layoutParams as? LinearLayout.LayoutParams)?.topMargin ?: 0
-                val layers = FloatingCardAppearance.pileLayers(compactCount)
-                val clip = canvas.save()
-                canvas.clipRect(x, y - minOf(gap, context.dp(7)), x + card.width, y)
-                for (layer in layers - 1 downTo 0) {
-                    val offset = context.dp(if (layer == 0) 4 else 7).toFloat()
-                    val inset = context.dp(if (layer == 0) 9 else 18).toFloat()
-                    val radius = minOf(card.pileRadius, (card.width - inset * 2) / 2f)
-                    if (radius <= 0f) continue
-                    compactPaint.color = FloatingGlass.pilePeekColour(
-                        FloatingGlass.text(compactPalette.text), card.pileColour, layer)
-                    canvas.drawRoundRect(x + inset, y - offset, x + card.width - inset,
-                        y + card.height - offset, radius, radius, compactPaint)
-                }
-                canvas.restoreToCount(clip)
+                compactRear.draw(canvas, card, x, y,
+                    y + card.height + compactExtension, FloatingCardAppearance.pileLayers(compactCount),
+                    motionAlpha = card.alpha)
             }
         }
         super.dispatchDraw(canvas)
