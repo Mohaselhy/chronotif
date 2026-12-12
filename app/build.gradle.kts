@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r23n-follow-swipe"
+                versionNameSuffix = "-custom-stage13x-r23o-music-resume"
             }
             isMinifyEnabled = true
             isShrinkResources = true
