@@ -611,6 +611,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             val at = IntArray(2)
             for (i in 0 until rows.childCount) {
                 val child = rows.getChildAt(i)
+                if (child is RecorderPillView) {
+                    if (child.hitsPill(e.rawX, e.rawY)) return true
+                    continue
+                }
                 if ((child.tag as? String)?.startsWith("mp:") != true) continue
                 if (child is MediaPlayerView) {
                     if (child.hitsFloatingMedia(e.rawX, e.rawY)) return true
@@ -924,37 +928,39 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     return false
                 }
                 MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
-                    if (mediaDownClaimed) {
-                        if (e.actionMasked == MotionEvent.ACTION_UP) {
-                            mediaDownClaimed = false
-                            mediaDownTarget = null
-                        }
-                        return true
-                    }
                     val player = mediaDownTarget ?: return false
                     val dx = e.rawX - mediaDownX
                     val dy = e.rawY - mediaDownY
-                    if (abs(dx) > slop && abs(dx) >= abs(dy)) {
+                    val up = e.actionMasked == MotionEvent.ACTION_UP
+                    if (!mediaDownClaimed && abs(dx) > slop && abs(dx) >= abs(dy)) {
                         mediaDownTarget = null
                         return false
                     }
-                    if (player.isAttachedToWindow && player.floatingMediaExpanded &&
-                        MediaRefinements.downwardSwipe(dx, dy, maxOf(slop, dp(20).toFloat()))) {
+                    if (!mediaDownClaimed && player.isAttachedToWindow && player.floatingMediaExpanded &&
+                        MediaRefinements.downwardSwipe(dx, dy, maxOf(slop, dp(MediaRefinements.MEDIA_DOWN_CLAIM_DP).toFloat()))) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
                         super.dispatchTouchEvent(cancel)
                         cancel.recycle()
-                        mediaDownClaimed = e.actionMasked != MotionEvent.ACTION_UP
-                        mediaDownTarget = null
+                        mediaDownClaimed = true
                         collapsedTouch = false
                         single = false
                         mediaCancelled = true
                         clearDepthPress()
                         cancelSwipe()
-                        player.collapseFromMediaSwipe()
+                    }
+                    if (mediaDownClaimed) {
+                        if (up) {
+                            mediaDownTarget = null
+                            mediaDownClaimed = false
+                            // Commit only on release after a deliberate 64dp downward drag.
+                            if (player.isAttachedToWindow && player.floatingMediaExpanded &&
+                                MediaRefinements.downwardSwipe(dx, dy, maxOf(slop, dp(MediaRefinements.MEDIA_DOWN_COMMIT_DP).toFloat())))
+                                player.collapseFromMediaSwipe()
+                        }
                         return true
                     }
-                    if (e.actionMasked == MotionEvent.ACTION_UP) mediaDownTarget = null
+                    if (up) mediaDownTarget = null
                 }
                 MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
                     val claimed = mediaDownClaimed

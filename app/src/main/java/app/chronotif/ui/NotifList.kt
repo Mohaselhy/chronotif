@@ -373,6 +373,18 @@ class NotifList(
         // This preference affects only the floating lock list, folded and expanded.
         // Do not dismiss a notification, stop playback or change the regular panel.
         if (!floatingLock || Prefs.floatingLockMedia) s.media.forEach { player(it) }
+
+        // Additional app-action pills are presentation-only: retain the original
+        // recording notification and all its normal controls in the list.
+        if (floatingLock && source === CardSource.Real) {
+            all.firstOrNull { e -> vis[e.key] == LockPolicy.Vis.SHOW &&
+                RecorderPillView.eligible(e) }?.let { e ->
+                rows += Row("ap:${e.key}", { RecorderPillView(ctx, this) }) { v ->
+                    (v as RecorderPillView).bind(e, contentOf(e, false))
+                    v.layoutParams = gap(4)
+                }
+            }
+        }
         // On the lock screen, the clock's room: the rest of the list unfolds from the Pile below it.
         if (onLock && !floatingLock) rows += Row("sp", { View(ctx) }) { v -> v.layoutParams = LinearLayout.LayoutParams(-1, gap) }
 
@@ -521,6 +533,7 @@ class NotifList(
             val front = notifications.firstOrNull { it.id in pileIds } ?: notifications.firstOrNull()
             val compact = ArrayList<Row>()
             media.firstOrNull()?.let { compact += it }
+            rows.firstOrNull { it.id.startsWith("ap:") }?.let { compact += it }
             // Count the same lock-policy-filtered notification pieces as the old outer pile.
             // Media and hidden running work do not count. Never add space below the front.
             val visibleCount = s.calls.size + priority.sumOf { it.msgs?.size ?: 1 } +
