@@ -53,19 +53,23 @@ class MediaPlayerViewTest {
             player.layout(0, 0, width, player.measuredHeight)
         }
         layout()
-        org.junit.Assert.assertEquals(activity.dp(24), player.measuredHeight)
+        org.junit.Assert.assertEquals(activity.dp(36), player.measuredHeight)
         assertFalse(player.floatingMediaExpanded)
+        org.junit.Assert.assertEquals(activity.dp(88), player.getChildAt(0).width)
+        org.junit.Assert.assertEquals(width, player.getChildAt(0).right)
         player.getChildAt(0).performClick()
         assertFalse(player.floatingMediaExpanded)
         available = activity.dp(700)
         player.getChildAt(0).performClick()
         assertTrue(player.floatingMediaExpanded)
+        assertTrue(player.usesFullMediaViewport)
         layout()
         assertTrue(player.measuredHeight > activity.dp(140))
         player.collapseFloatingMedia()
         layout()
         assertFalse(player.floatingMediaExpanded)
-        org.junit.Assert.assertEquals(activity.dp(24), player.measuredHeight)
+        org.junit.Assert.assertEquals(activity.dp(36), player.measuredHeight)
+        assertFalse(player.usesFullMediaViewport)
     }
 
     @Test

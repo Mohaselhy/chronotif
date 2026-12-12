@@ -44,7 +44,8 @@ import kotlin.math.sin
 class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private val floatingLock: Boolean = false,
     private val availableMediaHeight: (MediaPlayerView) -> Int = { Int.MAX_VALUE },
-    private val allowMediaMorph: () -> Boolean = { true }) : LinearLayout(context) {
+    private val allowMediaMorph: () -> Boolean = { true },
+    private val requestMediaRoom: (MediaPlayerView) -> Boolean = { false }) : LinearLayout(context) {
 
     private val pal = Palette(context)
     private val art = ImageView(context)
@@ -63,15 +64,14 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private val seek: SeekBar = if (floatingLock) PixelMediaSeekBar(context) else SeekBar(context)
     private val mediaBar = LinearLayout(context)
     private val mediaBody = LinearLayout(context)
-    private val barWave = MediaBarWave(context)
-    private val barIcon = Ui.text(context, 17f, pal.text, lines = 1)
-    private val barEnd = Ui.text(context, 17f, pal.text, lines = 1)
+    private val pillGlyph = MediaPillGlyph(context)
     private val mediaMorph = FloatingHeightMorph(this)
     private var mediaExpanded = false
     private var lastTintArt: Drawable? = null
     private var albumTint: Int? = null
     private var surfaceState: Pair<Boolean, Int?>? = null
     internal val floatingMediaExpanded get() = mediaExpanded
+    internal val usesFullMediaViewport get() = floatingLock && (mediaExpanded || mediaMorph.running)
 
     /**
      * The track's artwork, for the lock-screen view to show large: null when content is hidden or
@@ -140,17 +140,12 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             clipChildren = true
             mediaBar.orientation = HORIZONTAL
             mediaBar.gravity = Gravity.CENTER_VERTICAL
-            mediaBar.setPadding(dp(12), 0, dp(12), 0)
-            barIcon.text = "▂▇▅▂"
-            barIcon.gravity = Gravity.CENTER
-            barEnd.text = "⋮"
-            barEnd.gravity = Gravity.CENTER
-            mediaBar.addView(barIcon, Ui.lp(dp(34), -1))
-            mediaBar.addView(barWave, LayoutParams(0, -1, 1f))
-            mediaBar.addView(barEnd, Ui.lp(dp(26), -1))
+            mediaBar.addView(pillGlyph, Ui.lp(-1, -1))
             mediaBar.contentDescription = "Expand media player"
             mediaBar.setOnClickListener { toggleFloatingMedia() }
-            addView(mediaBar, Ui.lp(-1, dp(24)))
+            // Keep the row full width for the existing bottom anchor, but only the
+            // actual right-aligned capsule is visible and accepts media taps.
+            addView(mediaBar, Ui.lp(dp(88), dp(36)).apply { gravity = Gravity.RIGHT })
             mediaBody.orientation = VERTICAL
             mediaBody.gravity = Gravity.CENTER_HORIZONTAL
             mediaBody.setPadding(dp(14), 0, dp(14), dp(12))
@@ -221,11 +216,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 
         // Floating taps only expand/collapse media; opening the source keeps its existing callback.
         val open = { val e = entry; val c = content; if (e != null && c != null) cb.onTap(e, c) }
-        setOnClickListener { if (floatingLock) toggleFloatingMedia() else open() }
-        if (floatingLock) {
-            setOnLongClickListener { open(); true }
-            mediaBar.setOnLongClickListener { open(); true }
-        }
+        if (!floatingLock) setOnClickListener { open() }
+        if (floatingLock) mediaBar.setOnLongClickListener { open(); true }
         setOnTouchListener(swipe)
     }
 
@@ -236,12 +228,32 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             setMediaExpanded(false, true)
             return
         }
-        if (width <= 0) return
-        // Measure the real, font-scaled expanded content before committing the height change.
+        if (!expandFloatingMedia() && !requestMediaRoom(this)) showMediaSpaceHint()
+    }
+
+    // Called after an existing pile collapse completes, with no recursive request.
+    internal fun expandFloatingMedia(): Boolean {
+        if (!floatingLock || !allowMediaMorph() || mediaMorph.running || swipe.dismissing) return false
+        if (mediaExpanded) return true
+        if (width <= 0) return false
         mediaBody.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        if (dp(24) + mediaBody.measuredHeight > availableMediaHeight(this)) return
+        if (dp(36) + mediaBody.measuredHeight > availableMediaHeight(this)) return false
         setMediaExpanded(true, true)
+        return true
+    }
+
+    internal fun showMediaSpaceHint() {
+        android.widget.Toast.makeText(context, "Not enough room for the media player", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    internal fun hitsFloatingMedia(rawX: Float, rawY: Float): Boolean {
+        val target = if (mediaExpanded) this else mediaBar
+        if (!target.isShown) return false
+        val at = IntArray(2)
+        target.getLocationOnScreen(at)
+        return rawX >= at[0] && rawX < at[0] + target.width &&
+            rawY >= at[1] && rawY < at[1] + target.height
     }
 
     internal fun collapseFloatingMedia() {
@@ -256,9 +268,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         if (animate && allowMediaMorph()) mediaMorph.begin() else mediaMorph.cancel()
         mediaExpanded = value
         mediaBody.visibility = if (value) VISIBLE else GONE
-        barWave.visibility = if (value) INVISIBLE else VISIBLE
-        barIcon.text = if (value) "⌄" else "▂▇▅▂"
-        barEnd.text = if (value) "⌄" else "⋮"
+        mediaBar.layoutParams = Ui.lp(if (value) -1 else dp(88), dp(36)).apply { gravity = Gravity.RIGHT }
+        pillGlyph.expanded = value
         mediaBar.contentDescription = if (value) "Collapse media player" else "Expand media player"
         updateMediaSurface()
         updateWave()
@@ -295,7 +306,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         val state = mediaExpanded to albumTint
         if (surfaceState == state) return
         surfaceState = state
-        val radius = dp(if (mediaExpanded) 26 else 12).toFloat()
+        val radius = dp(if (mediaExpanded) 26 else 18).toFloat()
         val tint = albumTint
         val fg = pal.text
         val lightText = Color.red(fg) + Color.green(fg) + Color.blue(fg) > 384
@@ -312,9 +323,21 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             }
             RippleDrawable(ColorStateList.valueOf(pal.ripple), fill, Ui.rounded(-1, radius))
         }
-        background = surface
+        if (mediaExpanded) {
+            background = surface
+            mediaBar.background = null
+            pillGlyph.ink = fg
+        } else {
+            background = null
+            val pillFill = GradientDrawable().apply {
+                cornerRadius = radius
+                setColor(0xC52D2D30.toInt())
+                setStroke(dp(1), 0x44FFFFFF)
+            }
+            mediaBar.background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), pillFill, Ui.rounded(-1, radius))
+            pillGlyph.ink = Color.WHITE
+        }
         val ink = if (tint == null) pal.text else FloatingCardAppearance.mixRgb(fg, tint, 30) or Color.BLACK
-        barWave.ink = ink
         (seek as? PixelMediaSeekBar)?.ink = ink
     }
 
@@ -335,7 +358,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         if (!floatingLock) return
         val active = listening && playback?.state == PlaybackState.STATE_PLAYING &&
             content?.redacted == false
-        barWave.moving = active && !mediaExpanded
+        pillGlyph.moving = active && !mediaExpanded
         (seek as? PixelMediaSeekBar)?.moving = active && mediaExpanded
     }
 
@@ -349,7 +372,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             MotionEvent.ACTION_DOWN -> {
                 swipeDownX = event.rawX
                 swipeDownY = event.rawY
-                swipeInterceptArmed = !swipe.dismissing && canSwipe() && !touchesSeekBar(event)
+                swipeInterceptArmed = !swipe.dismissing && canSwipe() && !touchesSeekBar(event) &&
+                    (!floatingLock || hitsFloatingMedia(event.rawX, event.rawY))
                 if (swipeInterceptArmed) swipe.onTouch(this, event)
             }
             MotionEvent.ACTION_MOVE -> {
@@ -574,35 +598,36 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 }
 
 
-/** Decorative collapsed wave: no extra media commands or audio capture. */
-private class MediaBarWave(context: Context) : android.view.View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
-    private val path = Path()
+/** Draw at dp sizes, not font-glyph sizes: no clipping on large-font devices. */
+private class MediaPillGlyph(context: Context) : android.view.View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     var ink: Int = Color.WHITE
         set(value) { field = value; invalidate() }
     var moving = false
         set(value) { if (field != value) { field = value; invalidate() } }
+    var expanded = false
+        set(value) { field = value; invalidate() }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val density = resources.displayMetrics.density
+        val d = resources.displayMetrics.density
+        val cy = height / 2f
         paint.color = ink
-        paint.strokeWidth = 1.6f * density
-        val left = 4f * density
-        val right = width - left
-        val center = height / 2f
-        val step = 2f * density
-        val phase = (SystemClock.uptimeMillis() % 1400L) / 1400.0 * 2.0 * Math.PI
-        path.reset()
-        path.moveTo(left, center)
-        var x = left
-        while (x < right) {
-            val edge = minOf(1f, (x-left)/(8*density), (right-x)/(8*density)).coerceAtLeast(0f)
-            val offset = if (moving) (sin((x-left)/(5*density) - phase) * 2.4 * density * edge).toFloat() else 0f
-            path.lineTo(x, center + offset)
-            x += step
+        paint.strokeWidth = 2.2f * d
+        if (expanded) {
+            val cx = width / 2f
+            canvas.drawLine(cx - 5*d, cy - 2*d, cx, cy + 3*d, paint)
+            canvas.drawLine(cx, cy + 3*d, cx + 5*d, cy - 2*d, paint)
+            return
         }
-        path.lineTo(right, center)
-        canvas.drawPath(path, paint)
+        val phase = (SystemClock.uptimeMillis() % 1100L) / 1100.0 * 2.0 * Math.PI
+        val bars = floatArrayOf(7f, 18f, 12f, 6f)
+        for (i in bars.indices) {
+            val factor = if (moving) (0.72 + 0.28 * sin(phase + i * 1.4)).toFloat() else 1f
+            val half = bars[i] * factor * d / 2f
+            val x = width * .25f + (i - 1.5f) * 5*d
+            canvas.drawLine(x, cy - half, x, cy + half, paint)
+        }
+        for (i in -1..1) canvas.drawCircle(width * .77f, cy + i * 6*d, 1.6f*d, paint)
         if (moving && isShown && windowVisibility == VISIBLE) postInvalidateDelayed(32L)
     }
 }
