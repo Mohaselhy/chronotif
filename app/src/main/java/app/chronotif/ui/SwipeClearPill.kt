@@ -35,6 +35,7 @@ internal class SwipeClearPill(context: Context, private val face: View) : FrameL
     private var dragging = false
     private var rejected = false
     private var committing = false
+    private var settleAnimator: android.animation.ValueAnimator? = null
     private var active = false
     private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
@@ -62,7 +63,9 @@ internal class SwipeClearPill(context: Context, private val face: View) : FrameL
     }
 
     private fun reset() {
-        face.animate().cancel()
+        val old = settleAnimator
+        settleAnimator = null
+        old?.cancel()
         drawReveal(0f)
         captured = null
         active = false
@@ -88,11 +91,13 @@ internal class SwipeClearPill(context: Context, private val face: View) : FrameL
         committing = commit && callback != null && action != null
         val target = if (committing) width.toFloat() else 0f
         val animator = android.animation.ValueAnimator.ofFloat(face.translationX, target)
+        settleAnimator = animator
         animator.duration = Motion.ms(if (committing) 135L else 180L)
-        animator.addUpdateListener { if (isAttachedToWindow && !active) drawReveal(it.animatedValue as Float) }
+        animator.addUpdateListener { if (settleAnimator === animator && isAttachedToWindow && !active) drawReveal(it.animatedValue as Float) }
         animator.addListener(object : android.animation.AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: android.animation.Animator) {
-                if (!active) {
+                if (settleAnimator === animator && !active) {
+                    settleAnimator = null
                     val fire = committing && isAttachedToWindow && action != null
                     committing = false
                     drawReveal(0f)
