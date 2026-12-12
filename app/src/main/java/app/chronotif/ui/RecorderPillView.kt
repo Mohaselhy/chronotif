@@ -15,6 +15,9 @@ import app.chronotif.Content
 import app.chronotif.Entry
 import app.chronotif.LockPolicy
 import app.chronotif.CardSource
+import app.chronotif.Prefs
+import app.chronotif.core.Level
+import app.chronotif.R
 
 /** A visible, active recorder notification's shortcut. Never creates a recording,
  * changes microphone permissions, hides the original notification or bypasses keyguard. */
@@ -36,6 +39,24 @@ internal class RecorderPillView(context: Context, private val cb: CardCallbacks)
         addView(pill, Ui.lp(-2, dp(36)).apply { gravity = Gravity.LEFT })
     }
 
+    fun bindIdle() {
+        pill.removeAllViews()
+        pill.addView(Ui.text(context, 13f, Color.WHITE, lines = 1).apply {
+            text = "●"
+            setTextColor(0xFFFF6666.toInt())
+            gravity = Gravity.CENTER
+            contentDescription = context.getString(R.string.recorder_open)
+            setOnClickListener { OpenRecorderActivity.request(context) }
+        }, Ui.lp(dp(32), -1))
+        pill.addView(Ui.text(context, 13f, Color.WHITE, lines = 1).apply {
+            text = context.getString(R.string.recorder_record)
+            gravity = Gravity.CENTER
+            setPadding(dp(4), 0, dp(8), 0)
+            contentDescription = context.getString(R.string.recorder_open)
+            setOnClickListener { OpenRecorderActivity.request(context) }
+        }, Ui.lp(-2, -1))
+    }
+
     fun bind(e: Entry, c: Content) {
         pill.removeAllViews()
         val app = ImageView(context).apply {
@@ -47,7 +68,8 @@ internal class RecorderPillView(context: Context, private val cb: CardCallbacks)
         pill.addView(app, Ui.lp(dp(36), -1))
         val actions = e.n.actions.orEmpty().mapIndexedNotNull { i, action ->
             if (recorderAction(action.title?.toString().orEmpty()) &&
-                action.actionIntent != null && Act.canRunFloatingAction(context, e, action)) i to action else null
+                action.actionIntent != null && (Act.canRunFloatingAction(context, e, action) ||
+                    UnlockActionActivity.shouldRequestUnlock(e, action))) i to action else null
         }.take(2)
         if (actions.isEmpty()) {
             // If Android requires authentication or no eligible action is exposed,
@@ -88,13 +110,20 @@ internal class RecorderPillView(context: Context, private val cb: CardCallbacks)
     }
 
     companion object {
+        const val PACKAGE = "com.sec.android.app.voicenote"
+
+        fun shortcutAvailable(context: Context): Boolean =
+            Prefs.floatingRecorderPill &&
+                Prefs.appLevel("$PACKAGE|${android.os.Process.myUserHandle().hashCode()}").level != Level.EXCLUDED &&
+                runCatching { context.packageManager.getLaunchIntentForPackage(PACKAGE) != null }.getOrDefault(false)
+
         fun recorderAction(title: String): Boolean =
             title.trim().lowercase(java.util.Locale.ROOT) in setOf(
                 "pause", "pause recording", "resume", "resume recording", "stop", "stop recording",
                 "إيقاف مؤقت", "استئناف", "إيقاف التسجيل", "إيقاف")
 
         fun eligible(e: Entry): Boolean =
-            e.pkg == "com.sec.android.app.voicenote" && !e.isSummary &&
+            e.pkg == PACKAGE && !e.isSummary &&
                 e.sbn.user == android.os.Process.myUserHandle() &&
                 e.n.flags and Notification.FLAG_ONGOING_EVENT != 0 &&
                 e.n.actions.orEmpty().any { recorderAction(it.title?.toString().orEmpty()) }

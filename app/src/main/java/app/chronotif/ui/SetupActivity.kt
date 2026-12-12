@@ -1550,6 +1550,10 @@ class SetupActivity : Activity() {
                     Prefs.floatingLockMedia = it
                     StatusBarSwipe.instance?.refresh()
                 }
+                toggle(R.string.floating_recorder_pill, R.string.floating_recorder_pill_desc, { Prefs.floatingRecorderPill }) {
+                    Prefs.floatingRecorderPill = it
+                    StatusBarSwipe.instance?.refresh()
+                }
                 toggle(R.string.floating_lock_sync_dismiss, R.string.floating_lock_sync_dismiss_desc, { Prefs.floatingLockSyncDismiss }) {
                     Prefs.floatingLockSyncDismiss = it
                     StatusBarSwipe.instance?.refresh()

@@ -374,15 +374,15 @@ class NotifList(
         // Do not dismiss a notification, stop playback or change the regular panel.
         if (!floatingLock || Prefs.floatingLockMedia) s.media.forEach { player(it) }
 
-        // Additional app-action pills are presentation-only: retain the original
-        // recording notification and all its normal controls in the list.
-        if (floatingLock && source === CardSource.Real) {
-            all.firstOrNull { e -> vis[e.key] == LockPolicy.Vis.SHOW &&
-                RecorderPillView.eligible(e) }?.let { e ->
-                rows += Row("ap:${e.key}", { RecorderPillView(ctx, this) }) { v ->
-                    (v as RecorderPillView).bind(e, contentOf(e, false))
-                    v.layoutParams = gap(4)
-                }
+        // The idle shortcut does not infer or reveal a hidden recording.
+        // Use one stable row key across idle and active states.
+        if (floatingLock && source === CardSource.Real && RecorderPillView.shortcutAvailable(ctx)) {
+            val recording = all.firstOrNull { e -> vis[e.key] == LockPolicy.Vis.SHOW &&
+                RecorderPillView.eligible(e) }
+            rows += Row("ap:recorder", { RecorderPillView(ctx, this) }) { v ->
+                v as RecorderPillView
+                if (recording == null) v.bindIdle() else v.bind(recording, contentOf(recording, false))
+                v.layoutParams = gap(4)
             }
         }
         // On the lock screen, the clock's room: the rest of the list unfolds from the Pile below it.
@@ -538,29 +538,17 @@ class NotifList(
             // Media and hidden running work do not count. Never add space below the front.
             val visibleCount = s.calls.size + priority.sumOf { it.msgs?.size ?: 1 } +
                 fresh.sumOf { it.msgs?.size ?: 1 } + earlier.sumOf { it.msgs?.size ?: 1 }
-            if (front != null && front.id != "m:access" &&
-                FloatingCardAppearance.showOuterCountBadge(visibleCount)) {
-                compact += Row("pile:count", {
-                    android.widget.FrameLayout(ctx).apply {
-                        isClickable = false
-                        isFocusable = false
-                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                        addView(OuterCountBadgeView(ctx), android.widget.FrameLayout.LayoutParams(
-                            dp(FloatingCardAppearance.OUTER_BADGE_SIZE),
-                            dp(FloatingCardAppearance.OUTER_BADGE_SIZE),
-                            Gravity.LEFT or Gravity.TOP).apply { leftMargin = dp(10) })
-                    }
-                }) { v ->
-                    v.layoutParams = LinearLayout.LayoutParams(-1, dp(
-                        FloatingCardAppearance.OUTER_BADGE_SIZE + FloatingCardAppearance.OUTER_BADGE_GAP))
-                    val badge = (v as android.widget.FrameLayout).getChildAt(0) as OuterCountBadgeView
-                    badge.bind(visibleCount)
-                }
-            }
+            // Draw the rear edges in the existing top margin, not a separate
+            // count row. The visible front and all lower anchors remain intact.
+            (container as? FloatingPileRows)?.setCompactStack(
+                front?.id?.takeUnless { it == "m:access" }, visibleCount)
             if (front != null) compact += front
             else if (media.isEmpty() && runningRow != null) compact += runningRow
             reconcile(compact)
-        } else reconcile(rows)
+        } else {
+            (container as? FloatingPileRows)?.setCompactStack(null, 0)
+            reconcile(rows)
+        }
     }
 
     /** A card's [Content] as last worked out: see [contentOf]. */
