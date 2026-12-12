@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r22i-health-reminder"
+                versionNameSuffix = "-custom-stage13x-r23b-media-pill"
             }
             isMinifyEnabled = true
             isShrinkResources = true

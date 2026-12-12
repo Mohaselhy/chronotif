@@ -49,6 +49,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private var compactSignature: CompactSignature? = null
     private var foldIdleSince = 0L
     private var foldTarget: Boolean? = null
+    private var mediaAfterFold: MediaPlayerView? = null
+    private var mediaStackPending = false
 
     private fun compactSignature(): CompactSignature {
         val entries = source.visible().filterNot(NotifStore::isFloatingChargingHidden)
@@ -99,7 +101,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         if (endpoint != null && endpoint != expanded) applyExpanded(endpoint, false)
                         list?.render()
                         if (rowsView?.childCount == 0) closePanel()
-                        else v.requestLayout()
+                        else {
+                            v.requestLayout()
+                            finishMediaRoomRequest()
+                        }
                     }
                 }
                 if (panel != null) main.postDelayed(this, 250L)
@@ -191,7 +196,15 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // Give each expanded card the safe window height less its row gap and padding.
         val cardBudget = (g.bottom - g.top - rows.paddingTop - rows.paddingBottom - service.dp(8)).coerceAtLeast(1)
         val cards = NotifList(this, rows, onLock = true, floatingLock = true,
-            expandedCardMaxHeight = cardBudget)
+            expandedCardMaxHeight = cardBudget, floatingMediaViewportHeight = g.bottom - g.top,
+            requestFloatingMediaRoom = { player ->
+                if (!expanded || folding || !allowed()) false
+                else {
+                    mediaAfterFold = player
+                    setExpanded(false)
+                    true
+                }
+            })
         try {
             cards.render()
             if (rows.childCount == 0) return
@@ -218,12 +231,30 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
     private fun setExpanded(value: Boolean, openFront: Boolean = false) {
         if (!allowed()) { hideAll(); return }
-        if (panel == null || expanded == value || folding) return
+        val v = panel ?: return
+        if (expanded == value || folding || mediaStackPending) return
+        val media = openMediaRow()
+        if (media != null) {
+            mediaStackPending = true
+            media.collapseForStack {
+                mediaStackPending = false
+                if (panel === v && !folding && allowed() && expanded != value)
+                    setExpanded(value, openFront)
+            }
+            return
+        }
         animateStackChange(value) { applyExpanded(value, openFront) }
     }
 
+    private fun openMediaRow(): MediaPlayerView? {
+        val rows = rowsView ?: return null
+        return (0 until rows.childCount).asSequence().mapNotNull {
+            rows.getChildAt(it) as? MediaPlayerView
+        }.firstOrNull { it.usesFullMediaViewport }
+    }
+
     private fun beginInteractiveStack(opening: Boolean): Boolean {
-        if (!allowed() || folding || expanded == opening) return false
+        if (!allowed() || folding || expanded == opening || mediaStackPending || openMediaRow() != null) return false
         val v = panel ?: return false
         val cards = list ?: return false
         val g = activeGeometry ?: return false
@@ -279,10 +310,25 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     folding = false
                     foldTarget = null
                     cards.suspendFloatingMotion(false)
+                    finishMediaRoomRequest()
                 }
             },
             opening = opening
         )
+    }
+
+    private fun finishMediaRoomRequest() {
+        val player = mediaAfterFold ?: return
+        mediaAfterFold = null
+        val v = panel ?: return
+        // The existing fold owns all notification motion. Open media only after
+        // the folded rows have been laid out at their final size.
+        v.postOnAnimation {
+            if (panel === v && !expanded && !folding && allowed()) {
+                if (player.isAttachedToWindow && player.isShown && !player.expandFloatingMedia())
+                    player.showMediaSpaceHint()
+            }
+        }
     }
 
     private fun applyExpanded(value: Boolean, openFront: Boolean) {
@@ -314,6 +360,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // The new live list is measured while the window is invisible.
     }
     private fun closePanel() {
+        mediaAfterFold = null
+        mediaStackPending = false
         main.removeCallbacks(watchdog)
         folding = false
         foldTarget = null
@@ -518,7 +566,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
 
         override fun onMeasure(w: Int, h: Int) {
-            val cap = if (expanded()) minOf(maxHeight, collapseCap ?: maxHeight) else collapsedHeight
+            val rows = getChildAt(0) as? LinearLayout
+            val openMedia = rows != null && (0 until rows.childCount).any {
+                (rows.getChildAt(it) as? MediaPlayerView)?.usesFullMediaViewport == true
+            }
+            // Only an explicitly expanded media player may grow beyond the
+            // original folded-notification height. The sensor/status bounds stay fixed.
+            val cap = FloatingMediaViewport.cap(maxHeight, collapsedHeight, expanded(), openMedia, collapseCap)
             val available = View.MeasureSpec.getSize(h).takeIf { it > 0 } ?: maxHeight
             super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(minOf(cap, available), View.MeasureSpec.AT_MOST))
         }
@@ -554,6 +608,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             for (i in 0 until rows.childCount) {
                 val child = rows.getChildAt(i)
                 if ((child.tag as? String)?.startsWith("mp:") != true) continue
+                if (child is MediaPlayerView) {
+                    if (child.hitsFloatingMedia(e.rawX, e.rawY)) return true
+                    continue
+                }
                 child.getLocationOnScreen(at)
                 if (e.rawX >= at[0] && e.rawX < at[0] + child.width &&
                     e.rawY >= at[1] && e.rawY < at[1] + child.height) return true
