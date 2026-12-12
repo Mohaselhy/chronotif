@@ -446,6 +446,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var moved = false
         private var mediaTouch = false
         private var mediaCancelled = false
+        private var mediaDownTarget: MediaPlayerView? = null
+        private var mediaDownX = 0f
+        private var mediaDownY = 0f
+        private var mediaDownClaimed = false
         private var readingGesture = false
         private var readingBody: CardDetailScroll? = null
         private var headerDrag = false
@@ -884,6 +888,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
 
         override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+            // An expanded media gesture belongs to the media row. The seek bar
+            // and every ordinary notification keep their original touch path.
+            if (mediaDownTarget != null) return false
             // Preserve inner reading touch ownership; native nested scrolling
             // still delivers unconsumed vertical movement to this ScrollView.
             if (expanded() && readingGesture) return false
@@ -897,6 +904,66 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 return true
             }
             return super.performClick()
+        }
+
+        private fun routeMediaDownSwipe(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    mediaDownClaimed = false
+                    mediaDownTarget = null
+                    val rows = getChildAt(0) as? LinearLayout ?: return false
+                    for (i in 0 until rows.childCount) {
+                        val player = rows.getChildAt(i) as? MediaPlayerView ?: continue
+                        if (player.canStartMediaDownSwipe(e)) {
+                            mediaDownTarget = player
+                            mediaDownX = e.rawX
+                            mediaDownY = e.rawY
+                            break
+                        }
+                    }
+                    return false
+                }
+                MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                    if (mediaDownClaimed) {
+                        if (e.actionMasked == MotionEvent.ACTION_UP) {
+                            mediaDownClaimed = false
+                            mediaDownTarget = null
+                        }
+                        return true
+                    }
+                    val player = mediaDownTarget ?: return false
+                    val dx = e.rawX - mediaDownX
+                    val dy = e.rawY - mediaDownY
+                    if (abs(dx) > slop && abs(dx) >= abs(dy)) {
+                        mediaDownTarget = null
+                        return false
+                    }
+                    if (player.isAttachedToWindow && player.floatingMediaExpanded &&
+                        MediaRefinements.downwardSwipe(dx, dy, maxOf(slop, dp(20).toFloat()))) {
+                        val cancel = MotionEvent.obtain(e)
+                        cancel.action = MotionEvent.ACTION_CANCEL
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        mediaDownClaimed = e.actionMasked != MotionEvent.ACTION_UP
+                        mediaDownTarget = null
+                        collapsedTouch = false
+                        single = false
+                        mediaCancelled = true
+                        clearDepthPress()
+                        cancelSwipe()
+                        player.collapseFromMediaSwipe()
+                        return true
+                    }
+                    if (e.actionMasked == MotionEvent.ACTION_UP) mediaDownTarget = null
+                }
+                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
+                    val claimed = mediaDownClaimed
+                    mediaDownTarget = null
+                    mediaDownClaimed = false
+                    return claimed
+                }
+            }
+            return false
         }
 
         override fun dispatchTouchEvent(e: MotionEvent): Boolean {
@@ -936,6 +1003,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 return true
             }
             if (folding()) return true
+            if (routeMediaDownSwipe(e)) return true
             // A folded card is the opener: intercept only its bounded window, not the keyguard.
             if (e.actionMasked == MotionEvent.ACTION_DOWN) {
                 collapsedTouch = !expanded()

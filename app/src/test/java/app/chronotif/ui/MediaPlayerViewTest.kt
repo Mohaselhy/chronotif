@@ -85,6 +85,17 @@ class MediaPlayerViewTest {
     }
 
     @Test
+    fun relativeSeekIsClampedAndDownSwipeDoesNotClaimHorizontalOrUpwardGestures() {
+        org.junit.Assert.assertEquals(0L, MediaRefinements.relativePosition(4000L, -10000L, 60000L))
+        org.junit.Assert.assertEquals(60000L, MediaRefinements.relativePosition(55000L, 10000L, 60000L))
+        org.junit.Assert.assertEquals(30000L, MediaRefinements.relativePosition(20000L, 10000L, 60000L))
+        assertTrue(MediaRefinements.downwardSwipe(5f, 40f, 20f))
+        assertFalse(MediaRefinements.downwardSwipe(40f, 30f, 20f))
+        assertFalse(MediaRefinements.downwardSwipe(0f, -40f, 20f))
+        assertFalse(MediaRefinements.downwardSwipe(0f, 10f, 20f))
+    }
+
+    @Test
     fun hidingTheKeptPanelStopsThePlayerAndShowingItResumes() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val session = MediaSession(activity, "test")
