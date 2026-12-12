@@ -3,6 +3,13 @@ package app.chronotif.ui
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.browse.MediaBrowser
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.service.media.MediaBrowserService
 import android.graphics.Color
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -35,6 +42,8 @@ internal object MediaAppShortcuts {
     private val samsungPlayers = musicPackages + videoPackages
     enum class Target { YOUTUBE, MUSIC, VIDEO }
     private var lastPackage: String? = null
+    private var lastVideoPackage: String? = null
+    private var videoResume: VideoResume? = null
 
     fun isPlayer(pkg: String): Boolean = pkg in musicPackages
 
@@ -113,11 +122,16 @@ internal object MediaAppShortcuts {
             lastPlayer(context) != null || samsungPlayers.any { canOpen(context, it) } ||
             Target.entries.any { sessions(context, it).isNotEmpty() }
 
-    fun isPlaying(context: Context, kind: Target): Boolean =
-        sessions(context, kind).firstOrNull()?.let { playing(state(it)) } ?: false
+    fun isPlaying(context: Context, kind: Target): Boolean {
+        val target = sessions(context, kind).firstOrNull() ?: return false
+        val active = playing(state(target))
+        if (kind == Target.VIDEO && active) lastVideoPackage = target.packageName
+        return active
+    }
 
     fun toggle(context: Context, kind: Target) {
         if (!allowed(context)) return
+        if (kind == Target.VIDEO && videoResume != null) return
         val target = sessions(context, kind).firstOrNull()
         if (target != null) {
             val current = state(target)
@@ -138,6 +152,7 @@ internal object MediaAppShortcuts {
             }.getOrDefault(false)
             if (sent) {
                 if (kind == Target.MUSIC) lastPackage = target.packageName
+                if (kind == Target.VIDEO) lastVideoPackage = target.packageName
                 return
             }
         }
@@ -156,10 +171,142 @@ internal object MediaAppShortcuts {
                 !action.actionIntent.isActivity && Act.canRunFloatingAction(context, e, action) &&
                 CardSource.Real.dispatchAction(context, e, action, showFailure = false) == Act.Sent.SENT) {
                 if (kind == Target.MUSIC) lastPackage = e.pkg
+                if (kind == Target.VIDEO) lastVideoPackage = e.pkg
                 return
             }
         }
+        if (kind == Target.VIDEO && !playing(target?.let(::state)) && resumeVideo(context)) return
         Toast.makeText(context, "No active ${label(kind)} playback session", Toast.LENGTH_SHORT).show()
+    }
+
+    // Only the player itself can restore its last video after its process dies.
+    // A user tap requests the documented recent-media root from an exported,
+    // authorized browser service. No file scanning, private intents, or app launch.
+    private fun videoAllowed(context: Context, pkg: String): Boolean =
+        allowed(context) && Prefs.floatingLockMedia && pkg in videoPackages && included(pkg) &&
+            context.getSystemService(android.os.PowerManager::class.java).isInteractive &&
+            entries(context).none { it.pkg == pkg && LockPolicy.visibility(context, it) != LockPolicy.Vis.SHOW }
+
+    private fun resumeVideo(context: Context): Boolean {
+        val app = context.applicationContext
+        val packages = (listOfNotNull(lastVideoPackage) + videoPackages).distinct()
+        val pm = app.packageManager
+        val components = packages.filter { videoAllowed(app, it) }.flatMap { pkg ->
+            runCatching {
+                pm.queryIntentServices(Intent(MediaBrowserService.SERVICE_INTERFACE).setPackage(pkg), 0)
+                    .mapNotNull { result ->
+                        val info = result.serviceInfo ?: return@mapNotNull null
+                        if (info.packageName != pkg || !info.exported || !info.enabled ||
+                            !info.applicationInfo.enabled ||
+                            (info.permission != null && app.checkSelfPermission(info.permission) !=
+                                PackageManager.PERMISSION_GRANTED)) null
+                        else ComponentName(info.packageName, info.name)
+                    }
+            }.getOrDefault(emptyList())
+        }.distinct()
+        if (components.isEmpty()) {
+            Toast.makeText(app, "Samsung Video does not expose a supported resume service", Toast.LENGTH_SHORT).show()
+            return true
+        }
+        VideoResume(app, components).also { videoResume = it; it.start() }
+        return true
+    }
+
+    private class VideoResume(private val context: Context, private val components: List<ComponentName>) {
+        private val handler = Handler(Looper.getMainLooper())
+        private var browser: MediaBrowser? = null
+        private var index = 0
+        private var generation = 0
+        private var done = false
+
+        fun start() = next()
+
+        private fun close() {
+            generation++
+            handler.removeCallbacksAndMessages(null)
+            val previous = browser
+            browser = null
+            runCatching { previous?.disconnect() }
+        }
+
+        private fun finish(success: Boolean) {
+            if (done) return
+            done = true
+            close()
+            if (videoResume === this) videoResume = null
+            if (!success && allowed(context)) {
+                Toast.makeText(context, "Samsung Video could not resume the last video", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        private fun next() {
+            if (done) return
+            close()
+            if (index >= components.size || !allowed(context)) { finish(false); return }
+            val component = components[index++]
+            if (!videoAllowed(context, component.packageName)) { next(); return }
+            val attempt = generation
+            val hints = Bundle().apply { putBoolean(MediaBrowserService.BrowserRoot.EXTRA_RECENT, true) }
+            val connection = object : MediaBrowser.ConnectionCallback() {
+                override fun onConnected() {
+                    if (done || generation != attempt) return
+                    val b = browser ?: return
+                    if (!videoAllowed(context, component.packageName)) { finish(false); return }
+                    // Require an explicitly confirmed recent root, not an arbitrary
+                    // library item. A rejected or generic root cannot start playback.
+                    if (b.extras?.getBoolean(MediaBrowserService.BrowserRoot.EXTRA_RECENT) != true) {
+                        next(); return
+                    }
+                    val subscribed = runCatching {
+                        b.subscribe(b.root, object : MediaBrowser.SubscriptionCallback() {
+                            override fun onChildrenLoaded(parentId: String, children: MutableList<MediaBrowser.MediaItem>) {
+                                if (done || generation != attempt) return
+                                if (!videoAllowed(context, component.packageName)) { finish(false); return }
+                                val item = children.singleOrNull { it.isPlayable }
+                                if (item == null || item.mediaId.isNullOrBlank()) { next(); return }
+                                val sent = runCatching {
+                                    val ctl = MediaController(context, b.sessionToken)
+                                    if (ctl.packageName != component.packageName) false
+                                    else {
+                                        // onPlay is the documented Android resumption callback;
+                                        // avoid restarting a specific file from the beginning.
+                                        if (!playing(state(ctl))) ctl.transportControls.play()
+                                        lastVideoPackage = component.packageName
+                                        true
+                                    }
+                                }.getOrDefault(false)
+                                if (sent) {
+                                    // Give the player time to receive the command before unbinding.
+                                    handler.removeCallbacksAndMessages(null)
+                                    handler.postDelayed({ finish(true) }, 1000L)
+                                } else next()
+                            }
+
+                            override fun onError(parentId: String) {
+                                if (!done && generation == attempt) next()
+                            }
+                        })
+                    }.isSuccess
+                    if (!subscribed && !done && generation == attempt) next()
+                }
+
+                override fun onConnectionFailed() {
+                    if (!done && generation == attempt) next()
+                }
+
+                override fun onConnectionSuspended() {
+                    if (!done && generation == attempt) next()
+                }
+            }
+            val connected = runCatching {
+                browser = MediaBrowser(context, component, connection, hints)
+                browser!!.connect()
+            }.isSuccess
+            if (!connected) { next(); return }
+            if (!done && generation == attempt) {
+                handler.postDelayed({ if (!done && generation == attempt) next() }, 2000L)
+            }
+        }
     }
 
     private fun label(kind: Target) = when (kind) {
@@ -183,7 +330,7 @@ internal object MediaAppShortcuts {
     fun button(context: Context, kind: Target): ImageView =
         ImageView(context).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
-            val padding = context.dp(9)
+            val padding = context.dp(7)
             setPadding(padding, padding, padding, padding)
             setImageResource(R.drawable.ic_media_play)
             contentDescription = "Play or pause " + label(kind)

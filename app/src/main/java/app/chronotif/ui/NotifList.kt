@@ -403,7 +403,7 @@ class NotifList(
             else if (Prefs.floatingLockMedia && (clearAction != null || MediaAppShortcuts.available(ctx))) {
                 rows += Row("ap:media", { FloatingActionPills(ctx, this) }) { v ->
                     (v as FloatingActionPills).bind(clearAction)
-                    v.layoutParams = gap(8)
+                    v.layoutParams = gap(8).apply { height = dp(FloatingActionPills.HEIGHT_DP) }
                 }
             }
         }

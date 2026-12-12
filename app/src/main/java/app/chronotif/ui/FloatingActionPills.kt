@@ -71,7 +71,7 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     private var committing = false
 
     private fun round(colour: Int) = GradientDrawable().apply {
-        cornerRadius = context.dp(18).toFloat()
+        cornerRadius = context.dp(HEIGHT_DP / 2).toFloat()
         setColor(colour)
     }
 
@@ -270,6 +270,7 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     }
 
     companion object {
+        internal const val HEIGHT_DP = 32
         internal fun swipeDirection(dx: Float, dy: Float, reveal: Float, slop: Float): Int {
             if (abs(dx) < maxOf(reveal * .65f, slop * 2f) || abs(dx) <= abs(dy) * 1.5f) return 0
             return if (dx > 0f) 1 else -1
@@ -278,7 +279,7 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
         internal fun surface(context: Context): Drawable {
             val pal = Palette(context)
             val fg = FloatingGlass.text(pal.text)
-            val radius = context.dp(18).toFloat()
+            val radius = context.dp(HEIGHT_DP / 2).toFloat()
             return when {
                 Prefs.floatingCardShape == 3 && FloatingGlass.liveEnabled() ->
                     FloatingGlass.liveBackground(radius, fg, pal.ripple)
