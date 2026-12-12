@@ -611,7 +611,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             val at = IntArray(2)
             for (i in 0 until rows.childCount) {
                 val child = rows.getChildAt(i)
-                if (child is RecorderPillView) {
+                if (child is FloatingActionPills) {
                     if (child.hitsPill(e.rawX, e.rawY)) return true
                     continue
                 }

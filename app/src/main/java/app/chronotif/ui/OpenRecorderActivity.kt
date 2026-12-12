@@ -65,11 +65,39 @@ class OpenRecorderActivity : Activity() {
             RecorderPillView.shortcutAvailable(this) && getSystemService(PowerManager::class.java).isInteractive &&
             SystemClock.elapsedRealtime() - tappedAt <= 30000L) {
             runCatching {
-                packageManager.getLaunchIntentForPackage(RecorderPillView.PACKAGE)?.let { startActivity(it) }
+                if (!launchRecordingShortcut()) {
+                    // Public Android recording activity, restricted to the chosen recorder.
+                    // This may open a recording interface rather than begin capture.
+                    val record = Intent("android.provider.MediaStore.RECORD_SOUND")
+                        .setPackage(RecorderPillView.PACKAGE)
+                    if (record.resolveActivity(packageManager) != null) startActivity(record)
+                    else packageManager.getLaunchIntentForPackage(RecorderPillView.PACKAGE)?.let { startActivity(it) }
+                }
             }
         }
         finish()
     }
+
+    private fun launchRecordingShortcut(): Boolean = runCatching {
+        val apps = getSystemService(android.content.pm.LauncherApps::class.java)
+        // Only use the public shortcut API if Android already authorizes this app.
+        // Never request launcher role, elevate permissions or invoke private components.
+        if (!apps.hasShortcutHostPermission()) return@runCatching false
+        val user = android.os.Process.myUserHandle()
+        val query = android.content.pm.LauncherApps.ShortcutQuery()
+            .setPackage(RecorderPillView.PACKAGE)
+            .setQueryFlags(android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+                android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
+                android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+        val start = apps.getShortcuts(query, user).orEmpty().firstOrNull { shortcut ->
+            shortcut.isEnabled && listOf(shortcut.shortLabel, shortcut.longLabel).any { label ->
+                label?.toString()?.trim()?.lowercase(java.util.Locale.ROOT) in
+                    setOf("start recording", "record", "بدء التسجيل", "تسجيل")
+            }
+        } ?: return@runCatching false
+        apps.startShortcut(start, null, null)
+        true
+    }.getOrDefault(false)
 
     private fun releaseSuppression() {
         if (suppressing) {

@@ -66,6 +66,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private val total = Ui.text(context, 12f, pal.textSecondary, lines = 1)
     private val seek: SeekBar = if (floatingLock) PixelMediaSeekBar(context) else SeekBar(context)
     private val mediaBar = LinearLayout(context)
+    private val actionPills by lazy { FloatingActionPills(context, cb, mediaBar) }
+    private var mediaClosing = false
     private val mediaBody = LinearLayout(context)
     private val pillGlyph = MediaPillGlyph(context)
     private val pillPlay = ImageView(context).apply {
@@ -79,7 +81,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         alpha = .35f
     }
     private var afterMediaCollapse: (() -> Unit)? = null
-    private val mediaMorph = FloatingHeightMorph(this) { finishMediaCollapse() }
+    private val mediaMorph = FloatingHeightMorph(this, durationMs = { if (mediaExpanded) 240L else 340L }) { finishMediaCollapse() }
     private var mediaExpanded = false
     private var surfaceState: String? = null
     private var pendingSeekAt = 0L
@@ -162,7 +164,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             mediaBar.setOnClickListener { toggleFloatingMedia() }
             // Keep the row full width for the existing bottom anchor, but only the
             // actual right-aligned capsule is visible and accepts media taps.
-            addView(mediaBar, Ui.lp(dp(128), dp(36)).apply { gravity = Gravity.RIGHT })
+            addView(actionPills, Ui.lp(-1, dp(36)))
             mediaBody.orientation = VERTICAL
             mediaBody.gravity = Gravity.CENTER_HORIZONTAL
             mediaBody.setPadding(dp(14), 0, dp(14), dp(12))
@@ -239,9 +241,13 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         setOnTouchListener(swipe)
     }
 
+    internal fun bindFloatingPills(showRecorder: Boolean, recording: Entry?, clearAll: (() -> Unit)?) {
+        if (floatingLock) actionPills.bind(showRecorder, recording, clearAll)
+    }
+
     /** No notification animation is changed; the existing bottom-anchored host sizes this row. */
     private fun toggleFloatingMedia() {
-        if (!floatingLock || !allowMediaMorph() || afterMediaCollapse != null || mediaMorph.running || swipe.dismissing) return
+        if (!floatingLock || !allowMediaMorph() || afterMediaCollapse != null || mediaMorph.running || mediaClosing || swipe.dismissing) return
         if (mediaExpanded) {
             setMediaExpanded(false, true)
             return
@@ -251,7 +257,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 
     // Called after an existing pile collapse completes, with no recursive request.
     internal fun expandFloatingMedia(): Boolean {
-        if (!floatingLock || !allowMediaMorph() || mediaMorph.running || swipe.dismissing) return false
+        if (!floatingLock || !allowMediaMorph() || mediaMorph.running || mediaClosing || swipe.dismissing) return false
         if (mediaExpanded) return true
         if (width <= 0) return false
         val available = availableMediaHeight(this)
@@ -284,6 +290,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     }
 
     internal fun hitsFloatingMedia(rawX: Float, rawY: Float): Boolean {
+        if (!mediaExpanded && actionPills.hitsPill(rawX, rawY)) return true
         val target = if (mediaExpanded) this else mediaBar
         if (!target.isShown) return false
         val at = IntArray(2)
@@ -293,7 +300,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     }
 
     internal fun canStartMediaDownSwipe(event: MotionEvent): Boolean =
-        floatingLock && mediaExpanded && !mediaMorph.running && !swipe.inMotion &&
+        floatingLock && mediaExpanded && !mediaClosing && !mediaMorph.running && !swipe.inMotion &&
             allowMediaMorph() && hitsFloatingMedia(event.rawX, event.rawY) &&
             !hitsMediaView(controls, event) && !hitsMediaView(seekRow, event)
 
@@ -306,7 +313,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     }
 
     internal fun collapseFromMediaSwipe(): Boolean {
-        if (!floatingLock || !mediaExpanded || mediaMorph.running || swipe.dismissing || !allowMediaMorph()) return false
+        if (!floatingLock || !mediaExpanded || mediaClosing || mediaMorph.running || swipe.dismissing || !allowMediaMorph()) return false
         swipe.abort(this)
         setMediaExpanded(false, true)
         return true
@@ -314,6 +321,9 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 
     internal fun collapseFloatingMedia() {
         if (!floatingLock) return
+        animate().cancel()
+        alpha = 1f
+        mediaClosing = false
         mediaMorph.cancel()
         if (mediaExpanded) setMediaExpanded(false, false)
         requestLayout()
@@ -339,10 +349,29 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 
     private fun setMediaExpanded(value: Boolean, animate: Boolean) {
         if (!floatingLock || value == mediaExpanded) return
+        if (!value && animate && !mediaClosing && allowMediaMorph() && isAttachedToWindow &&
+            isLaidOut && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            mediaClosing = true
+            animate().alpha(.18f).setDuration(Motion.ms(210L))
+                .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+                .withEndAction {
+                    if (mediaClosing) {
+                        mediaClosing = false
+                        applyMediaExpanded(false, true)
+                        alpha = 1f
+                    }
+                }.start()
+            return
+        }
+        if (mediaClosing && animate) return
+        applyMediaExpanded(value, animate)
+    }
+
+    private fun applyMediaExpanded(value: Boolean, animate: Boolean) {
         if (animate && allowMediaMorph()) mediaMorph.begin() else mediaMorph.cancel()
         mediaExpanded = value
         mediaBody.visibility = if (value) VISIBLE else GONE
-        mediaBar.layoutParams = Ui.lp(if (value) -1 else dp(128), dp(36)).apply { gravity = Gravity.RIGHT }
+        actionPills.setExpandedMedia(value)
         pillPlay.visibility = if (value) GONE else VISIBLE
         pillGlyph.expanded = value
         mediaBar.contentDescription = if (value) "Collapse media player" else "Expand media player"
@@ -508,6 +537,9 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 
     override fun onDetachedFromWindow() {
         stopListening()
+        animate().cancel()
+        alpha = 1f
+        mediaClosing = false
         mediaMorph.cancel()
         if (afterMediaCollapse != null) {
             if (mediaExpanded) setMediaExpanded(false, false)
