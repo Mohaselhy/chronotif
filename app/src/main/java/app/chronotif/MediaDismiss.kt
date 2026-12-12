@@ -155,6 +155,13 @@ internal object MediaActionSignal {
         return hasPlay && !hasPause
     }
 
+    /** Only an unambiguous, app-provided Play action; never guess a button index. */
+    internal fun playAction(notification: Notification, context: Context?): Notification.Action? {
+        val actions = notification.actions.orEmpty()
+        if (actions.any { kind(it, context) == Kind.PAUSE }) return null
+        return actions.singleOrNull { kind(it, context) == Kind.PLAY }
+    }
+
     private enum class Kind { PLAY, PAUSE, UNKNOWN }
 
     private fun kind(action: Notification.Action, context: Context?): Kind {

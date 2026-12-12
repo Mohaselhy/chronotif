@@ -497,7 +497,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
                 swipeDownX = event.rawX
                 swipeDownY = event.rawY
                 swipeInterceptArmed = !swipe.dismissing && canSwipe() && !touchesSeekBar(event) &&
-                    (!floatingLock || hitsFloatingMedia(event.rawX, event.rawY))
+                    (!floatingLock || (mediaExpanded && hitsFloatingMedia(event.rawX, event.rawY)))
                 if (swipeInterceptArmed) swipe.onTouch(this, event)
             }
             MotionEvent.ACTION_MOVE -> {
@@ -629,11 +629,12 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         controls.removeAllViews()
         val ctl = controller
         if (floatingLock) {
-            val target = MediaAppShortcuts.lastPlayer(context)
             pillPlay.setImageResource(R.drawable.ic_media_play)
-            pillPlay.contentDescription = "Open last music or video app"
-            pillPlay.setOnClickListener { MediaAppShortcuts.openLastPlayer(context) }
-            enable(pillPlay, target != null)
+            pillPlay.contentDescription = "Resume background music or video"
+            pillPlay.setOnClickListener { MediaAppShortcuts.resumeLastPlayer(context) }
+            // Revalidate on tap; keep the button accessible even when an app
+            // publishes a resumable session after this view was bound.
+            enable(pillPlay, true)
         }
         if (ctl == null) {
             // No session to drive: offer the notification's own actions, as icons.

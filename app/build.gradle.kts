@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r23g-media-shortcuts"
+                versionNameSuffix = "-custom-stage13x-r23h-resume-slide-clear"
             }
             isMinifyEnabled = true
             isShrinkResources = true
