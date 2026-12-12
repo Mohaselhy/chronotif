@@ -10,6 +10,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.BitmapDrawable
@@ -77,7 +78,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         setImageResource(R.drawable.ic_media_play)
         imageTintList = ColorStateList.valueOf(Color.WHITE)
         scaleType = ImageView.ScaleType.FIT_CENTER
-        setPadding(dp(14), dp(14), dp(14), dp(14))
+        setPadding(dp(14), dp(18), dp(14), dp(18))
         background = Ui.pressable(0, dp(FloatingActionPills.HEIGHT_DP / 2).toFloat(), 0x33FFFFFF)
         contentDescription = context.getString(R.string.media_play)
         isEnabled = false
@@ -87,6 +88,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private val mediaMorph = FloatingHeightMorph(this, durationMs = { if (mediaExpanded) 240L else 340L }) { finishMediaCollapse() }
     private var mediaExpanded = false
     private var surfaceState: String? = null
+    private val mediaRim = MediaSurfaceOutline(context)
+    private var mediaRadius = 0f
     private var pendingSeekAt = 0L
     private var pendingSeekPosition = 0L
     private var sessionControlsBuilt = false
@@ -427,12 +430,20 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     override fun dispatchDraw(canvas: Canvas) {
         if (!floatingLock || !mediaMorph.running) {
             super.dispatchDraw(canvas)
+            drawMediaRim(canvas)
             return
         }
         val saved = canvas.save()
         canvas.clipRect(0, 0, width, height)
         super.dispatchDraw(canvas)
+        drawMediaRim(canvas)
         canvas.restoreToCount(saved)
+    }
+
+    private fun drawMediaRim(canvas: Canvas) {
+        if (floatingLock && mediaExpanded) {
+            mediaRim.draw(canvas, 0f, 0f, width.toFloat(), height.toFloat(), mediaRadius)
+        }
     }
 
     private fun mediaText(default: Int): Int = if (floatingLock) FloatingGlass.text(default) else default
@@ -452,6 +463,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         surfaceState = state
         val radius = FloatingCardAppearance.radius(Prefs.floatingCardShape, dp(22).toFloat(),
             dp(30).toFloat(), dp(36).toFloat(), width, 0, true)
+        mediaRadius = radius
         if (mediaExpanded) {
             // Same configured solid / glass / live-glass palette as floating
             // notification cards. Album art does not override the user's colour.
@@ -805,8 +817,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 
 
 /** Draw at dp sizes, not font-glyph sizes: no clipping on large-font devices. */
-private class MediaPillGlyph(context: Context) : android.view.View(context) {
-    private companion object { val BAR_HEIGHTS = floatArrayOf(7f, 18f, 12f, 6f) }
+internal class MediaPillGlyph(context: Context) : android.view.View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     var ink: Int = Color.WHITE
         set(value) { field = value; invalidate() }
@@ -820,14 +831,30 @@ private class MediaPillGlyph(context: Context) : android.view.View(context) {
         val cy = height / 2f
         paint.color = ink
         paint.strokeWidth = 2.2f * d
-        if (expanded) {
-            val cx = width / 2f
-            canvas.drawLine(cx - 5*d, cy - 2*d, cx, cy + 3*d, paint)
-            canvas.drawLine(cx, cy + 3*d, cx + 5*d, cy - 2*d, paint)
-            return
-        }
-        for (i in -1..1) canvas.drawCircle(width / 2f, cy + i * 6*d, 1.6f*d, paint)
+        val cx = width / 2f
+        val sign = if (expanded) 1f else -1f
+        canvas.drawLine(cx - 6*d, cy - sign * 3*d, cx, cy + sign * 3*d, paint)
+        canvas.drawLine(cx, cy + sign * 3*d, cx + 6*d, cy - sign * 3*d, paint)
+    }
+}
 
+/** Media-only cosmetic rim. Draw above children so the background, glass
+ * effects and swipe overlay remain untouched and the outer stroke stays fixed. */
+internal class MediaSurfaceOutline(context: Context) {
+    private val stroke = context.resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = stroke
+        color = 0x668F8F8F
+    }
+    private val rect = RectF()
+
+    fun draw(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, radius: Float) {
+        if (right - left <= stroke || bottom - top <= stroke) return
+        val inset = stroke / 2f
+        rect.set(left + inset, top + inset, right - inset, bottom - inset)
+        val r = (radius - inset).coerceIn(0f, minOf(rect.width(), rect.height()) / 2f)
+        canvas.drawRoundRect(rect, r, r, paint)
     }
 }
 
