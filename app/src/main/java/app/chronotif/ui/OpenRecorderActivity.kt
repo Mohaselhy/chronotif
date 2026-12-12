@@ -15,27 +15,42 @@ import app.chronotif.StatusBarSwipe
 /** Explicit shortcut to the official recorder UI. No microphone permission or automatic capture. */
 class OpenRecorderActivity : Activity() {
     private var tappedAt = 0L
+    private var targetPackage: String? = null
     private var asked = false
     private var completed = false
     private var suppressing = false
 
     companion object {
         private var pendingAt = 0L
+        private var pendingPackage: String? = null
         internal fun request(context: Context) {
-            if (!LockPolicy.allowsFloatingCards(context) || !RecorderPillView.shortcutAvailable(context)) return
+            if (!RecorderPillView.shortcutAvailable(context)) return
+            requestApp(context, RecorderPillView.PACKAGE)
+        }
+
+        internal fun requestApp(context: Context, pkg: String) {
+            if (!LockPolicy.allowsFloatingCards(context) ||
+                !MediaAppShortcuts.canOpen(context, pkg)) return
+            pendingPackage = pkg
             pendingAt = SystemClock.elapsedRealtime()
             try {
                 context.startActivity(Intent(context, OpenRecorderActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
-            } catch (_: RuntimeException) { pendingAt = 0L }
+            } catch (_: RuntimeException) {
+                pendingAt = 0L
+                pendingPackage = null
+                android.widget.Toast.makeText(context, "Unable to open app shortcut", android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tappedAt = pendingAt
+        targetPackage = pendingPackage
         pendingAt = 0L
-        if (savedInstanceState != null || tappedAt == 0L ||
+        pendingPackage = null
+        if (savedInstanceState != null || targetPackage == null || tappedAt == 0L ||
             SystemClock.elapsedRealtime() - tappedAt > 30000L) { finish(); return }
         suppressing = true
         StatusBarSwipe.ownUiVisible(true)
@@ -52,30 +67,45 @@ class OpenRecorderActivity : Activity() {
             km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
                 override fun onDismissSucceeded() { openRecorder() }
                 override fun onDismissCancelled() { finish() }
-                override fun onDismissError() { finish() }
+                override fun onDismissError() { fail(); finish() }
             })
-        } catch (_: RuntimeException) { finish() }
+        } catch (_: RuntimeException) { fail(); finish() }
     }
 
     private fun openRecorder() {
         if (completed || isFinishing || isDestroyed) return
         completed = true
         val km = getSystemService(KeyguardManager::class.java)
-        if (!km.isDeviceLocked && !km.isKeyguardLocked && Prefs.enabled && Prefs.floatingLockCards &&
-            RecorderPillView.shortcutAvailable(this) && getSystemService(PowerManager::class.java).isInteractive &&
+        val pkg = targetPackage
+        if (pkg != null && !km.isDeviceLocked && !km.isKeyguardLocked && Prefs.enabled && Prefs.floatingLockCards &&
+            MediaAppShortcuts.canOpen(this, pkg) && getSystemService(PowerManager::class.java).isInteractive &&
             SystemClock.elapsedRealtime() - tappedAt <= 30000L) {
-            runCatching {
-                if (!launchRecordingShortcut()) {
-                    // Public Android recording activity, restricted to the chosen recorder.
-                    // This may open a recording interface rather than begin capture.
-                    val record = Intent("android.provider.MediaStore.RECORD_SOUND")
-                        .setPackage(RecorderPillView.PACKAGE)
-                    if (record.resolveActivity(packageManager) != null) startActivity(record)
-                    else packageManager.getLaunchIntentForPackage(RecorderPillView.PACKAGE)?.let { startActivity(it) }
+            var launched = false
+            if (pkg == RecorderPillView.PACKAGE && RecorderPillView.shortcutAvailable(this)) {
+                launched = launchRecordingShortcut()
+                if (!launched) {
+                    // A rejected RECORD_SOUND activity must not prevent the ordinary launch fallback.
+                    launched = runCatching {
+                        val record = Intent("android.provider.MediaStore.RECORD_SOUND").setPackage(pkg)
+                        if (record.resolveActivity(packageManager) == null) false else {
+                            startActivity(record)
+                            true
+                        }
+                    }.getOrDefault(false)
                 }
             }
-        }
+            if (!launched) launched = runCatching {
+                val app = packageManager.getLaunchIntentForPackage(pkg) ?: return@runCatching false
+                startActivity(app)
+                true
+            }.getOrDefault(false)
+            if (!launched) fail()
+        } else fail()
         finish()
+    }
+
+    private fun fail() {
+        android.widget.Toast.makeText(this, "App shortcut unavailable", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     private fun launchRecordingShortcut(): Boolean = runCatching {

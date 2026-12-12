@@ -70,6 +70,9 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private var mediaClosing = false
     private val mediaBody = LinearLayout(context)
     private val pillGlyph = MediaPillGlyph(context)
+    private val youtubeButton = MediaAppShortcuts.button(context, "YouTube", true) {
+        MediaAppShortcuts.openYouTube(context)
+    }
     private val pillPlay = ImageView(context).apply {
         setImageResource(R.drawable.ic_media_play)
         imageTintList = ColorStateList.valueOf(Color.WHITE)
@@ -158,8 +161,11 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             mediaBar.orientation = HORIZONTAL
             mediaBar.gravity = Gravity.CENTER_VERTICAL
             mediaBar.layoutDirection = LAYOUT_DIRECTION_LTR
+            mediaBar.addView(youtubeButton, Ui.lp(dp(40), -1))
             mediaBar.addView(pillGlyph, LayoutParams(0, -1, 1f))
             mediaBar.addView(pillPlay, Ui.lp(dp(40), -1))
+            pillGlyph.setOnClickListener { toggleFloatingMedia() }
+            pillGlyph.contentDescription = "Expand media player"
             mediaBar.contentDescription = "Expand media player"
             mediaBar.setOnClickListener { toggleFloatingMedia() }
             // Keep the row full width for the existing bottom anchor, but only the
@@ -237,7 +243,21 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         // Floating taps only expand/collapse media; opening the source keeps its existing callback.
         val open = { val e = entry; val c = content; if (e != null && c != null) cb.onTap(e, c) }
         if (!floatingLock) setOnClickListener { open() }
-        if (floatingLock) mediaBar.setOnLongClickListener { open(); true }
+        if (floatingLock) {
+            val openMedia = {
+                val e = entry
+                val c = content
+                if (e != null && c != null && !c.redacted &&
+                    app.chronotif.LockPolicy.allowsFloatingCards(context)) {
+                    if (e.n.contentIntent != null) cb.onTap(e, c)
+                    else OpenRecorderActivity.requestApp(context, e.pkg)
+                }
+            }
+            mediaBody.setOnClickListener { openMedia() }
+            artBox.setOnClickListener { openMedia() }
+            texts.setOnClickListener { openMedia() }
+            mediaBar.setOnLongClickListener { openMedia(); true }
+        }
         setOnTouchListener(swipe)
     }
 
@@ -373,7 +393,9 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         mediaBody.visibility = if (value) VISIBLE else GONE
         actionPills.setExpandedMedia(value)
         pillPlay.visibility = if (value) GONE else VISIBLE
+        youtubeButton.visibility = if (value) GONE else VISIBLE
         pillGlyph.expanded = value
+        pillGlyph.contentDescription = if (value) "Collapse media player" else "Expand media player"
         mediaBar.contentDescription = if (value) "Collapse media player" else "Expand media player"
         updateMediaSurface()
         updateWave()
@@ -607,22 +629,11 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         controls.removeAllViews()
         val ctl = controller
         if (floatingLock) {
-            val state = playback
-            val isPlaying = playing()
-            val command = if (isPlaying) PlaybackState.ACTION_PAUSE else PlaybackState.ACTION_PLAY
-            val allowed = ctl != null && content?.redacted == false &&
-                (state?.actions ?: 0L) and (command or PlaybackState.ACTION_PLAY_PAUSE) != 0L
-            pillPlay.setImageResource(if (isPlaying) R.drawable.ic_media_pause else R.drawable.ic_media_play)
-            pillPlay.contentDescription = context.getString(if (isPlaying) R.string.media_pause else R.string.media_play)
-            pillPlay.setOnClickListener {
-                val live = controller ?: return@setOnClickListener
-                val action = if (playing()) PlaybackState.ACTION_PAUSE else PlaybackState.ACTION_PLAY
-                if (content?.redacted != false ||
-                    (playback?.actions ?: 0L) and (action or PlaybackState.ACTION_PLAY_PAUSE) == 0L)
-                    return@setOnClickListener
-                if (playing()) live.transportControls.pause() else live.transportControls.play()
-            }
-            enable(pillPlay, allowed)
+            val target = MediaAppShortcuts.lastPlayer(context)
+            pillPlay.setImageResource(R.drawable.ic_media_play)
+            pillPlay.contentDescription = "Open last music or video app"
+            pillPlay.setOnClickListener { MediaAppShortcuts.openLastPlayer(context) }
+            enable(pillPlay, target != null)
         }
         if (ctl == null) {
             // No session to drive: offer the notification's own actions, as icons.
@@ -784,16 +795,8 @@ private class MediaPillGlyph(context: Context) : android.view.View(context) {
             canvas.drawLine(cx, cy + 3*d, cx + 5*d, cy - 2*d, paint)
             return
         }
-        val phase = (SystemClock.uptimeMillis() % 1100L) / 1100.0 * 2.0 * Math.PI
-        val bars = BAR_HEIGHTS
-        for (i in bars.indices) {
-            val factor = if (moving) (0.72 + 0.28 * sin(phase + i * 1.4)).toFloat() else 1f
-            val half = bars[i] * factor * d / 2f
-            val x = width * .25f + (i - 1.5f) * 5*d
-            canvas.drawLine(x, cy - half, x, cy + half, paint)
-        }
-        for (i in -1..1) canvas.drawCircle(width * .77f, cy + i * 6*d, 1.6f*d, paint)
-        if (moving && isShown && windowVisibility == VISIBLE) postInvalidateDelayed(32L)
+        for (i in -1..1) canvas.drawCircle(width / 2f, cy + i * 6*d, 1.6f*d, paint)
+
     }
 }
 

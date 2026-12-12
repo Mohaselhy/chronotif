@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r23f-unified-pills"
+                versionNameSuffix = "-custom-stage13x-r23g-media-shortcuts"
             }
             isMinifyEnabled = true
             isShrinkResources = true

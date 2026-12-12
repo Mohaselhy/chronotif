@@ -392,10 +392,20 @@ class NotifList(
         if (!floatingLock) s.media.forEach { player(it) }
         else {
             val candidates = if (Prefs.floatingLockMedia) s.media else emptyList()
+            if (source === CardSource.Real) {
+                val last = candidates.firstOrNull { !redacted(it) && MediaAppShortcuts.isPlayer(it.pkg) &&
+                    LockPolicy.playing(ctx, it) }
+                if (last != null) MediaAppShortcuts.remember(ctx, last)
+                else if (MediaAppShortcuts.lastPlayer(ctx) == null) {
+                    candidates.firstOrNull { !redacted(it) && MediaAppShortcuts.isPlayer(it.pkg) }
+                        ?.let { MediaAppShortcuts.remember(ctx, it) }
+                }
+            }
             val selected = candidates.firstOrNull { !redacted(it) && LockPolicy.playing(ctx, it) }
                 ?: candidates.firstOrNull { !redacted(it) } ?: candidates.firstOrNull()
             if (selected != null) player(selected)
-            else if (recorderShown || clearAction != null) {
+            else if (recorderShown || clearAction != null ||
+                (Prefs.floatingLockMedia && MediaAppShortcuts.available(ctx))) {
                 rows += Row("ap:recorder", { FloatingActionPills(ctx, this) }) { v ->
                     (v as FloatingActionPills).bind(recorderShown, recorderEntry, clearAction)
                     v.layoutParams = gap(8)
@@ -555,8 +565,7 @@ class NotifList(
             // Media and hidden running work do not count. Never add space below the front.
             val visibleCount = s.calls.size + priority.sumOf { it.msgs?.size ?: 1 } +
                 fresh.sumOf { it.msgs?.size ?: 1 } + earlier.sumOf { it.msgs?.size ?: 1 }
-            // Draw the rear edges in the existing top margin, not a separate
-            // count row. The visible front and all lower anchors remain intact.
+            // Reserve a small lower extension for the collapsed front card only.
             (container as? FloatingPileRows)?.setCompactStack(
                 front?.id?.takeUnless { it == "m:access" }, visibleCount)
             if (front != null) compact += front
