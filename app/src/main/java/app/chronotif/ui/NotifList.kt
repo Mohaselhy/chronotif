@@ -47,6 +47,7 @@ class NotifList(
     private val mediaDismiss: (Context, Entry) -> Boolean = source::dismissMedia,
     private val floatingLock: Boolean = false,
     private val expandedCardMaxHeight: Int = 0,
+    private val floatingMediaViewportHeight: Int = 0,
 ) : CardCallbacks {
 
     interface Host {
@@ -226,6 +227,7 @@ class NotifList(
             when (val row = container.getChildAt(i)) {
                 is CardView -> row.cancelHeightMorph()
                 is StackView -> row.card.cancelHeightMorph()
+                is MediaPlayerView -> row.collapseFloatingMedia()
             }
         }
     }
@@ -331,7 +333,19 @@ class NotifList(
         }
 
         fun player(e: Entry) {
-            rows += Row("mp:${e.key}", { MediaPlayerView(ctx, this, floatingLock = floatingLock) }) { v ->
+            rows += Row("mp:${e.key}", {
+                MediaPlayerView(ctx, this, floatingLock = floatingLock,
+                    availableMediaHeight = { player ->
+                        val viewport = container.parent as? android.widget.ScrollView
+                        if (viewport == null || viewport.scrollY != 0 || viewport.canScrollVertically(1)) 0
+                        else (floatingMediaViewportHeight - (container.height - player.height)).coerceAtLeast(0)
+                    },
+                    allowMediaMorph = {
+                        val pile = container as? FloatingPileRows
+                        !floatingMotionSuspended && pile?.removalReflowHeld != true &&
+                            pile?.atomicRemovalPending != true
+                    })
+            }) { v ->
                 v as MediaPlayerView
                 v.bind(e, contentOf(e, redacted(e)))
                 if (e.key !in pendingDismiss) v.swipe.reset(v)

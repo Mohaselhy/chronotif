@@ -6,6 +6,12 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.media.MediaMetadata
@@ -27,6 +33,7 @@ import app.chronotif.MediaActionSignal
 import app.chronotif.MediaDismiss
 import app.chronotif.R
 import kotlin.math.abs
+import kotlin.math.sin
 
 /**
  * A media notification drawn as a player, like the system shade's: artwork, title and artist,
@@ -35,7 +42,9 @@ import kotlin.math.abs
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class MediaPlayerView(context: Context, private val cb: CardCallbacks,
-    private val floatingLock: Boolean = false) : LinearLayout(context) {
+    private val floatingLock: Boolean = false,
+    private val availableMediaHeight: (MediaPlayerView) -> Int = { Int.MAX_VALUE },
+    private val allowMediaMorph: () -> Boolean = { true }) : LinearLayout(context) {
 
     private val pal = Palette(context)
     private val art = ImageView(context)
@@ -51,7 +60,18 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private val seekRow = LinearLayout(context)
     private val elapsed = Ui.text(context, 12f, pal.textSecondary, lines = 1)
     private val total = Ui.text(context, 12f, pal.textSecondary, lines = 1)
-    private val seek = SeekBar(context)
+    private val seek: SeekBar = if (floatingLock) PixelMediaSeekBar(context) else SeekBar(context)
+    private val mediaBar = LinearLayout(context)
+    private val mediaBody = LinearLayout(context)
+    private val barWave = MediaBarWave(context)
+    private val barIcon = Ui.text(context, 17f, pal.text, lines = 1)
+    private val barEnd = Ui.text(context, 17f, pal.text, lines = 1)
+    private val mediaMorph = FloatingHeightMorph(this)
+    private var mediaExpanded = false
+    private var lastTintArt: Drawable? = null
+    private var albumTint: Int? = null
+    private var surfaceState: Pair<Boolean, Int?>? = null
+    internal val floatingMediaExpanded get() = mediaExpanded
 
     /**
      * The track's artwork, for the lock-screen view to show large: null when content is hidden or
@@ -114,12 +134,37 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         orientation = VERTICAL
         setPadding(dp(16), dp(16), dp(16), dp(12))
         background = pal.pressableCard(dp(22).toFloat())
+        val body = if (floatingLock) mediaBody else this
+        if (floatingLock) {
+            setPadding(0, 0, 0, 0)
+            clipChildren = true
+            mediaBar.orientation = HORIZONTAL
+            mediaBar.gravity = Gravity.CENTER_VERTICAL
+            mediaBar.setPadding(dp(12), 0, dp(12), 0)
+            barIcon.text = "▂▇▅▂"
+            barIcon.gravity = Gravity.CENTER
+            barEnd.text = "⋮"
+            barEnd.gravity = Gravity.CENTER
+            mediaBar.addView(barIcon, Ui.lp(dp(34), -1))
+            mediaBar.addView(barWave, LayoutParams(0, -1, 1f))
+            mediaBar.addView(barEnd, Ui.lp(dp(26), -1))
+            mediaBar.contentDescription = "Expand media player"
+            mediaBar.setOnClickListener { toggleFloatingMedia() }
+            addView(mediaBar, Ui.lp(-1, dp(24)))
+            mediaBody.orientation = VERTICAL
+            mediaBody.gravity = Gravity.CENTER_HORIZONTAL
+            mediaBody.setPadding(dp(14), 0, dp(14), dp(12))
+            mediaBody.visibility = GONE
+            addView(mediaBody, Ui.lp())
+            updateMediaSurface()
+        }
+        val artworkSize = dp(if (floatingLock) 112 else 64)
 
         art.scaleType = ImageView.ScaleType.CENTER_CROP
         Ui.clipRounded(art, dp(14).toFloat())
         Ui.clipRounded(badge, dp(6).toFloat())
         artBox.apply {
-            addView(art, FrameLayout.LayoutParams(dp(64), dp(64)))
+            addView(art, FrameLayout.LayoutParams(artworkSize, artworkSize))
             addView(badge, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.BOTTOM or Gravity.END).apply {
                 setMargins(0, 0, -dp(4), -dp(4))
             })
@@ -130,17 +175,25 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             addView(title)
             addView(artist, Ui.lp().apply { topMargin = dp(4) })
         }
-        addView(LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            clipChildren = false
-            addView(artBox, Ui.lp(dp(64), dp(64)).apply { marginEnd = dp(14) })
-            addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        })
+        if (floatingLock) {
+            title.gravity = Gravity.CENTER
+            artist.gravity = Gravity.CENTER
+            texts.gravity = Gravity.CENTER_HORIZONTAL
+            body.addView(artBox, Ui.lp(artworkSize, artworkSize).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            body.addView(texts, Ui.lp().apply { topMargin = dp(8) })
+        } else {
+            body.addView(LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                clipChildren = false
+                addView(artBox, Ui.lp(dp(64), dp(64)).apply { marginEnd = dp(14) })
+                addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            })
+        }
 
         controls.orientation = HORIZONTAL
         controls.gravity = Gravity.CENTER
-        addView(controls, Ui.lp().apply { topMargin = dp(10) })
+        body.addView(controls, Ui.lp().apply { topMargin = dp(if (floatingLock) 4 else 10) })
 
         seek.progressTintList = ColorStateList.valueOf(pal.text)
         seek.thumbTintList = ColorStateList.valueOf(pal.text)
@@ -163,13 +216,127 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         seekRow.addView(seek, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         seekRow.addView(total, Ui.lp(dp(44)).apply { marginStart = dp(4) })
         total.gravity = Gravity.END
-        addView(seekRow, Ui.lp().apply { topMargin = dp(4) })
+        body.addView(seekRow, Ui.lp().apply { topMargin = dp(4) })
+        if (floatingLock) seek.layoutDirection = LAYOUT_DIRECTION_LTR
 
-        // The floating player already shows its controls; a plain tap must not unlock.
+        // Floating taps only expand/collapse media; opening the source keeps its existing callback.
         val open = { val e = entry; val c = content; if (e != null && c != null) cb.onTap(e, c) }
-        setOnClickListener { if (!floatingLock) open() }
-        if (floatingLock) setOnLongClickListener { open(); true }
+        setOnClickListener { if (floatingLock) toggleFloatingMedia() else open() }
+        if (floatingLock) {
+            setOnLongClickListener { open(); true }
+            mediaBar.setOnLongClickListener { open(); true }
+        }
         setOnTouchListener(swipe)
+    }
+
+    /** No notification animation is changed; the existing bottom-anchored host sizes this row. */
+    private fun toggleFloatingMedia() {
+        if (!floatingLock || !allowMediaMorph() || mediaMorph.running || swipe.dismissing) return
+        if (mediaExpanded) {
+            setMediaExpanded(false, true)
+            return
+        }
+        if (width <= 0) return
+        // Measure the real, font-scaled expanded content before committing the height change.
+        mediaBody.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        if (dp(24) + mediaBody.measuredHeight > availableMediaHeight(this)) return
+        setMediaExpanded(true, true)
+    }
+
+    internal fun collapseFloatingMedia() {
+        if (!floatingLock) return
+        mediaMorph.cancel()
+        if (mediaExpanded) setMediaExpanded(false, false)
+        requestLayout()
+    }
+
+    private fun setMediaExpanded(value: Boolean, animate: Boolean) {
+        if (!floatingLock || value == mediaExpanded) return
+        if (animate && allowMediaMorph()) mediaMorph.begin() else mediaMorph.cancel()
+        mediaExpanded = value
+        mediaBody.visibility = if (value) VISIBLE else GONE
+        barWave.visibility = if (value) INVISIBLE else VISIBLE
+        barIcon.text = if (value) "⌄" else "▂▇▅▂"
+        barEnd.text = if (value) "⌄" else "⋮"
+        mediaBar.contentDescription = if (value) "Collapse media player" else "Expand media player"
+        updateMediaSurface()
+        updateWave()
+        requestLayout()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (floatingLock && mediaMorph.running) {
+            val mode = MeasureSpec.getMode(heightMeasureSpec)
+            if (mode == MeasureSpec.EXACTLY) mediaMorph.cancel()
+            else {
+                val natural = measuredHeight
+                val cap = if (mode == MeasureSpec.UNSPECIFIED) maxOf(natural, height)
+                    else MeasureSpec.getSize(heightMeasureSpec)
+                setMeasuredDimension(measuredWidth, mediaMorph.height(natural, cap))
+            }
+        }
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        if (!floatingLock || !mediaMorph.running) {
+            super.dispatchDraw(canvas)
+            return
+        }
+        val saved = canvas.save()
+        canvas.clipRect(0, 0, width, height)
+        super.dispatchDraw(canvas)
+        canvas.restoreToCount(saved)
+    }
+
+    private fun updateMediaSurface() {
+        if (!floatingLock) return
+        val state = mediaExpanded to albumTint
+        if (surfaceState == state) return
+        surfaceState = state
+        val radius = dp(if (mediaExpanded) 26 else 12).toFloat()
+        val tint = albumTint
+        val fg = pal.text
+        val lightText = Color.red(fg) + Color.green(fg) + Color.blue(fg) > 384
+        val base = if (lightText) 0x20212A else 0xF1EDF3
+        fun mixed(rgb: Int, amount: Int): Int = FloatingCardAppearance.mixRgb(base, rgb, amount)
+        val surface = if (tint == null) FloatingGlass.background(radius, fg, pal.ripple)
+        else {
+            val a = FloatingGlass.surfaceAlpha().coerceIn(160, 250)
+            fun color(rgb: Int) = (a shl 24) or (rgb and 0xFFFFFF)
+            val fill = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(color(mixed(tint, 33)), color(base), color(mixed(tint, 46)))).apply {
+                cornerRadius = radius
+                setStroke(dp(1), if (lightText) 0x44FFFFFF else 0x33000000)
+            }
+            RippleDrawable(ColorStateList.valueOf(pal.ripple), fill, Ui.rounded(-1, radius))
+        }
+        background = surface
+        val ink = if (tint == null) pal.text else FloatingCardAppearance.mixRgb(fg, tint, 30) or Color.BLACK
+        barWave.ink = ink
+        (seek as? PixelMediaSeekBar)?.ink = ink
+    }
+
+    private fun sampleTint(bitmap: Bitmap?): Int? {
+        if (bitmap == null || bitmap.isRecycled || bitmap.width == 0 || bitmap.height == 0) return null
+        return runCatching {
+            var red = 0; var green = 0; var blue = 0; var count = 0
+            for (y in 1..5) for (x in 1..5) {
+                val c = bitmap.getPixel((bitmap.width - 1) * x / 6, (bitmap.height - 1) * y / 6)
+                if (Color.alpha(c) < 128) continue
+                red += Color.red(c); green += Color.green(c); blue += Color.blue(c); count++
+            }
+            if (count == 0) null else Color.rgb(red / count, green / count, blue / count)
+        }.getOrNull()
+    }
+
+    private fun updateWave() {
+        if (!floatingLock) return
+        val active = listening && playback?.state == PlaybackState.STATE_PLAYING &&
+            content?.redacted == false
+        barWave.moving = active && !mediaExpanded
+        (seek as? PixelMediaSeekBar)?.moving = active && mediaExpanded
     }
 
     /**
@@ -199,7 +366,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     }
 
     private fun touchesSeekBar(event: MotionEvent): Boolean {
-        if (seekRow.visibility != VISIBLE || seek.visibility != VISIBLE || seek.width == 0) return false
+        if ((floatingLock && !mediaExpanded) || seekRow.visibility != VISIBLE || seek.visibility != VISIBLE || seek.width == 0) return false
         val screen = IntArray(2)
         seek.getLocationOnScreen(screen)
         return event.rawX >= screen[0] && event.rawX < screen[0] + seek.width &&
@@ -207,7 +374,11 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     }
 
     fun bind(e: Entry, c: Content) {
-        if (entry?.key != e.key) swipe.reset(this)
+        if (entry?.key != e.key) {
+            swipe.reset(this)
+            collapseFloatingMedia()
+        }
+        if (floatingLock && c.redacted && content?.redacted != true) collapseFloatingMedia()
         if (entry?.n !== e.n) playSignal = null
         entry = e
         content = c
@@ -239,6 +410,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 
     override fun onDetachedFromWindow() {
         stopListening()
+        mediaMorph.cancel()
         super.onDetachedFromWindow()
     }
 
@@ -256,6 +428,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         listening = false
         controller?.unregisterCallback(callback)
         removeCallbacks(ticker)
+        updateWave()
     }
 
     /** For tests: whether the session callback and ticker are running. */
@@ -273,6 +446,11 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         if (artwork == null) { this.artwork = null; artSource = null }
         art.setImageDrawable(artwork ?: Apps.icon(context, e))
         badge.visibility = if (artwork != null) VISIBLE else GONE
+        if (floatingLock && (lastTintArt !== artwork || redacted)) {
+            lastTintArt = artwork
+            albumTint = sampleTint(bitmap)
+            updateMediaSurface()
+        }
 
         title.text = if (redacted) c.appName else meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?.takeIf { it.isNotBlank() } ?: c.title
@@ -292,6 +470,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 
         removeCallbacks(ticker)
         if (playing() && listening) postDelayed(ticker, 1000)
+        updateWave()
     }
 
     private fun bindControls(e: Entry) {
@@ -392,4 +571,76 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     }
 
     private fun clock(ms: Long) = DateUtils.formatElapsedTime(ms / 1000)
+}
+
+
+/** Decorative collapsed wave: no extra media commands or audio capture. */
+private class MediaBarWave(context: Context) : android.view.View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val path = Path()
+    var ink: Int = Color.WHITE
+        set(value) { field = value; invalidate() }
+    var moving = false
+        set(value) { if (field != value) { field = value; invalidate() } }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val density = resources.displayMetrics.density
+        paint.color = ink
+        paint.strokeWidth = 1.6f * density
+        val left = 4f * density
+        val right = width - left
+        val center = height / 2f
+        val step = 2f * density
+        val phase = (SystemClock.uptimeMillis() % 1400L) / 1400.0 * 2.0 * Math.PI
+        path.reset()
+        path.moveTo(left, center)
+        var x = left
+        while (x < right) {
+            val edge = minOf(1f, (x-left)/(8*density), (right-x)/(8*density)).coerceAtLeast(0f)
+            val offset = if (moving) (sin((x-left)/(5*density) - phase) * 2.4 * density * edge).toFloat() else 0f
+            path.lineTo(x, center + offset)
+            x += step
+        }
+        path.lineTo(right, center)
+        canvas.drawPath(path, paint)
+        if (moving && isShown && windowVisibility == VISIBLE) postInvalidateDelayed(32L)
+    }
+}
+
+/** Native SeekBar touch, accessibility and seek callbacks; only the painted track is replaced. */
+private class PixelMediaSeekBar(context: Context) : SeekBar(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    private val path = Path()
+    var ink: Int = Color.WHITE
+        set(value) { field = value; invalidate() }
+    var moving = false
+        set(value) { if (field != value) { field = value; invalidate() } }
+    override fun onDraw(canvas: Canvas) {
+        val density = resources.displayMetrics.density
+        val left = paddingLeft.toFloat()
+        val right = (width - paddingRight).toFloat()
+        val center = height / 2f
+        val end = left + (right-left) * (if (max > 0) progress.toFloat()/max else 0f)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2.6f * density
+        paint.color = (ink and 0xFFFFFF) or 0x55000000
+        canvas.drawLine(end, center, right, center, paint)
+        paint.color = ink
+        paint.strokeWidth = 2.8f * density
+        val phase = (SystemClock.uptimeMillis() % 1400L) / 1400.0 * 2.0 * Math.PI
+        path.reset()
+        path.moveTo(left, center)
+        var x = left
+        while (x < end) {
+            val edge = minOf(1f, (x-left)/(6*density), (end-x)/(6*density)).coerceAtLeast(0f)
+            val offset = if (moving) (sin((x-left)/(4*density) - phase) * 2.8 * density * edge).toFloat() else 0f
+            path.lineTo(x, center+offset)
+            x += 2*density
+        }
+        path.lineTo(end, center)
+        canvas.drawPath(path, paint)
+        paint.style = Paint.Style.FILL
+        canvas.drawRoundRect(end-2*density, center-7*density, end+2*density, center+7*density, 2*density, 2*density, paint)
+        if (moving && isShown && windowVisibility == VISIBLE) postInvalidateDelayed(32L)
+    }
 }
