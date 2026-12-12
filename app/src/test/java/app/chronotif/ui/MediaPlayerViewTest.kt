@@ -53,16 +53,20 @@ class MediaPlayerViewTest {
             player.layout(0, 0, width, player.measuredHeight)
         }
         layout()
-        org.junit.Assert.assertEquals(activity.dp(32), player.measuredHeight)
+        org.junit.Assert.assertEquals(activity.dp(44), player.measuredHeight)
         assertFalse(player.floatingMediaExpanded)
         val host = player.getChildAt(0) as android.view.ViewGroup
-        val bar = host.getChildAt(host.childCount - 1) // moving face above both reveal controls
+        val bar = host.getChildAt(host.childCount - 1)
         org.junit.Assert.assertEquals(activity.dp(144), bar.width)
-        org.junit.Assert.assertEquals(width - activity.dp(48), bar.right)
+        org.junit.Assert.assertEquals(width, bar.right)
         org.junit.Assert.assertEquals(width, host.width)
-        // Both directions must keep the complete capsule inside the host.
-        assertTrue(bar.left >= activity.dp(48))
-        assertTrue(host.width - bar.right >= activity.dp(48))
+        // All three faces occupy the same fixed capsule, even when invisible.
+        for (i in 0 until host.childCount) {
+            val child = host.getChildAt(i)
+            org.junit.Assert.assertEquals(bar.left, child.left)
+            org.junit.Assert.assertEquals(bar.right, child.right)
+            org.junit.Assert.assertEquals(bar.height, child.height)
+        }
         val buttons = bar as android.view.ViewGroup
         org.junit.Assert.assertEquals(3, buttons.childCount)
         for (i in 0 until buttons.childCount) {
@@ -80,7 +84,7 @@ class MediaPlayerViewTest {
         assertTrue(player.collapseFromMediaSwipe())
         layout()
         assertFalse(player.floatingMediaExpanded)
-        org.junit.Assert.assertEquals(activity.dp(32), player.measuredHeight)
+        org.junit.Assert.assertEquals(activity.dp(44), player.measuredHeight)
         assertFalse(player.usesFullMediaViewport)
     }
 
