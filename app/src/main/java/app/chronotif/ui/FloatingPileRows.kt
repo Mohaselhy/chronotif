@@ -37,6 +37,51 @@ internal object FloatingRemovalAnchor {
 
 /** Floating list container. Removal is anchored at its bottom, not its top. */
 internal class FloatingPileRows(context: Context) : LinearLayout(context) {
+    private var compactFront: String? = null
+    private var compactCount = 0
+    private val compactPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val compactPalette = Palette(context)
+
+    fun setCompactStack(front: String?, count: Int) {
+        if (compactFront == front && compactCount == count) return
+        compactFront = front
+        compactCount = count
+        invalidate()
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        val front = compactFront
+        if (front != null && compactCount > 1) {
+            val row = (0 until childCount).asSequence().map { getChildAt(it) }
+                .firstOrNull { it.tag == front && it.isShown }
+            val card = when (row) {
+                is CardView -> row
+                is StackView -> row.card
+                else -> null
+            }
+            if (row != null && card != null && card.width > 0 && card.pileRadius > 0f) {
+                val x = row.left + row.translationX + (if (row === card) 0 else card.left)
+                val y = row.top + row.translationY + (if (row === card) 0 else card.top)
+                val gap = (row.layoutParams as? LinearLayout.LayoutParams)?.topMargin ?: 0
+                val layers = FloatingCardAppearance.pileLayers(compactCount)
+                val clip = canvas.save()
+                canvas.clipRect(x, y - minOf(gap, context.dp(7)), x + card.width, y)
+                for (layer in layers - 1 downTo 0) {
+                    val offset = context.dp(if (layer == 0) 4 else 7).toFloat()
+                    val inset = context.dp(if (layer == 0) 9 else 18).toFloat()
+                    val radius = minOf(card.pileRadius, (card.width - inset * 2) / 2f)
+                    if (radius <= 0f) continue
+                    compactPaint.color = FloatingGlass.pilePeekColour(
+                        FloatingGlass.text(compactPalette.text), card.pileColour, layer)
+                    canvas.drawRoundRect(x + inset, y - offset, x + card.width - inset,
+                        y + card.height - offset, radius, radius, compactPaint)
+                }
+                canvas.restoreToCount(clip)
+            }
+        }
+        super.dispatchDraw(canvas)
+    }
+
     private var heldHeight = 0
     private var naturalHeight = 0
     private var topReserve = 0

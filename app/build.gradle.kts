@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r23d-action-pills"
+                versionNameSuffix = "-custom-stage13x-r23e-recorder-stack"
             }
             isMinifyEnabled = true
             isShrinkResources = true

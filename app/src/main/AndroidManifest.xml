@@ -136,6 +136,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.OpenRecorderActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="${applicationId}.openrecorder"
+            android:theme="@style/Theme.Chronotif.Panel" />
+
         <!-- One explicitly tapped notification body, after native authentication only. -->
         <activity
             android:name=".ui.UnlockNotificationActivity"

@@ -622,6 +622,10 @@ object Prefs {
         get() = sp.getBoolean("floating_lock_media", true)
         set(v) = sp.edit().putBoolean("floating_lock_media", v).apply()
 
+    var floatingRecorderPill: Boolean
+        get() = sp.getBoolean("floating_recorder_pill", true)
+        set(v) = sp.edit().putBoolean("floating_recorder_pill", v).apply()
+
     /** Opt in to dismissing an entire Android notification when a lock card is removed. */
     var floatingLockSyncDismiss: Boolean
         get() = sp.getBoolean("floating_lock_sync_dismiss", false)
