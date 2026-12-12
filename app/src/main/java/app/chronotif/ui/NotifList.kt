@@ -345,7 +345,7 @@ class NotifList(
             }
         } else null
 
-        fun player(e: Entry) {
+        fun player(e: Entry, pages: List<Entry> = emptyList()) {
             rows += Row(if (floatingLock) "mp:active" else "mp:${e.key}", {
                 MediaPlayerView(ctx, this, floatingLock = floatingLock,
                     availableMediaHeight = { player ->
@@ -360,10 +360,16 @@ class NotifList(
                     }, requestMediaRoom = requestFloatingMediaRoom)
             }) { v ->
                 v as MediaPlayerView
-                v.bind(e, contentOf(e, redacted(e)))
-                if (floatingLock) v.bindFloatingPills(clearAction)
+                if (floatingLock) {
+                    v.bindFloatingPlayers(e, contentOf(e, redacted(e)),
+                        pages.map { it to contentOf(it, redacted(it)) })
+                    v.bindFloatingPills(clearAction)
+                } else v.bind(e, contentOf(e, redacted(e)))
                 if (e.key !in pendingDismiss) v.swipe.reset(v)
-                v.layoutParams = gap(8)
+                // An unchanged layout parameter must not restart window measurement
+                // for each live playback notification update.
+                val lp = v.layoutParams as? LinearLayout.LayoutParams
+                if (lp == null || lp.topMargin != dp(8)) v.layoutParams = gap(8)
             }
         }
 
@@ -399,7 +405,7 @@ class NotifList(
             }
             val selected = candidates.firstOrNull { !redacted(it) && LockPolicy.playing(ctx, it) }
                 ?: candidates.firstOrNull { !redacted(it) } ?: candidates.firstOrNull()
-            if (selected != null) player(selected)
+            if (selected != null) player(selected, candidates.filter { !redacted(it) })
             else if (Prefs.floatingLockMedia && (clearAction != null || MediaAppShortcuts.available(ctx))) {
                 rows += Row("ap:media", { FloatingActionPills(ctx, this) }) { v ->
                     (v as FloatingActionPills).bind(clearAction)

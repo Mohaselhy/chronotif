@@ -54,6 +54,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     enum class Style { FULL, RECEDED, COMPACT }
 
     private val pal = Palette(context)
+    private val samsungRim = MediaSurfaceOutline(context)
     private val iconBox = AvatarView(context)
     private val top = LinearLayout(context)
     private val app = Ui.text(context, 12f, pal.textSecondary, lines = 1)
@@ -415,13 +416,21 @@ class CardView(context: Context, private val cb: CardCallbacks,
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
         if (!inlineLockDetails || !heightMorph.running) {
             super.dispatchDraw(canvas)
+            drawSamsungRim(canvas)
             return
         }
         // Reveal the live text within the growing rounded card, never stretch it.
         val checkpoint = canvas.save()
         canvas.clipRect(0, 0, width, height)
         super.dispatchDraw(canvas)
+        drawSamsungRim(canvas)
         canvas.restoreToCount(checkpoint)
+    }
+
+    private fun drawSamsungRim(canvas: android.graphics.Canvas) {
+        if (inlineLockDetails && Prefs.floatingSamsungStyle && appliedRadius >= 0f) {
+            samsungRim.draw(canvas, 0f, 0f, width.toFloat(), height.toFloat(), appliedRadius)
+        }
     }
 
     private var current: Content? = null

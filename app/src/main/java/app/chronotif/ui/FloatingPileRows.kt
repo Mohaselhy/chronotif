@@ -43,6 +43,77 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private val compactPalette = Palette(context)
     private var compactExtension = 0
     private val compactRear = FloatingRearCards(context)
+    // Media height morphs use a separate pin set. Never share or interfere
+    // with the existing notification removal/stack reflow machinery.
+    private data class MediaPin(val tag: Any?, val screenTop: Int, val baseline: Float)
+    private val mediaPins = LinkedHashMap<View, MediaPin>()
+    private var mediaPinOwner: MediaPlayerView? = null
+    private var mediaPinObserver: android.view.ViewTreeObserver? = null
+    private var mediaPinTail = 0
+    private var mediaPinStable = 0
+    private val mediaLocation = IntArray(2)
+    private val mediaPinDraw = android.view.ViewTreeObserver.OnPreDrawListener {
+        val owner = mediaPinOwner
+        if (owner == null || owner.parent !== this || removalReflowHeld || atomicRemovalPending) {
+            clearMediaPins()
+            true
+        } else {
+            var settled = true
+            for ((child, pin) in mediaPins.toMap()) {
+                if (child.parent !== this || child.tag != pin.tag || !child.isShown) {
+                    if (child.parent === this) child.translationY = pin.baseline
+                    mediaPins.remove(child)
+                    continue
+                }
+                child.getLocationOnScreen(mediaLocation)
+                val next = FloatingRemovalAnchor.pinOffset(pin.screenTop, mediaLocation[1], child.translationY)
+                if (kotlin.math.abs(next - pin.baseline) > 1f) settled = false
+                if (child.translationY != next) child.translationY = next
+            }
+            if (owner.mediaHeightChanging) {
+                mediaPinTail = 0
+                mediaPinStable = 0
+            } else {
+                mediaPinTail++
+                mediaPinStable = if (settled && !isLayoutRequested) mediaPinStable + 1 else 0
+                if (mediaPinStable >= 2 || mediaPinTail >= 10) clearMediaPins()
+                else postInvalidateOnAnimation()
+            }
+            true
+        }
+    }
+
+    internal fun beginMediaReflow(owner: MediaPlayerView) {
+        if (!isAttachedToWindow || removalReflowHeld || atomicRemovalPending || owner.parent !== this) return
+        val viewport = parent as? android.widget.ScrollView ?: return
+        // Pin only a fitting, bottom-aligned pile. A deliberately scrolled
+        // list must retain its normal scrolling semantics.
+        if (viewport.scrollY != 0 || viewport.canScrollVertically(1)) return
+        clearMediaPins()
+        val index = indexOfChild(owner)
+        if (index < 0) return
+        for (i in index + 1 until childCount) {
+            val child = getChildAt(i)
+            if (!child.isShown || child.height <= 0) continue
+            child.getLocationOnScreen(mediaLocation)
+            mediaPins[child] = MediaPin(child.tag, mediaLocation[1], child.translationY)
+        }
+        if (mediaPins.isEmpty()) return
+        mediaPinOwner = owner
+        mediaPinTail = 0
+        mediaPinStable = 0
+        mediaPinObserver = viewTreeObserver.also { it.addOnPreDrawListener(mediaPinDraw) }
+    }
+
+    private fun clearMediaPins() {
+        mediaPinObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(mediaPinDraw)
+        mediaPinObserver = null
+        mediaPinOwner = null
+        for ((child, pin) in mediaPins) {
+            if (child.parent === this && child.tag == pin.tag) child.translationY = pin.baseline
+        }
+        mediaPins.clear()
+    }
 
     fun setCompactStack(front: String?, count: Int) {
         if (compactFront == front && compactCount == count) return
@@ -150,6 +221,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     }
 
     fun beginRemovalReflow(below: List<View>) {
+        clearMediaPins()
         if (heldHeight > 0) {
             pinLowerRows(below)
             return
@@ -290,6 +362,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     }
 
     override fun onDetachedFromWindow() {
+        clearMediaPins()
         cancelRemovalReflow()
         super.onDetachedFromWindow()
     }

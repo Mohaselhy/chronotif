@@ -89,6 +89,17 @@ class MediaPlayerViewTest {
     }
 
     @Test
+    fun mediaPagingWrapsAndOnlyClaimsHorizontalGestures() {
+        org.junit.Assert.assertEquals(1, MediaRefinements.pageIndex(0, 1, 2))
+        org.junit.Assert.assertEquals(0, MediaRefinements.pageIndex(1, 1, 2))
+        org.junit.Assert.assertEquals(1, MediaRefinements.pageIndex(0, -1, 2))
+        assertTrue(MediaRefinements.sidewaysSwipe(60f, 8f, 48f))
+        assertTrue(MediaRefinements.sidewaysSwipe(-60f, 8f, 48f))
+        assertFalse(MediaRefinements.sidewaysSwipe(20f, 2f, 48f))
+        assertFalse(MediaRefinements.sidewaysSwipe(60f, 55f, 48f))
+    }
+
+    @Test
     fun mediaExpansionUsesSafeRoomNotTheFoldedNotificationLimit() {
         val safe = 600
         val folded = 320

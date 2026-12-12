@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r23q-media-outline"
+                versionNameSuffix = "-custom-stage13x-r23r-media-paging-anchor"
             }
             isMinifyEnabled = true
             isShrinkResources = true
