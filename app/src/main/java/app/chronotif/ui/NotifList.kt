@@ -404,7 +404,7 @@ class NotifList(
             val selected = candidates.firstOrNull { !redacted(it) && LockPolicy.playing(ctx, it) }
                 ?: candidates.firstOrNull { !redacted(it) } ?: candidates.firstOrNull()
             if (selected != null) player(selected)
-            else if (recorderShown || clearAction != null ||
+            else if (recorderShown ||
                 (Prefs.floatingLockMedia && MediaAppShortcuts.available(ctx))) {
                 rows += Row("ap:recorder", { FloatingActionPills(ctx, this) }) { v ->
                     (v as FloatingActionPills).bind(recorderShown, recorderEntry, clearAction)

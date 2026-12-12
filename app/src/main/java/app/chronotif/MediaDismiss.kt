@@ -162,6 +162,12 @@ internal object MediaActionSignal {
         return actions.singleOrNull { kind(it, context) == Kind.PLAY }
     }
 
+    internal fun pauseAction(notification: Notification, context: Context?): Notification.Action? {
+        val actions = notification.actions.orEmpty()
+        if (actions.any { kind(it, context) == Kind.PLAY }) return null
+        return actions.singleOrNull { kind(it, context) == Kind.PAUSE }
+    }
+
     private enum class Kind { PLAY, PAUSE, UNKNOWN }
 
     private fun kind(action: Notification.Action, context: Context?): Kind {

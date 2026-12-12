@@ -17,6 +17,8 @@ import app.chronotif.Entry
 internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     private val media: View? = null) : FrameLayout(context) {
     private val recorder = RecorderPillView(context, cb)
+    private val idleYouTube = MediaAppShortcuts.button(context, "Play or pause Morphe YouTube", true)
+    private val idlePlayer = MediaAppShortcuts.button(context, "Play or pause music or Samsung video", false)
     private val idleMedia = android.widget.LinearLayout(context).apply {
         orientation = android.widget.LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -26,24 +28,17 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
             setColor(0xC52D2D30.toInt())
             setStroke(dp(1), 0x44FFFFFF)
         }
-        addView(MediaAppShortcuts.button(context, "YouTube", true) {
-            MediaAppShortcuts.openYouTube(context)
-        }, android.widget.LinearLayout.LayoutParams(0, -1, 1f))
-        addView(MediaAppShortcuts.button(context, "Resume background music or video", false) {
-            MediaAppShortcuts.resumeLastPlayer(context)
-        }, android.widget.LinearLayout.LayoutParams(0, -1, 1f))
+        addView(idleYouTube, android.widget.LinearLayout.LayoutParams(0, -1, 1f))
+        addView(idlePlayer, android.widget.LinearLayout.LayoutParams(0, -1, 1f))
     }
-    private val clear = SwipeClearPill(context)
-    private var recorderShown = false
-    private var clearAction: (() -> Unit)? = null
-    private var expandedMedia = false
+     private var recorderShown = false
+     private var expandedMedia = false
 
     init {
         clipChildren = true
         addView(media ?: idleMedia, LayoutParams(dp(128), -1, Gravity.RIGHT))
         addView(recorder, LayoutParams(dp(128), -1, Gravity.LEFT))
-        addView(clear, LayoutParams(dp(56), dp(36), Gravity.CENTER))
-        updateVisibility()
+         updateVisibility()
     }
 
     fun bind(showRecorder: Boolean, recording: Entry?, dismissAll: (() -> Unit)?) {
@@ -52,8 +47,11 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
             if (recording == null) recorder.bindIdle()
             else recorder.bind(recording, Content.of(context, recording, false))
         }
-        clearAction = dismissAll
-        clear.bind(dismissAll)
+        recorder.bindClear(if (showRecorder) dismissAll else null)
+        if (media == null) {
+            MediaAppShortcuts.updateButton(context, idleYouTube, true)
+            MediaAppShortcuts.updateButton(context, idlePlayer, false)
+        }
         updateVisibility()
     }
 
@@ -65,14 +63,13 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
 
     private fun updateVisibility() {
         recorder.visibility = if (recorderShown && !expandedMedia) VISIBLE else GONE
-        clear.visibility = if (clearAction != null && !expandedMedia) VISIBLE else GONE
-        idleMedia.visibility = if (media == null && app.chronotif.Prefs.floatingLockMedia &&
+         idleMedia.visibility = if (media == null && app.chronotif.Prefs.floatingLockMedia &&
             MediaAppShortcuts.available(context)) VISIBLE else GONE
     }
 
     fun hitsPill(x: Float, y: Float): Boolean {
         if (recorder.hitsPill(x, y)) return true
-        for (child in listOfNotNull(media, clear, idleMedia)) {
+        for (child in listOfNotNull(media, idleMedia)) {
             if (!child.isShown || child.width <= 0) continue
             val at = IntArray(2)
             child.getLocationOnScreen(at)
