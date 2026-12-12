@@ -70,9 +70,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private var mediaClosing = false
     private val mediaBody = LinearLayout(context)
     private val pillGlyph = MediaPillGlyph(context)
-    private val youtubeButton = MediaAppShortcuts.button(context, "YouTube", true) {
-        MediaAppShortcuts.openYouTube(context)
-    }
+    private val youtubeButton = MediaAppShortcuts.button(context, "Play or pause Morphe YouTube", true)
     private val pillPlay = ImageView(context).apply {
         setImageResource(R.drawable.ic_media_play)
         imageTintList = ColorStateList.valueOf(Color.WHITE)
@@ -256,7 +254,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             mediaBody.setOnClickListener { openMedia() }
             artBox.setOnClickListener { openMedia() }
             texts.setOnClickListener { openMedia() }
-            mediaBar.setOnLongClickListener { openMedia(); true }
+            // App opening belongs only to the expanded player body, not the compact pill.
         }
         setOnTouchListener(swipe)
     }
@@ -625,15 +623,22 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         updateWave()
     }
 
+    private fun updateShortcutIcons() {
+        val active = MediaAppShortcuts.isPlaying(context, false)
+        pillPlay.setImageResource(if (active) R.drawable.ic_media_pause else R.drawable.ic_media_play)
+        pillPlay.contentDescription = if (active) "Pause music or Samsung video" else "Play music or Samsung video"
+        MediaAppShortcuts.updateButton(context, youtubeButton, true)
+    }
+
     private fun bindControls(e: Entry) {
         controls.removeAllViews()
         val ctl = controller
         if (floatingLock) {
-            pillPlay.setImageResource(R.drawable.ic_media_play)
-            pillPlay.contentDescription = "Resume background music or video"
-            pillPlay.setOnClickListener { MediaAppShortcuts.resumeLastPlayer(context) }
-            // Revalidate on tap; keep the button accessible even when an app
-            // publishes a resumable session after this view was bound.
+            updateShortcutIcons()
+            pillPlay.setOnClickListener {
+                MediaAppShortcuts.toggle(context, false)
+                postDelayed({ if (isAttachedToWindow) updateShortcutIcons() }, 350L)
+            }
             enable(pillPlay, true)
         }
         if (ctl == null) {

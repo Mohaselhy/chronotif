@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r23h-resume-slide-clear"
+                versionNameSuffix = "-custom-stage13x-r23i-recorder-swipe-media-toggle"
             }
             isMinifyEnabled = true
             isShrinkResources = true

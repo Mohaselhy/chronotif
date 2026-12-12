@@ -34,10 +34,14 @@ internal class RecorderPillView(context: Context, private val cb: CardCallbacks)
             setStroke(dp(1), 0x44FFFFFF)
         }
     }
+    private val swipeClear = SwipeClearPill(context, pill)
+
     init {
         orientation = VERTICAL
-        addView(pill, Ui.lp(-2, dp(36)).apply { gravity = Gravity.LEFT })
+        addView(swipeClear, Ui.lp(-1, dp(36)).apply { gravity = Gravity.LEFT })
     }
+
+    fun bindClear(dismissAll: (() -> Unit)?) = swipeClear.bind(dismissAll)
 
     fun bindIdle() {
         pill.removeAllViews()
@@ -109,10 +113,10 @@ internal class RecorderPillView(context: Context, private val cb: CardCallbacks)
     }
 
     fun hitsPill(x: Float, y: Float): Boolean {
-        if (!pill.isShown) return false
+        if (!swipeClear.isShown) return false
         val at = IntArray(2)
-        pill.getLocationOnScreen(at)
-        return x >= at[0] && x < at[0] + pill.width && y >= at[1] && y < at[1] + pill.height
+        swipeClear.getLocationOnScreen(at)
+        return x >= at[0] && x < at[0] + swipeClear.width && y >= at[1] && y < at[1] + swipeClear.height
     }
 
     companion object {
