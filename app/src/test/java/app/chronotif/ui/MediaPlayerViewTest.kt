@@ -55,7 +55,7 @@ class MediaPlayerViewTest {
         layout()
         org.junit.Assert.assertEquals(activity.dp(36), player.measuredHeight)
         assertFalse(player.floatingMediaExpanded)
-        org.junit.Assert.assertEquals(activity.dp(88), player.getChildAt(0).width)
+        org.junit.Assert.assertEquals(activity.dp(128), player.getChildAt(0).width)
         org.junit.Assert.assertEquals(width, player.getChildAt(0).right)
         player.getChildAt(0).performClick()
         assertFalse(player.floatingMediaExpanded)
@@ -94,6 +94,13 @@ class MediaPlayerViewTest {
         assertFalse(MediaRefinements.downwardSwipe(40f, 30f, 20f))
         assertFalse(MediaRefinements.downwardSwipe(0f, -40f, 20f))
         assertFalse(MediaRefinements.downwardSwipe(0f, 10f, 20f))
+        assertFalse(MediaRefinements.downwardSwipe(0f, 40f, MediaRefinements.MEDIA_DOWN_COMMIT_DP.toFloat()))
+        assertTrue(MediaRefinements.downwardSwipe(8f, 70f, MediaRefinements.MEDIA_DOWN_COMMIT_DP.toFloat()))
+        assertFalse(MediaRefinements.downwardSwipe(50f, 70f, MediaRefinements.MEDIA_DOWN_COMMIT_DP.toFloat()))
+        assertTrue(RecorderPillView.recorderAction("Pause"))
+        assertTrue(RecorderPillView.recorderAction("Stop recording"))
+        assertFalse(RecorderPillView.recorderAction("Start recording"))
+        assertFalse(RecorderPillView.recorderAction("Delete"))
     }
 
     @Test

@@ -68,6 +68,16 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private val mediaBar = LinearLayout(context)
     private val mediaBody = LinearLayout(context)
     private val pillGlyph = MediaPillGlyph(context)
+    private val pillPlay = ImageView(context).apply {
+        setImageResource(R.drawable.ic_media_play)
+        imageTintList = ColorStateList.valueOf(Color.WHITE)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        setPadding(dp(9), dp(9), dp(9), dp(9))
+        background = Ui.pressable(0, dp(18).toFloat(), 0x33FFFFFF)
+        contentDescription = context.getString(R.string.media_play)
+        isEnabled = false
+        alpha = .35f
+    }
     private var afterMediaCollapse: (() -> Unit)? = null
     private val mediaMorph = FloatingHeightMorph(this) { finishMediaCollapse() }
     private var mediaExpanded = false
@@ -145,12 +155,14 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             clipChildren = true
             mediaBar.orientation = HORIZONTAL
             mediaBar.gravity = Gravity.CENTER_VERTICAL
-            mediaBar.addView(pillGlyph, Ui.lp(-1, -1))
+            mediaBar.layoutDirection = LAYOUT_DIRECTION_LTR
+            mediaBar.addView(pillGlyph, LayoutParams(0, -1, 1f))
+            mediaBar.addView(pillPlay, Ui.lp(dp(40), -1))
             mediaBar.contentDescription = "Expand media player"
             mediaBar.setOnClickListener { toggleFloatingMedia() }
             // Keep the row full width for the existing bottom anchor, but only the
             // actual right-aligned capsule is visible and accepts media taps.
-            addView(mediaBar, Ui.lp(dp(88), dp(36)).apply { gravity = Gravity.RIGHT })
+            addView(mediaBar, Ui.lp(dp(128), dp(36)).apply { gravity = Gravity.RIGHT })
             mediaBody.orientation = VERTICAL
             mediaBody.gravity = Gravity.CENTER_HORIZONTAL
             mediaBody.setPadding(dp(14), 0, dp(14), dp(12))
@@ -282,7 +294,16 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 
     internal fun canStartMediaDownSwipe(event: MotionEvent): Boolean =
         floatingLock && mediaExpanded && !mediaMorph.running && !swipe.inMotion &&
-            allowMediaMorph() && hitsFloatingMedia(event.rawX, event.rawY) && !touchesSeekBar(event)
+            allowMediaMorph() && hitsFloatingMedia(event.rawX, event.rawY) &&
+            !hitsMediaView(controls, event) && !hitsMediaView(seekRow, event)
+
+    private fun hitsMediaView(view: android.view.View, event: MotionEvent): Boolean {
+        if (!view.isShown || view.width <= 0 || view.height <= 0) return false
+        val at = IntArray(2)
+        view.getLocationOnScreen(at)
+        return event.rawX >= at[0] && event.rawX < at[0] + view.width &&
+            event.rawY >= at[1] && event.rawY < at[1] + view.height
+    }
 
     internal fun collapseFromMediaSwipe(): Boolean {
         if (!floatingLock || !mediaExpanded || mediaMorph.running || swipe.dismissing || !allowMediaMorph()) return false
@@ -321,7 +342,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         if (animate && allowMediaMorph()) mediaMorph.begin() else mediaMorph.cancel()
         mediaExpanded = value
         mediaBody.visibility = if (value) VISIBLE else GONE
-        mediaBar.layoutParams = Ui.lp(if (value) -1 else dp(88), dp(36)).apply { gravity = Gravity.RIGHT }
+        mediaBar.layoutParams = Ui.lp(if (value) -1 else dp(128), dp(36)).apply { gravity = Gravity.RIGHT }
+        pillPlay.visibility = if (value) GONE else VISIBLE
         pillGlyph.expanded = value
         mediaBar.contentDescription = if (value) "Collapse media player" else "Expand media player"
         updateMediaSurface()
@@ -552,6 +574,24 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private fun bindControls(e: Entry) {
         controls.removeAllViews()
         val ctl = controller
+        if (floatingLock) {
+            val state = playback
+            val isPlaying = playing()
+            val command = if (isPlaying) PlaybackState.ACTION_PAUSE else PlaybackState.ACTION_PLAY
+            val allowed = ctl != null && content?.redacted == false &&
+                (state?.actions ?: 0L) and (command or PlaybackState.ACTION_PLAY_PAUSE) != 0L
+            pillPlay.setImageResource(if (isPlaying) R.drawable.ic_media_pause else R.drawable.ic_media_play)
+            pillPlay.contentDescription = context.getString(if (isPlaying) R.string.media_pause else R.string.media_play)
+            pillPlay.setOnClickListener {
+                val live = controller ?: return@setOnClickListener
+                val action = if (playing()) PlaybackState.ACTION_PAUSE else PlaybackState.ACTION_PLAY
+                if (content?.redacted != false ||
+                    (playback?.actions ?: 0L) and (action or PlaybackState.ACTION_PLAY_PAUSE) == 0L)
+                    return@setOnClickListener
+                if (playing()) live.transportControls.pause() else live.transportControls.play()
+            }
+            enable(pillPlay, allowed)
+        }
         if (ctl == null) {
             // No session to drive: offer the notification's own actions, as icons.
             e.n.actions.orEmpty().take(5).forEachIndexed { i, a ->
@@ -800,11 +840,13 @@ private class MediaTimeSkipView(context: Context, private val forward: Boolean) 
         paint.style = Paint.Style.STROKE
         val saved = canvas.save()
         if (!forward) canvas.scale(-1f, 1f, x, y)
-        canvas.drawArc(x-r, y-r, x+r, y+r, -118f, 285f, false, paint)
+        // Clockwise arc ends at the top, tangent pointing right.
+        // Mirror the entire arrow for rewind, never the numeral.
+        canvas.drawArc(x-r, y-r, x+r, y+r, -48f, 318f, false, paint)
         arrow.reset()
-        arrow.moveTo(x-7*d, y-13*d)
-        arrow.lineTo(x-1*d, y-9*d)
-        arrow.lineTo(x-7*d, y-5*d)
+        arrow.moveTo(x-4*d, y-r-4*d)
+        arrow.lineTo(x, y-r)
+        arrow.lineTo(x-4*d, y-r+4*d)
         canvas.drawPath(arrow, paint)
         canvas.restoreToCount(saved)
         paint.style = Paint.Style.FILL
@@ -818,6 +860,9 @@ internal object MediaRefinements {
     fun relativePosition(position: Long, delta: Long, duration: Long): Long =
         (position.coerceIn(0L, duration.coerceAtLeast(0L)) + delta).coerceIn(0L, duration.coerceAtLeast(0L))
 
+    const val MEDIA_DOWN_COMMIT_DP = 64
+    const val MEDIA_DOWN_CLAIM_DP = 32
+
     fun downwardSwipe(dx: Float, dy: Float, threshold: Float): Boolean =
-        dy >= threshold && dy > abs(dx) * 1.5f
+        dy >= threshold && dy > abs(dx) * 1.8f
 }
