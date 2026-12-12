@@ -145,7 +145,7 @@ internal object MediaAppShortcuts {
                 LockPolicy.visibility(context, e) != LockPolicy.Vis.SHOW) continue
             val action = if (LockPolicy.playing(context, e)) MediaActionSignal.pauseAction(e.n, context)
                 else MediaActionSignal.playAction(e.n, context)
-            if (action != null && action.actionIntent != null &&
+            if (android.os.Build.VERSION.SDK_INT >= 31 && action != null && action.actionIntent != null &&
                 !action.actionIntent.isActivity && Act.canRunFloatingAction(context, e, action) &&
                 CardSource.Real.dispatchAction(context, e, action, showFailure = false) == Act.Sent.SENT) {
                 if (!youtube) lastPackage = e.pkg
