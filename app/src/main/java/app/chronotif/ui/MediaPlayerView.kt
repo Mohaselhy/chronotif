@@ -55,6 +55,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private val art = ImageView(context)
     private val artBox = FrameLayout(context)
     private val texts = LinearLayout(context)
+    private val sourceLabel = Ui.text(context, 12f, pal.textSecondary, lines = 1)
     private val badge = ImageView(context)
     private val title = Ui.text(context, 17f, pal.text, bold = true, lines = 1)
     private val artist = Ui.text(context, 14f, pal.textSecondary, lines = 1)
@@ -95,6 +96,11 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private var sessionControlsBuilt = false
     private var fallbackNotification: android.app.Notification? = null
     internal val floatingMediaExpanded get() = mediaExpanded
+    internal val mediaHeightChanging get() = mediaMorph.running || mediaClosing
+    private var mediaPages: List<Pair<Entry, Content>> = emptyList()
+    private var manualMediaKey: String? = null
+    internal val canSwitchFloatingPlayer get() = floatingLock && mediaExpanded && !mediaHeightChanging &&
+        mediaPages.size > 1 && content?.redacted == false
     internal val usesFullMediaViewport get() = floatingLock && (mediaExpanded || mediaMorph.running)
 
     /**
@@ -210,6 +216,9 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             title.setHorizontallyScrolling(false)
             artist.setHorizontallyScrolling(false)
             texts.gravity = Gravity.CENTER_HORIZONTAL
+            sourceLabel.gravity = Gravity.CENTER
+            sourceLabel.visibility = GONE
+            texts.addView(sourceLabel, Ui.lp().apply { topMargin = dp(4) })
             body.addView(artBox, Ui.lp(artworkSize, artworkSize).apply { gravity = Gravity.CENTER_HORIZONTAL })
             body.addView(texts, Ui.lp().apply { topMargin = dp(8) })
         } else {
@@ -399,7 +408,10 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     }
 
     private fun applyMediaExpanded(value: Boolean, animate: Boolean) {
-        if (animate && allowMediaMorph()) mediaMorph.begin() else mediaMorph.cancel()
+        if (animate && allowMediaMorph()) {
+            (parent as? FloatingPileRows)?.beginMediaReflow(this)
+            mediaMorph.begin()
+        } else mediaMorph.cancel()
         mediaExpanded = value
         mediaBody.visibility = if (value) VISIBLE else GONE
         actionPills.setExpandedMedia(value)
@@ -481,6 +493,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         }
         title.setTextColor(fg)
         artist.setTextColor(secondary)
+        sourceLabel.setTextColor(secondary)
         elapsed.setTextColor(secondary)
         total.setTextColor(secondary)
         val chip = if (glass || FloatingGlass.backgroundRgb() != null) FloatingGlass.chip(fg) else pal.chip
@@ -536,10 +549,50 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             event.rawY >= screen[1] && event.rawY < screen[1] + seek.height
     }
 
-    fun bind(e: Entry, c: Content) {
+    /** Keep the manually selected app through notification refreshes.
+     * All pages come from the already lock-policy-filtered list. */
+    internal fun bindFloatingPlayers(defaultEntry: Entry, defaultContent: Content,
+        pages: List<Pair<Entry, Content>>) {
+        mediaPages = pages.filter { !it.second.redacted }
+            .distinctBy { it.first.pkg }.sortedBy { it.first.pkg }
+        val preferred = mediaPages.firstOrNull { it.first.key == manualMediaKey }
+            ?: mediaPages.firstOrNull { mediaExpanded && it.first.key == entry?.key }
+        if (mediaPages.none { it.first.key == manualMediaKey }) manualMediaKey = null
+        val chosen = preferred ?: (defaultEntry to defaultContent)
+        bind(chosen.first, chosen.second, preserveExpanded = preferred != null)
+        updateSourceLabel()
+    }
+
+    internal fun switchFloatingPlayer(direction: Int): Boolean {
+        if (!canSwitchFloatingPlayer || direction == 0) return false
+        val current = mediaPages.indexOfFirst { it.first.key == entry?.key }
+        if (current < 0) return false
+        val next = MediaRefinements.pageIndex(current, direction, mediaPages.size)
+        val (e, c) = mediaPages[next]
+        if (c.redacted || (!e.isSample &&
+                app.chronotif.LockPolicy.visibility(context, e) != app.chronotif.LockPolicy.Vis.SHOW)) return false
+        (parent as? FloatingPileRows)?.beginMediaReflow(this)
+        manualMediaKey = e.key
+        swipe.abort(this)
+        bind(e, c, preserveExpanded = true)
+        updateSourceLabel()
+        return true
+    }
+
+    private fun updateSourceLabel() {
+        if (!floatingLock) return
+        val index = mediaPages.indexOfFirst { it.first.key == entry?.key }
+        val visible = mediaPages.size > 1 && index >= 0 && content?.redacted == false
+        sourceLabel.visibility = if (visible) VISIBLE else GONE
+        if (visible) setMediaText(sourceLabel,
+            "${content?.appName?.toString().orEmpty()}  •  ${index + 1}/${mediaPages.size}")
+        else setMediaText(sourceLabel, "")
+    }
+
+    fun bind(e: Entry, c: Content, preserveExpanded: Boolean = false) {
         if (entry?.key != e.key) {
             swipe.reset(this)
-            collapseFloatingMedia()
+            if (!preserveExpanded || c.redacted || content?.redacted != false) collapseFloatingMedia()
         }
         if (floatingLock && c.redacted && content?.redacted != true) collapseFloatingMedia()
         if (entry?.n !== e.n) playSignal = null
@@ -953,6 +1006,13 @@ internal object MediaRefinements {
     fun relativePosition(position: Long, delta: Long, duration: Long): Long =
         (position.coerceIn(0L, duration.coerceAtLeast(0L)) + delta).coerceIn(0L, duration.coerceAtLeast(0L))
 
+    fun pageIndex(current: Int, direction: Int, count: Int): Int =
+        if (count <= 0) 0 else ((current + (if (direction < 0) -1 else 1)) % count + count) % count
+
+    fun sidewaysSwipe(dx: Float, dy: Float, threshold: Float): Boolean =
+        abs(dx) >= threshold && abs(dx) > abs(dy) * 1.5f
+
+    const val MEDIA_SIDE_COMMIT_DP = 48
     const val MEDIA_DOWN_COMMIT_DP = 64
     const val MEDIA_DOWN_CLAIM_DP = 32
 

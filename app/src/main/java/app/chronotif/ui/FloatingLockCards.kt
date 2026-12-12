@@ -450,6 +450,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var mediaDownX = 0f
         private var mediaDownY = 0f
         private var mediaDownClaimed = false
+        private var mediaSideClaimed = false
         private var readingGesture = false
         private var readingBody: CardDetailScroll? = null
         private var headerDrag = false
@@ -914,6 +915,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     mediaDownClaimed = false
+                    mediaSideClaimed = false
                     mediaDownTarget = null
                     val rows = getChildAt(0) as? LinearLayout ?: return false
                     for (i in 0 until rows.childCount) {
@@ -932,17 +934,21 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     val dx = e.rawX - mediaDownX
                     val dy = e.rawY - mediaDownY
                     val up = e.actionMasked == MotionEvent.ACTION_UP
-                    if (!mediaDownClaimed && abs(dx) > slop && abs(dx) >= abs(dy)) {
+                    val side = player.canSwitchFloatingPlayer &&
+                        MediaRefinements.sidewaysSwipe(dx, dy, slop)
+                    if (!mediaDownClaimed && !side && abs(dx) > slop && abs(dx) >= abs(dy)) {
                         mediaDownTarget = null
                         return false
                     }
                     if (!mediaDownClaimed && player.isAttachedToWindow && player.floatingMediaExpanded &&
-                        MediaRefinements.downwardSwipe(dx, dy, maxOf(slop, dp(MediaRefinements.MEDIA_DOWN_CLAIM_DP).toFloat()))) {
+                        (side || MediaRefinements.downwardSwipe(dx, dy,
+                            maxOf(slop, dp(MediaRefinements.MEDIA_DOWN_CLAIM_DP).toFloat())))) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
                         super.dispatchTouchEvent(cancel)
                         cancel.recycle()
                         mediaDownClaimed = true
+                        mediaSideClaimed = side
                         collapsedTouch = false
                         single = false
                         mediaCancelled = true
@@ -953,10 +959,17 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         if (up) {
                             mediaDownTarget = null
                             mediaDownClaimed = false
-                            // Commit only on release after a deliberate 64dp downward drag.
-                            if (player.isAttachedToWindow && player.floatingMediaExpanded &&
-                                MediaRefinements.downwardSwipe(dx, dy, maxOf(slop, dp(MediaRefinements.MEDIA_DOWN_COMMIT_DP).toFloat())))
-                                player.collapseFromMediaSwipe()
+                            val sideways = mediaSideClaimed
+                            mediaSideClaimed = false
+                            if (player.isAttachedToWindow && player.floatingMediaExpanded) {
+                                if (sideways) {
+                                    if (MediaRefinements.sidewaysSwipe(dx, dy,
+                                            maxOf(slop, dp(MediaRefinements.MEDIA_SIDE_COMMIT_DP).toFloat())))
+                                        player.switchFloatingPlayer(if (dx < 0f) 1 else -1)
+                                } else if (MediaRefinements.downwardSwipe(dx, dy,
+                                        maxOf(slop, dp(MediaRefinements.MEDIA_DOWN_COMMIT_DP).toFloat())))
+                                    player.collapseFromMediaSwipe()
+                            }
                         }
                         return true
                     }
@@ -966,6 +979,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     val claimed = mediaDownClaimed
                     mediaDownTarget = null
                     mediaDownClaimed = false
+                    mediaSideClaimed = false
                     return claimed
                 }
             }
