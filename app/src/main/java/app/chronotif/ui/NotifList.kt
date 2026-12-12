@@ -333,8 +333,24 @@ class NotifList(
             rows += Row.drawn("c:${e.key}", { CardView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { !floatingMotionSuspended }) }, look, ::drawCard)
         }
 
+        val recorderShown = floatingLock && source === CardSource.Real && RecorderPillView.shortcutAvailable(ctx)
+        val recorderEntry = if (recorderShown) all.firstOrNull { e ->
+            vis[e.key] == LockPolicy.Vis.SHOW && RecorderPillView.eligible(e)
+        } else null
+        val clearableOrdinary = all.filter { it.kind == Kind.NOTIFICATION && it.clearable }
+        val clearAction: (() -> Unit)? = if (floatingLock && source === CardSource.Real && clearableOrdinary.isNotEmpty()) {
+            {
+                if (LockPolicy.allowsFloatingCards(ctx)) {
+                    val keys = clearableOrdinary.mapTo(HashSet()) { it.key }
+                    val live = source.visible().filter { it.key in keys && it.kind == Kind.NOTIFICATION &&
+                        it.clearable && LockPolicy.visibility(ctx, it) != LockPolicy.Vis.HIDE }
+                    if (live.isNotEmpty()) dismissAll(live)
+                }
+            }
+        } else null
+
         fun player(e: Entry) {
-            rows += Row("mp:${e.key}", {
+            rows += Row(if (floatingLock) "mp:active" else "mp:${e.key}", {
                 MediaPlayerView(ctx, this, floatingLock = floatingLock,
                     availableMediaHeight = { player ->
                         val viewport = container.parent as? android.widget.ScrollView
@@ -349,6 +365,7 @@ class NotifList(
             }) { v ->
                 v as MediaPlayerView
                 v.bind(e, contentOf(e, redacted(e)))
+                if (floatingLock) v.bindFloatingPills(recorderShown, recorderEntry, clearAction)
                 if (e.key !in pendingDismiss) v.swipe.reset(v)
                 v.layoutParams = gap(8)
             }
@@ -372,17 +389,17 @@ class NotifList(
         }
         // This preference affects only the floating lock list, folded and expanded.
         // Do not dismiss a notification, stop playback or change the regular panel.
-        if (!floatingLock || Prefs.floatingLockMedia) s.media.forEach { player(it) }
-
-        // The idle shortcut does not infer or reveal a hidden recording.
-        // Use one stable row key across idle and active states.
-        if (floatingLock && source === CardSource.Real && RecorderPillView.shortcutAvailable(ctx)) {
-            val recording = all.firstOrNull { e -> vis[e.key] == LockPolicy.Vis.SHOW &&
-                RecorderPillView.eligible(e) }
-            rows += Row("ap:recorder", { RecorderPillView(ctx, this) }) { v ->
-                v as RecorderPillView
-                if (recording == null) v.bindIdle() else v.bind(recording, contentOf(recording, false))
-                v.layoutParams = gap(4)
+        if (!floatingLock) s.media.forEach { player(it) }
+        else {
+            val candidates = if (Prefs.floatingLockMedia) s.media else emptyList()
+            val selected = candidates.firstOrNull { !redacted(it) && LockPolicy.playing(ctx, it) }
+                ?: candidates.firstOrNull { !redacted(it) } ?: candidates.firstOrNull()
+            if (selected != null) player(selected)
+            else if (recorderShown || clearAction != null) {
+                rows += Row("ap:recorder", { FloatingActionPills(ctx, this) }) { v ->
+                    (v as FloatingActionPills).bind(recorderShown, recorderEntry, clearAction)
+                    v.layoutParams = gap(8)
+                }
             }
         }
         // On the lock screen, the clock's room: the rest of the list unfolds from the Pile below it.

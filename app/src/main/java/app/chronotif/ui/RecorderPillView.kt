@@ -84,13 +84,19 @@ internal class RecorderPillView(context: Context, private val cb: CardCallbacks)
         } else {
             for ((index, action) in actions) {
                 val label = action.title?.toString().orEmpty()
-                pill.addView(Ui.text(context, 12f, Color.WHITE, lines = 1).apply {
-                    text = label
+                val normalized = label.trim().lowercase(java.util.Locale.ROOT)
+                val glyph = when (normalized) {
+                    "pause", "pause recording", "إيقاف مؤقت" -> "Ⅱ"
+                    "resume", "resume recording", "استئناف" -> "▶"
+                    else -> "■"
+                }
+                pill.addView(Ui.text(context, 14f, Color.WHITE, lines = 1).apply {
+                    text = glyph
                     gravity = Gravity.CENTER
                     setPadding(dp(6), 0, dp(6), 0)
                     contentDescription = label
                     setOnClickListener { cb.onAction(e, e.key, index) }
-                }, Ui.lp(-2, -1))
+                }, Ui.lp(dp(32), -1))
             }
         }
     }
