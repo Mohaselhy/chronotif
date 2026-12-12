@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r23l-count-banner"
+                versionNameSuffix = "-custom-stage13x-r23m-fixed-pill"
             }
             isMinifyEnabled = true
             isShrinkResources = true

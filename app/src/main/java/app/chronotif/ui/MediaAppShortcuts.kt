@@ -252,11 +252,10 @@ internal object MediaAppShortcuts {
                     if (done || generation != attempt) return
                     val b = browser ?: return
                     if (!videoAllowed(context, component.packageName)) { finish(false); return }
-                    // Require an explicitly confirmed recent root, not an arbitrary
-                    // library item. A rejected or generic root cannot start playback.
-                    if (b.extras?.getBoolean(MediaBrowserService.BrowserRoot.EXTRA_RECENT) != true) {
-                        next(); return
-                    }
+                    // EXTRA_RECENT is a client root hint. Android's documented
+                    // service contract does not require echoing it in root extras.
+                    // Only accept a single playable recent item and let the
+                    // player's own onPlay callback decide how to resume.
                     val subscribed = runCatching {
                         b.subscribe(b.root, object : MediaBrowser.SubscriptionCallback() {
                             override fun onChildrenLoaded(parentId: String, children: MutableList<MediaBrowser.MediaItem>) {
@@ -278,7 +277,15 @@ internal object MediaAppShortcuts {
                                 if (sent) {
                                     // Give the player time to receive the command before unbinding.
                                     handler.removeCallbacksAndMessages(null)
-                                    handler.postDelayed({ finish(true) }, 1000L)
+                                    handler.postDelayed({
+                                        val observed = sessions(context, Target.VIDEO).any {
+                                            it.packageName == component.packageName && playing(state(it))
+                                        }
+                                        val stillPlaying = runCatching {
+                                            playing(state(MediaController(context, b.sessionToken)))
+                                        }.getOrDefault(false)
+                                        finish(observed || stillPlaying)
+                                    }, 1800L)
                                 } else next()
                             }
 
@@ -330,7 +337,7 @@ internal object MediaAppShortcuts {
     fun button(context: Context, kind: Target): ImageView =
         ImageView(context).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
-            val padding = context.dp(7)
+            val padding = context.dp(12)
             setPadding(padding, padding, padding, padding)
             setImageResource(R.drawable.ic_media_play)
             contentDescription = "Play or pause " + label(kind)
