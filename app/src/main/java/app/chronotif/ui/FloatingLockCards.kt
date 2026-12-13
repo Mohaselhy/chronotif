@@ -19,6 +19,9 @@ import android.view.ViewConfiguration
 import app.chronotif.Prefs
 import android.view.WindowManager
 import android.widget.LinearLayout
+import android.widget.FrameLayout
+import android.animation.ValueAnimator
+import android.view.ViewTreeObserver
 import android.widget.Toast
 import app.chronotif.CardSource
 import app.chronotif.FingerprintSensor
@@ -52,6 +55,118 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private var mediaAfterFold: MediaPlayerView? = null
     private var mediaStackPending = false
 
+    // The compact stack window never grows or contracts for the expanded
+    // player. A second, exactly bounded window is present only while open.
+    private class MediaPopup(val owner: MediaPlayerView, val player: MediaPlayerView,
+        val root: MediaPopupFrame, val anchorBottom: Int, val observer: ViewTreeObserver) {
+        var closing = false
+        var guard: ViewTreeObserver.OnPreDrawListener? = null
+        val closed = ArrayList<() -> Unit>()
+    }
+    private var mediaPopup: MediaPopup? = null
+    private val mediaAnchorLocation = IntArray(2)
+
+    private fun showSeparateMedia(owner: MediaPlayerView): Boolean {
+        if (!allowed() || folding || owner.parent !== rowsView || !owner.isShown || owner.width <= 0) return false
+        if (mediaPopup != null) return mediaPopup?.owner === owner
+        val g = activeGeometry ?: return false
+        val host = panel ?: return false
+        owner.getLocationOnScreen(mediaAnchorLocation)
+        val bottom = mediaAnchorLocation[1] + owner.height
+        // The compact row must be completely visible. Never put a window
+        // over the reserved status/fingerprint regions or outside the host.
+        host.getLocationOnScreen(mediaAnchorLocation)
+        if (bottom - owner.height < maxOf(g.top, mediaAnchorLocation[1]) ||
+                bottom > minOf(g.bottom, mediaAnchorLocation[1] + host.height)) return false
+        val player = owner.createSeparateMedia(owner.width, bottom - g.top) ?: return false
+        val height = player.measuredHeight
+        val top = MediaPopupGeometry.top(g.top, g.bottom, bottom, height) ?: return false
+        val root = MediaPopupFrame(context, player)
+        val p = params(owner.width, height, top, "Chronotif expanded media player")
+        val popup = MediaPopup(owner, player, root, bottom, host.viewTreeObserver)
+        player.closeSeparateMedia = { animate, done -> closeMediaPopup(animate, done) }
+        try {
+            // Reuse the existing authorized overlay type and flags, without
+            // a larger touchable region, new permissions or any keyguard changes.
+            player.alpha = 0f
+            player.translationY = service.dp(10).toFloat()
+            wm.addView(root, p)
+            mediaPopup = popup
+            owner.visibility = View.INVISIBLE
+            val guard = ViewTreeObserver.OnPreDrawListener {
+                if (mediaPopup === popup) {
+                    if (!allowed() || owner.parent !== rowsView || !owner.isAttachedToWindow) {
+                        closeMediaPopup(false)
+                    } else {
+                        owner.getLocationOnScreen(mediaAnchorLocation)
+                        if (mediaAnchorLocation[1] + owner.height != popup.anchorBottom)
+                            closeMediaPopup(false)
+                    }
+                }
+                true
+            }
+            popup.guard = guard
+            popup.observer.addOnPreDrawListener(guard)
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                player.animate().alpha(1f).translationY(0f).setDuration(Motion.ms(240L))
+                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            } else {
+                player.alpha = 1f
+                player.translationY = 0f
+            }
+            return true
+        } catch (_: RuntimeException) {
+            if (mediaPopup === popup) closeMediaPopup(false)
+            else {
+                player.closeSeparateMedia = null
+                runCatching { wm.removeViewImmediate(root) }
+                owner.visibility = View.VISIBLE
+            }
+            return false
+        }
+    }
+
+    private fun syncMediaPopup() {
+        val popup = mediaPopup ?: return
+        if (!allowed() || popup.owner.parent !== rowsView ||
+                !popup.owner.syncSeparateMedia(popup.player)) {
+            closeMediaPopup(false)
+        }
+    }
+
+    private fun closeMediaPopup(animate: Boolean, done: () -> Unit = {}) {
+        val popup = mediaPopup ?: run { done(); return }
+        popup.closed += done
+        if (popup.closing && animate) return
+        popup.closing = true
+        popup.player.animate().withEndAction(null).cancel()
+        fun finish() {
+            if (mediaPopup !== popup) return
+            mediaPopup = null
+            popup.guard?.let { if (popup.observer.isAlive) popup.observer.removeOnPreDrawListener(it) }
+            popup.player.closeSeparateMedia = null
+            // Hide the independent surface before detaching; the already
+            // measured compact row returns at exactly its original coordinates.
+            popup.root.visibility = View.INVISIBLE
+            if (popup.owner.parent === rowsView) popup.owner.visibility = View.VISIBLE
+            runCatching { wm.removeViewImmediate(popup.root) }
+            val callbacks = popup.closed.toList()
+            popup.closed.clear()
+            main.post { callbacks.forEach { it() } }
+        }
+        if (!animate || !allowed() || !ValueAnimator.areAnimatorsEnabled() ||
+                !popup.root.isAttachedToWindow) {
+            finish()
+        } else {
+            // Fade only media; the notification stack itself never animates.
+            if (popup.owner.parent === rowsView) popup.owner.visibility = View.VISIBLE
+            popup.player.animate().alpha(0f).translationY(service.dp(10).toFloat())
+                .setDuration(Motion.ms(200L))
+                .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+                .withEndAction { finish() }.start()
+        }
+    }
+
     private fun compactSignature(): CompactSignature {
         val entries = source.visible().filterNot(NotifStore::isFloatingChargingHidden)
         val policy = LockPolicy.Snapshot(context)
@@ -74,6 +189,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 if (compactSignature != signature) panel?.transition?.invalidateCompactHeight()
                 compactSignature = signature
                 cards.render()
+                syncMediaPopup()
                 if (rowsView?.childCount == 0) closePanel()
             }
         } else hideAll()
@@ -197,6 +313,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         val cardBudget = (g.bottom - g.top - rows.paddingTop - rows.paddingBottom - service.dp(8)).coerceAtLeast(1)
         val cards = NotifList(this, rows, onLock = true, floatingLock = true,
             expandedCardMaxHeight = cardBudget, floatingMediaViewportHeight = g.bottom - g.top,
+            openSeparateFloatingMedia = ::showSeparateMedia,
             requestFloatingMediaRoom = { player ->
                 if (!expanded || folding || !allowed()) false
                 else {
@@ -247,6 +364,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
 
     private fun openMediaRow(): MediaPlayerView? {
+        mediaPopup?.let { return it.player }
         val rows = rowsView ?: return null
         return (0 until rows.childCount).asSequence().mapNotNull {
             rows.getChildAt(it) as? MediaPlayerView
@@ -291,6 +409,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // The initial programmatic expansion of a front app/conversation stack
         // belongs to this same hidden layout change. Never start a nested animation.
         if (folding) { change(); return }
+        if (mediaPopup != null) closeMediaPopup(false)
         folding = true
         foldIdleSince = android.os.SystemClock.uptimeMillis()
         foldTarget = opening
@@ -370,6 +489,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // Do not expose an intermediate wrap-content layout while tearing
         // down the last card's reserve and animation state.
         old?.visibility = View.INVISIBLE
+        closeMediaPopup(false)
         list?.stopFloatingMotion()
         list = null
         rowsView = null
@@ -418,6 +538,76 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // Leave the lock screen and its cards unchanged; no authentication prompt.
         Toast.makeText(service, R.string.floating_action_unavailable, Toast.LENGTH_SHORT).show()
     }
+    /** Owns only gestures within the fixed-size expanded media window.
+     * Do not steal transport or seek gestures from the live player. */
+    private class MediaPopupFrame(ctx: Context, private val player: MediaPlayerView) : FrameLayout(ctx) {
+        private val slop = ViewConfiguration.get(ctx).scaledTouchSlop.toFloat()
+        private var armed = false
+        private var claimed = 0
+        private var x = 0f
+        private var y = 0f
+        init {
+            addView(player, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            clipChildren = true
+            clipToPadding = true
+            isClickable = true
+        }
+
+        override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    claimed = 0
+                    armed = player.canStartMediaDownSwipe(e)
+                    x = e.rawX
+                    y = e.rawY
+                }
+                MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                    if (armed || claimed != 0) {
+                        val dx = e.rawX - x
+                        val dy = e.rawY - y
+                        if (claimed == 0) {
+                            val side = player.canSwitchFloatingPlayer &&
+                                MediaRefinements.sidewaysSwipe(dx, dy, slop)
+                            val down = MediaRefinements.downwardSwipe(dx, dy,
+                                maxOf(slop, context.dp(MediaRefinements.MEDIA_DOWN_CLAIM_DP).toFloat()))
+                            if (side || down) {
+                                val cancel = MotionEvent.obtain(e)
+                                cancel.action = MotionEvent.ACTION_CANCEL
+                                super.dispatchTouchEvent(cancel)
+                                cancel.recycle()
+                                player.swipe.abort(player)
+                                claimed = if (side) 1 else 2
+                            } else if (abs(dx) > slop && abs(dx) >= abs(dy)) armed = false
+                        }
+                        if (claimed != 0) {
+                            if (e.actionMasked == MotionEvent.ACTION_UP) {
+                                val action = claimed
+                                armed = false
+                                claimed = 0
+                                if (action == 1 && MediaRefinements.sidewaysSwipe(dx, dy,
+                                        maxOf(slop, context.dp(MediaRefinements.MEDIA_SIDE_COMMIT_DP).toFloat()))) {
+                                    player.switchFloatingPlayer(if (dx < 0) 1 else -1)
+                                } else if (action == 2 && MediaRefinements.downwardSwipe(dx, dy,
+                                        maxOf(slop, context.dp(MediaRefinements.MEDIA_DOWN_COMMIT_DP).toFloat()))) {
+                                    player.collapseFromMediaSwipe()
+                                }
+                            }
+                            return true
+                        }
+                        if (e.actionMasked == MotionEvent.ACTION_UP) armed = false
+                    }
+                }
+                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
+                    val consumed = claimed != 0
+                    armed = false
+                    claimed = 0
+                    if (consumed) return true
+                }
+            }
+            return super.dispatchTouchEvent(e)
+        }
+    }
+
     private class CardScroll(ctx: Context, private val maxHeight: Int, private val collapsedHeight: Int,
         private val expanded: () -> Boolean, private val open: (Boolean) -> Unit, private val close: () -> Unit,
         private val folding: () -> Boolean,
@@ -1202,4 +1392,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
     }
     private companion object { val WAKE_TOKEN = Any() }
+}
+
+/** Absolute bounds for the media-only window, independent of notification layout. */
+internal object MediaPopupGeometry {
+    fun top(safeTop: Int, safeBottom: Int, anchorBottom: Int, height: Int): Int? {
+        if (height <= 0 || anchorBottom > safeBottom || anchorBottom <= safeTop ||
+                height > anchorBottom - safeTop) return null
+        return anchorBottom - height
+    }
 }
