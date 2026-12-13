@@ -208,11 +208,19 @@ class FloatingCardAppearanceTest {
             FloatingCardAppearance.stackFaceColour(normal, true, 100))
     }
     @org.junit.Test
-    fun customInnerGroupColourAndFixedMediaAnchor() {
+    fun customInnerGroupColourAndMovingMediaGap() {
         val normal = 0x802F2F2F.toInt()
         org.junit.Assert.assertEquals(0x80204060.toInt(), FloatingCardAppearance.stackFaceColour(normal, true, 0, 0x204060))
         org.junit.Assert.assertEquals(normal, FloatingCardAppearance.stackFaceColour(normal, false, 40, 0x204060))
-        org.junit.Assert.assertEquals(360, FloatingCardGeometry.pinnedMediaTop(1000, 50, 850, 56, 8))
-        org.junit.Assert.assertEquals(230, FloatingCardGeometry.pinnedMediaTop(1000, 50, 350, 56, 8))
+        org.junit.Assert.assertEquals(22, FloatingCardAppearance.mediaCardGapExtra(2))
+        org.junit.Assert.assertEquals(22, FloatingCardAppearance.mediaCardGapExtra(10))
+        org.junit.Assert.assertEquals(0, FloatingCardAppearance.mediaCardGapExtra(1))
+        org.junit.Assert.assertEquals(0, FloatingCardAppearance.mediaCardGapExtra(0))
+        org.junit.Assert.assertEquals(listOf("h:earlier", "mp:active", "as:x", "c:y"),
+            FloatingCardAppearance.mediaAdjacentOrder(listOf("mp:active", "h:earlier", "as:x", "c:y")))
+        org.junit.Assert.assertEquals(listOf("ap:media", "c:x", "h:earlier", "as:y"),
+            FloatingCardAppearance.mediaAdjacentOrder(listOf("ap:media", "c:x", "h:earlier", "as:y")))
+        org.junit.Assert.assertEquals(listOf("h:running", "c:x"),
+            FloatingCardAppearance.mediaAdjacentOrder(listOf("h:running", "c:x")))
     }
 }

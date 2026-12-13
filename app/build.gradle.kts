@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r24b-fixed-pill-stack-colour"
+                versionNameSuffix = "-custom-stage13x-r24c-following-media-gap"
             }
             isMinifyEnabled = true
             isShrinkResources = true

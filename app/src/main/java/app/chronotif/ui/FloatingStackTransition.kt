@@ -412,6 +412,7 @@ internal class FloatingStackTransition(private val view: View,
             }
             child.visibility == View.VISIBLE && child.height > 0 && child.alpha == 1f &&
                 child.translationY == 0f && !swiping && child.tag != "pile:count" &&
+                child.tag != "pile:media-gap" &&
                 y < bottom && y + child.height > top
         }
     }
@@ -460,6 +461,13 @@ internal class FloatingStackTransition(private val view: View,
             return
         }
         val easing = DecelerateInterpolator(1.5f)
+        val media = visible.firstOrNull { it is MediaPlayerView || it is FloatingActionPills }
+        val mediaAnchor = media?.let { pill ->
+            val index = rows?.indexOfChild(pill) ?: -1
+            if (index < 0 || rows == null) null else
+                (index + 1 until rows.childCount).asSequence().map { rows.getChildAt(it) }
+                    .firstOrNull { (it is CardView || it is StackView) && it in visible }
+        }
         fun apply(fraction: Float) {
             for (row in movingRows) {
                 if (row.view.parent !== rows) continue
@@ -475,6 +483,13 @@ internal class FloatingStackTransition(private val view: View,
                 // The front stays opaque throughout. Secondary cards only soften,
                 // never make the entire window disappear.
                 row.view.alpha = FloatingCascadeTiming.opacity(travel, row.anchor)
+            }
+            // The media pill is part of the pile, not a delayed secondary
+            // card. Use the same translation as the adjacent first card.
+            if (media != null && mediaAnchor != null &&
+                media.parent === rows && mediaAnchor.parent === rows) {
+                media.translationY = mediaAnchor.translationY
+                media.alpha = 1f
             }
         }
         apply(0f)

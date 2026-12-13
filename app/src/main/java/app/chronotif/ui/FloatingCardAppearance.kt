@@ -84,6 +84,23 @@ internal object FloatingCardAppearance {
     /** Two restrained rear layers at most; a single card needs none. */
     const val OUTER_BADGE_SIZE = 18
     const val OUTER_BADGE_GAP = 4
+    fun mediaCardGapExtra(count: Int): Int =
+        if (showOuterCountBadge(count)) OUTER_BADGE_SIZE + OUTER_BADGE_GAP else 0
+
+    fun notificationFace(id: String): Boolean =
+        id.startsWith("c:") || id.startsWith("m:") ||
+            id.startsWith("as:") || id.startsWith("cs:")
+
+    /** Move the media row only if a leading label separates it from the
+     * first card; keep every non-media row in its original order. */
+    fun mediaAdjacentOrder(ids: List<String>): List<String> {
+        val media = ids.firstOrNull { it.startsWith("mp:") || it.startsWith("ap:") } ?: return ids
+        val first = ids.firstOrNull { notificationFace(it) } ?: return ids
+        val result = ids.toMutableList()
+        result.remove(media)
+        result.add(result.indexOf(first), media)
+        return result
+    }
     fun centerInk(center: Float, low: Int, high: Int): Float = center - (low + high) / 2f
     fun showOuterCountBadge(count: Int): Boolean = count > 1
     fun outerBadgeTextSize(count: Int): Float = when {
