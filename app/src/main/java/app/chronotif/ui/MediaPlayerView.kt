@@ -447,7 +447,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
                 revealAnimator = null
                 reveal = 1f
                 if (!value) {
-                    (parent as? FloatingPileRows)?.beginMediaReflow(this)
+                    (parent as? FloatingPileRows)?.beginMediaReflow(this@MediaPlayerView)
                     mediaClosing = false
                     applyMediaExpanded(false)
                 }
