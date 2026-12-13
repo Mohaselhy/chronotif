@@ -47,7 +47,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private var pinnedMedia: LinearLayout? = null
     private var pinnedMediaAdded = false
 
-    private fun hasContent() = rowsView?.childCount != 0 || (pinnedMedia?.childCount ?: 0) > 0
+    private var panelHiddenForEmptyRows = false
+    private fun hasContent() = (rowsView?.childCount ?: 0) > 0 || (pinnedMedia?.childCount ?: 0) > 0
 
     private fun pinnedTop(g: FloatingCardGeometry.Bounds): Int =
         FloatingCardGeometry.pinnedMediaTop(g.screenHeight, g.top, g.bottom,
@@ -77,7 +78,14 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             pinnedMediaAdded = false
             panel?.requestLayout()
         }
-        panel?.visibility = if ((rowsView?.childCount ?: 0) > 0) View.VISIBLE else View.INVISIBLE
+        // Do not steal visibility ownership from the active fold animation.
+        if (!folding) {
+            val empty = (rowsView?.childCount ?: 0) == 0
+            if (empty != panelHiddenForEmptyRows) {
+                panelHiddenForEmptyRows = empty
+                panel?.visibility = if (empty) View.INVISIBLE else View.VISIBLE
+            }
+        }
     }
 
     private fun mediaOwnerAttached(owner: MediaPlayerView): Boolean =
@@ -355,7 +363,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             { id -> list?.floatingGroupDragRows(id).orEmpty() },
             { id, commit -> list?.finishFloatingGroupDrag(id, commit) },
             { if (pinnedMediaAdded) (g.bottom - pinnedTop(g) - service.dp(FloatingActionPills.HEIGHT_DP + 8))
-                .coerceAtLeast(service.dp(72)) else null }).apply {
+                .coerceAtLeast(1) else null }).apply {
             setBackgroundColor(Color.TRANSPARENT)
             if (shadowGutter > 0) clipToPadding = false
             isVerticalScrollBarEnabled = false
@@ -549,6 +557,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         closeMediaPopup(false)
         if (pinnedMediaAdded) pinnedMedia?.let { runCatching { wm.removeViewImmediate(it) } }
         pinnedMediaAdded = false
+        panelHiddenForEmptyRows = false
         pinnedMedia = null
         list?.stopFloatingMotion()
         list = null

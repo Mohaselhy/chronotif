@@ -440,7 +440,7 @@ class NotifList(
                 // An unchanged layout parameter must not restart window measurement
                 // for each live playback notification update.
                 val lp = v.layoutParams as? LinearLayout.LayoutParams
-                if (lp == null || lp.topMargin != dp(8)) v.layoutParams = gap(8)
+                if (pinnedMediaContainer == null && (lp == null || lp.topMargin != dp(8))) v.layoutParams = gap(8)
             }
         }
 
@@ -480,7 +480,8 @@ class NotifList(
             else if (Prefs.floatingLockMedia && (clearAction != null || MediaAppShortcuts.available(ctx))) {
                 rows += Row("ap:media", { FloatingActionPills(ctx, this) }) { v ->
                     (v as FloatingActionPills).bind(clearAction)
-                    v.layoutParams = gap(8).apply { height = dp(FloatingActionPills.HEIGHT_DP) }
+                    if (pinnedMediaContainer == null)
+                        v.layoutParams = gap(8).apply { height = dp(FloatingActionPills.HEIGHT_DP) }
                 }
             }
         }
