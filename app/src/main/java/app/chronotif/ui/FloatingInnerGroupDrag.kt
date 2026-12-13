@@ -108,8 +108,11 @@ internal class FloatingInnerGroupDrag(
                     return v.height + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)
                 }
                 val count = group.count { it is CardView || it is StackView }
-                val collapsed = (front as? CardView)?.measureCollapsedGroupHeight(count)
-                    ?: front.height
+                val collapsed = when (front) {
+                    is CardView -> front.measureCollapsedGroupHeight(count)
+                    is StackView -> front.card.measureCollapsedGroupHeight(count)
+                    else -> front.height
+                }
                 // All live group row heights (including their actual margins),
                 // less the measured folded face and its normal row margin.
                 d.closeShrink = FloatingInnerGroupTiming.closeShrink(

@@ -840,6 +840,10 @@
     <string name="floating_samsung_variant_light">Light</string>
     <string name="floating_samsung_outline">Show card outline</string>
     <string name="floating_samsung_outline_desc">Show a thin grey outline on One UI notification cards and stack extensions.</string>
+    <string name="floating_notification_grouping">Notification grouping</string>
+    <string name="floating_group_chronological">Chronological</string>
+    <string name="floating_group_application">By application</string>
+    <string name="floating_notification_grouping_desc">Group floating notifications from the same app within each attention section, or keep the original chronological grouping.</string>
     <string name="floating_samsung_stack_colour">Stack background colour</string>
     <string name="floating_samsung_stack_darkness">Stack darkness</string>
     <string name="floating_samsung_stack_darkness_value">Stack darkness: %1$d%%</string>

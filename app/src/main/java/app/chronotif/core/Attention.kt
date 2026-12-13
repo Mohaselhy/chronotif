@@ -158,6 +158,19 @@ object Attention {
         return stacks
     }
 
+    /** Stable app buckets, in newest-first order of their first member.
+     * Null keys remain singletons. Callers keep attention sections separate. */
+    fun <T> groupByApp(cards: List<T>, app: (T) -> String?): List<List<T>> {
+        val groups = ArrayList<MutableList<T>>()
+        val indexed = HashMap<String, MutableList<T>>()
+        for (card in cards) {
+            val key = app(card)
+            if (key == null) groups += mutableListOf(card)
+            else indexed.getOrPut(key) { mutableListOf<T>().also { groups.add(it) } }.add(card)
+        }
+        return groups
+    }
+
     /**
      * Whether [item] arrived since the last check, for whatever announces arrivals (the lock-screen
      * view, the edge handle's count): a New card, or a Priority card that came in since. A Quiet app's

@@ -984,9 +984,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 val card = hitCard(this, e) ?: return false
                 if (card.groupToggle() == null || card.swipe.dismissing) return false
                 val tag = (card.parent as? StackView)?.tag as? String
-                groupOpenId = tag?.takeIf { it.startsWith("as:") || it.startsWith("cs:") }?.substring(3)
+                groupOpenId = if (card.groupCloseId != null) null else
+                    tag?.takeIf { it.startsWith("as:") || it.startsWith("cs:") }?.substring(3)
                 groupAtMainEdge = !canScrollVertically(-1) && isFirstCard(card)
-                if (groupOpenId == null && groupAtMainEdge && card.groupCloseOverride == null) return false
+                if (groupOpenId == null && groupAtMainEdge && card.groupCloseId == null) return false
                 groupSwipeTarget = card
                 groupSwipeIdentity = card.swipeIdentity()
                 groupSwipeX = e.rawX
