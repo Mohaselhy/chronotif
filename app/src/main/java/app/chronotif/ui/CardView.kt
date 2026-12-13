@@ -455,11 +455,17 @@ class CardView(context: Context, private val cb: CardCallbacks,
         if (keyChanged) swipe.reset(this, force = true)
 
         cardExpanded = expanded
-        if (this.style != style) {
-            this.style = style
-            val iconSize = dp(FloatingCardAppearance.floatingIconSize(inlineLockDetails,
-                when (style) { Style.FULL -> 36; Style.RECEDED -> 32; Style.COMPACT -> 28 }))
-            iconBox.layoutParams = (iconBox.layoutParams as LayoutParams).apply { width = iconSize; height = iconSize }
+        this.style = style
+        val samsung = inlineLockDetails && Prefs.floatingSamsungStyle
+        val iconSize = dp(FloatingCardAppearance.floatingIconSize(inlineLockDetails,
+            when (style) { Style.FULL -> 36; Style.RECEDED -> 32; Style.COMPACT -> 28 }, samsung))
+        val iconGap = dp(FloatingCardAppearance.floatingIconGap(samsung))
+        val iconLp = iconBox.layoutParams as LayoutParams
+        if (iconLp.width != iconSize || iconLp.height != iconSize || iconLp.marginEnd != iconGap) {
+            iconLp.width = iconSize
+            iconLp.height = iconSize
+            iconLp.marginEnd = iconGap
+            iconBox.layoutParams = iconLp
         }
         if (inlineLockDetails) {
             title.setTextColor(cardText(pal.text))
@@ -482,9 +488,13 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val collapsedFloating = inlineLockDetails && !expanded
         val hpad = dp(FloatingCardAppearance.previewPadding(true, collapsedFloating,
             if (inlineLockDetails) FloatingCardAppearance.padding(Prefs.floatingCardShape) else 14))
+        val startPad = dp(FloatingCardAppearance.floatingIconInset(samsung,
+            FloatingCardAppearance.previewPadding(true, collapsedFloating,
+                if (inlineLockDetails) FloatingCardAppearance.padding(Prefs.floatingCardShape) else 14)))
         val vpad = dp(FloatingCardAppearance.previewPadding(false, collapsedFloating,
             if (style == Style.FULL) 12 else 10))
-        if (paddingLeft != hpad || paddingTop != vpad) setPadding(hpad, vpad, hpad, vpad)
+        if (paddingStart != startPad || paddingEnd != hpad || paddingTop != vpad || paddingBottom != vpad)
+            setPaddingRelative(startPad, vpad, hpad, vpad)
         if (inlineLockDetails) {
             val minHeight = dp(FloatingCardAppearance.previewMinimumHeight(collapsedFloating))
             if (minimumHeight != minHeight) minimumHeight = minHeight

@@ -171,4 +171,14 @@ class FloatingCardAppearanceTest {
         assertTrue(FloatingCardAppearance.customRearRgb(0, 1) > FloatingCardAppearance.customRearRgb(0, 0))
     }
     @Test fun pillHasExtraPadding() { assertTrue(FloatingCardAppearance.padding(2) > FloatingCardAppearance.padding(0)) }
+    @org.junit.Test
+    fun samsungIconsMatchNativeInsetAndPreserveOtherStyles() {
+        org.junit.Assert.assertEquals(44, FloatingCardAppearance.floatingIconSize(true, 36, true))
+        org.junit.Assert.assertEquals(42, FloatingCardAppearance.floatingIconSize(true, 36, false))
+        org.junit.Assert.assertEquals(36, FloatingCardAppearance.floatingIconSize(false, 36, false))
+        org.junit.Assert.assertEquals(14, FloatingCardAppearance.floatingIconInset(true, 22))
+        org.junit.Assert.assertEquals(22, FloatingCardAppearance.floatingIconInset(false, 22))
+        org.junit.Assert.assertEquals(14, FloatingCardAppearance.floatingIconGap(true))
+        org.junit.Assert.assertEquals(12, FloatingCardAppearance.floatingIconGap(false))
+    }
 }
