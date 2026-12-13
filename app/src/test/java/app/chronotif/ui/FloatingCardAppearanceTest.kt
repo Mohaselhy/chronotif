@@ -251,6 +251,20 @@ class FloatingCardAppearanceTest {
         org.junit.Assert.assertFalse(FloatingInnerGroupTiming.keepOpen(true, true))
     }
     @org.junit.Test
+    fun centerCollapseZonesAndDownwardOpen() {
+        for (width in listOf(100f, 360f, 720f)) {
+            org.junit.Assert.assertFalse(FloatingInnerGroupTiming.centerSwipe(width * 0.2f, width))
+            org.junit.Assert.assertTrue(FloatingInnerGroupTiming.centerSwipe(width * 0.25f, width))
+            org.junit.Assert.assertTrue(FloatingInnerGroupTiming.centerSwipe(width * 0.5f, width))
+            org.junit.Assert.assertTrue(FloatingInnerGroupTiming.centerSwipe(width * 0.75f, width))
+            org.junit.Assert.assertFalse(FloatingInnerGroupTiming.centerSwipe(width * 0.8f, width))
+        }
+        org.junit.Assert.assertFalse(FloatingInnerGroupTiming.centerSwipe(0f, 0f))
+        org.junit.Assert.assertEquals(1, FloatingInnerGroupTiming.openDownDirection(32f, 3f, 12f))
+        org.junit.Assert.assertEquals(0, FloatingInnerGroupTiming.openDownDirection(-32f, 3f, 12f))
+        org.junit.Assert.assertEquals(0, FloatingInnerGroupTiming.openDownDirection(32f, 30f, 12f))
+    }
+    @org.junit.Test
     fun everyOpenGroupCardCanOwnClosingSwipe() {
         org.junit.Assert.assertEquals(listOf("c:a", "m:b", "cs:c", "as:d", "c:e"),
             FloatingGroupDisclosure.swipeMembers(listOf("sh:x", "c:a", "m:b", "cs:c", "as:d", "c:e", "mp:active", "pile:media-gap")))
