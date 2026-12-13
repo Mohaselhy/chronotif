@@ -40,6 +40,7 @@ internal class FloatingStackTransition(private val view: View,
         val change: (Boolean) -> Unit, val finished: () -> Unit) {
         var full = 0
         var distance = 0f
+        var previousInput = 0f
         var progress = 0f
         var release: Boolean? = null
         var animator: ValueAnimator? = null
@@ -90,7 +91,12 @@ internal class FloatingStackTransition(private val view: View,
     fun updateDrag(distance: Float) {
         val session = drag ?: return
         if (session.settling || !session.valid()) return
-        session.distance = distance
+        // A closing drag can overshoot its compact endpoint. Discard that
+        // extra travel so reversing immediately reopens the live viewport.
+        session.distance = if (session.opening) distance else
+            FloatingCascadeTiming.reversibleTravel(session.distance, session.previousInput,
+                distance, (session.full - session.compact).toFloat())
+        session.previousInput = distance
         applyDragDistance(session)
     }
 
@@ -559,7 +565,42 @@ internal object FloatingRunningSection {
 }
 
 /** Delays are capped so a crowded viewport never makes the transition excessively long. */
+internal class FloatingCollapseIntent {
+    var accepted = false
+        private set
+    private var extreme = 0f
+    private var reversed = false
+
+    fun reset(travel: Float, qualifies: Boolean) {
+        accepted = qualifies
+        extreme = travel
+        reversed = false
+    }
+
+    fun update(travel: Float, qualifies: Boolean, reversal: Float, slop: Float): Boolean {
+        if (accepted) {
+            extreme = maxOf(extreme, travel)
+            if (extreme - travel >= reversal || travel <= slop) {
+                accepted = false
+                reversed = true
+                extreme = travel
+            }
+        } else {
+            extreme = minOf(extreme, travel)
+            if (qualifies && (!reversed || travel - extreme >= reversal)) {
+                accepted = true
+                extreme = travel
+            }
+        }
+        return accepted
+    }
+}
+
 internal object FloatingCascadeTiming {
+    fun reversibleTravel(previous: Float, previousInput: Float, input: Float, maximum: Float): Float =
+        (previous + input.coerceAtLeast(0f) - previousInput.coerceAtLeast(0f))
+            .coerceIn(0f, maximum.coerceAtLeast(0f))
+
     fun previewSpace(faceBottom: Int, limitBottom: Int): Boolean = faceBottom < limitBottom
 
     fun previewReady(target: Int, viewport: Int, lead: Int): Boolean =
