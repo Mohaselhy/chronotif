@@ -259,6 +259,13 @@ internal class FloatingInnerGroupDrag(
 }
 
 internal object FloatingInnerGroupTiming {
+    // Center half is the explicit close affordance; the outer quarters scroll.
+    fun centerSwipe(localX: Float, width: Float): Boolean =
+        width > 0f && localX >= width * 0.25f && localX <= width * 0.75f
+
+    fun openDownDirection(dy: Float, dx: Float, slop: Float): Int =
+        if (dy >= slop && dy > abs(dx) * 1.5f) 1 else 0
+
     // At the main collapse edge, a downward pull still belongs to the outer
     // pile. An upward pull opens the individual closed group.
     fun direction(dy: Float, dx: Float, slop: Float, mainEdge: Boolean): Int {
