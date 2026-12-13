@@ -237,4 +237,17 @@ class FloatingCardAppearanceTest {
         org.junit.Assert.assertEquals(listOf("h:running", "c:x"),
             FloatingCardAppearance.mediaAdjacentOrder(listOf("h:running", "c:x")))
     }
+    @org.junit.Test
+    fun upwardGroupCollapseDirectionAndSharedTravel() {
+        org.junit.Assert.assertEquals(-1, FloatingInnerGroupTiming.closeDirection(-32f, 3f, 12f))
+        org.junit.Assert.assertEquals(0, FloatingInnerGroupTiming.closeDirection(32f, 3f, 12f))
+        org.junit.Assert.assertEquals(0, FloatingInnerGroupTiming.closeDirection(-20f, 30f, 12f))
+        org.junit.Assert.assertEquals(0, FloatingInnerGroupTiming.closeDirection(-8f, 0f, 12f))
+        val shrink = FloatingInnerGroupTiming.closeShrink(400f, 100f)
+        org.junit.Assert.assertEquals(300f, shrink, 0.001f)
+        org.junit.Assert.assertEquals(0.5f, FloatingInnerGroupTiming.progress(150f, shrink), 0.001f)
+        org.junit.Assert.assertEquals(0f, FloatingInnerGroupTiming.closeShrink(100f, 120f), 0.001f)
+        org.junit.Assert.assertTrue(FloatingInnerGroupTiming.keepOpen(true, false))
+        org.junit.Assert.assertFalse(FloatingInnerGroupTiming.keepOpen(true, true))
+    }
 }

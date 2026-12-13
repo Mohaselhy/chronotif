@@ -29,6 +29,8 @@ internal class FloatingInnerGroupDrag(
         var distance = 0f
         var fraction = 0f
         var extent = 0f
+        var closeShrink = 0f
+        var closeLead = 0f
         var settling = false
         var animator: ValueAnimator? = null
         var drawn = false
@@ -99,6 +101,23 @@ internal class FloatingInnerGroupDrag(
                 abs(top(it) - it.translationY - d.anchor)
             } ?: 0f
             d.extent = travel.coerceIn(viewport.dp(72).toFloat(), viewport.dp(220).toFloat())
+            if (d.closing && front != null) {
+                val header = group.firstOrNull { it.tag == "sh:${d.id}" }
+                fun extent(v: View): Int {
+                    val lp = v.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+                    return v.height + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)
+                }
+                val count = group.count { it is CardView || it is StackView }
+                val collapsed = (front as? CardView)?.measureCollapsedGroupHeight(count)
+                    ?: front.height
+                // All live group row heights (including their actual margins),
+                // less the measured folded face and its normal row margin.
+                d.closeShrink = FloatingInnerGroupTiming.closeShrink(
+                    group.sumOf { extent(it) }.toFloat(),
+                    (collapsed + viewport.dp(8)).toFloat())
+                d.closeLead = header?.let { extent(it).toFloat() } ?: 0f
+                d.extent = d.closeShrink.coerceAtLeast(1f)
+            }
         }
         if (!d.settling) d.fraction = FloatingInnerGroupTiming.progress(d.distance, d.extent)
         if (d.closing) {
@@ -132,34 +151,45 @@ internal class FloatingInnerGroupDrag(
         }
     }
 
-    /** Keep the original group layout while the live rows converge into the
-     * compact face. The front travels downward with the pull, secondary cards
-     * slide behind it, and unrelated rows are not transformed. */
+    /** Upward collapse uses a single progress clock: the secondary cards
+     * converge on the folded face, and lower live rows rise simultaneously.
+     * No repeated layout or notification snapshots during MOVE. */
     private fun applyClosing(d: Drag, group: List<View>, front: View?) {
         val face = front ?: return
+        val rows = viewport.getChildAt(0) as? FloatingPileRows ?: return
         val p = d.fraction.coerceIn(0f, 1f)
-        val viewportBottom = top(viewport) + viewport.height
-        val naturalFront = top(face) - face.translationY
-        val groupBottom = group.filter { it.height > 0 }.maxOfOrNull {
-            top(it) - it.translationY + it.height
-        } ?: (naturalFront + face.height)
-        val landing = FloatingInnerGroupTiming.closeLanding(naturalFront, face.height.toFloat(),
-            groupBottom, viewportBottom)
+        val groupSet = group.toHashSet()
+        val last = group.maxOfOrNull { rows.indexOfChild(it) } ?: return
+        val header = group.firstOrNull { it.tag == "sh:${d.id}" }
+        val headerIndex = header?.let { rows.indexOfChild(it) } ?: -1
+        val frontIndex = rows.indexOfChild(face)
+        val landing = top(face) - face.translationY - d.closeLead
         var member = 0
-        for (child in group) {
+        for (i in 0 until rows.childCount) {
+            val child = rows.getChildAt(i)
             if (!child.isShown || child.height <= 0) continue
+            val isMember = child in groupSet
+            val below = i > last
+            // If a leading group header precedes the media row, remove that
+            // header's space from the pill and spacer as well, preserving gap.
+            val between = headerIndex >= 0 && i > headerIndex && i < frontIndex && !isMember
+            if (!isMember && !below && !between) continue
             val prior = d.old[child]
+            if (!isMember && prior == null) continue
             val state = d.touched.getOrPut(child) {
                 MotionRow(prior?.alpha ?: child.alpha, prior?.z ?: child.translationZ)
             }
             val natural = top(child) - child.translationY
             val isFront = child === face
-            val header = child.tag == "sh:${d.id}"
-            val target = if (header) landing - child.height
-                else landing + viewport.dp((member++).coerceAtMost(2) * 2)
-            child.translationY = (target - natural).coerceIn(-viewport.height.toFloat(),
-                viewport.height.toFloat()) * p
-            child.alpha = if (isFront) state.baselineAlpha else state.baselineAlpha * (1f - p)
+            val shift = when {
+                below -> -d.closeShrink
+                between -> -d.closeLead
+                child === header -> -child.height.toFloat()
+                else -> landing + viewport.dp((member++).coerceAtMost(2) * 2) - natural
+            }
+            child.translationY = shift * p
+            child.alpha = if (isMember && !isFront) state.baselineAlpha * (1f - p)
+                else state.baselineAlpha
             child.translationZ = if (isFront && p > .01f)
                 state.baselineZ + viewport.dp(2) else state.baselineZ
         }
@@ -209,6 +239,12 @@ internal class FloatingInnerGroupDrag(
 
     private fun complete(d: Drag, commit: Boolean) {
         if (drag !== d) return
+        if (d.closing && commit) {
+            // Keep the old visible viewport/scroll anchor through the single
+            // layout commit. Otherwise bottom gravity would make lower rows
+            // fall back down after the upward gesture.
+            (viewport.getChildAt(0) as? FloatingPileRows)?.preserveGroupCloseViewport()
+        }
         clear(d)
         finish(d.id, commit)
     }
@@ -227,6 +263,12 @@ internal object FloatingInnerGroupTiming {
         if (dy > 0f && mainEdge) return 0
         return if (dy > 0f) 1 else -1
     }
+
+    fun closeDirection(dy: Float, dx: Float, slop: Float): Int =
+        if (dy <= -slop && -dy > abs(dx) * 1.5f) -1 else 0
+
+    fun closeShrink(openHeight: Float, closedHeight: Float): Float =
+        (openHeight - closedHeight).coerceAtLeast(0f)
 
     fun progress(distance: Float, extent: Float): Float =
         (distance / extent.coerceAtLeast(1f)).coerceIn(0f, 1f)

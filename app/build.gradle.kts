@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r24e-preserve-badge-media-gap"
+                versionNameSuffix = "-custom-stage13x-r24f-upward-group-close"
             }
             isMinifyEnabled = true
             isShrinkResources = true
