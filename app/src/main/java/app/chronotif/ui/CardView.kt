@@ -91,6 +91,16 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var appliedColour = 0
     // Set only by an inner StackView with actual exposed rear layers.
     internal var groupedStackFace = false
+    private var groupColourSlot: Int? = null
+    internal var groupSurfaceRgb: Int? = null
+        private set
+
+    internal fun setGroupColourSlot(slot: Int?) {
+        if (!inlineLockDetails) return
+        groupColourSlot = slot
+        paintCard(width, height)
+        (parent as? View)?.invalidate()
+    }
     private var appliedGlass = ""
     private var refraction: FloatingRefraction.Lens? = null
     private val refractionPositionListener = android.view.ViewTreeObserver.OnPreDrawListener {
@@ -292,6 +302,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val preview = StackView(context, cb, inlineLockDetails = true,
             expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { false })
         preview.bind(count.coerceAtLeast(2))
+        preview.card.setGroupColourSlot(groupColourSlot)
         preview.card.bind(e, c, style ?: Style.FULL, false, -1, Ui.Today(), id = id, at = at)
         preview.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
@@ -345,9 +356,18 @@ class CardView(context: Context, private val cb: CardCallbacks,
         ) else classic
         val defaultColour = if (s == Style.RECEDED) pal.cardReceded else pal.card
         val normalColour = if (inlineLockDetails) FloatingGlass.solidColour(defaultColour) else defaultColour
-        val colour = FloatingCardAppearance.stackFaceColour(normalColour,
-            inlineLockDetails && Prefs.floatingSamsungStyle && groupedStackFace,
-            Prefs.floatingSamsungStackDarkness, FloatingCardAppearance.rgb(Prefs.floatingSamsungStackColour))
+        val foreground = cardText(pal.text)
+        val groupRgb = if (inlineLockDetails) groupColourSlot?.let { slot ->
+            FloatingCardAppearance.groupRgb(Prefs.floatingGroupColourStyle, slot,
+                FloatingGlass.groupBaseRgb(pal.card, foreground), FloatingCardAppearance.lightText(foreground),
+                if (Prefs.floatingSamsungStyle) Prefs.floatingSamsungStackDarkness else 15,
+                entry?.pkg.orEmpty())
+        } else null
+        groupSurfaceRgb = groupRgb
+        val colour = if (groupRgb != null) FloatingCardAppearance.surfaceColour(normalColour, groupRgb)
+            else FloatingCardAppearance.stackFaceColour(normalColour,
+                inlineLockDetails && Prefs.floatingSamsungStyle && groupedStackFace,
+                Prefs.floatingSamsungStackDarkness, FloatingCardAppearance.rgb(Prefs.floatingSamsungStackColour))
         val glass = inlineLockDetails && Prefs.floatingCardShape == 3
         val material = if (glass) "${Prefs.floatingGlassIntensity}:${Prefs.floatingGlassTint}:${Prefs.floatingGlassColour}:${Prefs.floatingBackgroundColour}:${Prefs.floatingGlassOpacity}:${Prefs.floatingEnhancedGlass}:${Prefs.floatingLiveGlass}:${Prefs.floatingLiveTint}:${Prefs.floatingLiveRim}:${Prefs.floatingRefraction}:${Prefs.floatingRefractionStrength}:${Prefs.floatingRefractionTint}:${Prefs.floatingRefractionBlur}:${Prefs.floatingRefractionRim}:${Prefs.floatingRefractionZoom}:${Prefs.floatingRefractionOffsetX}:${Prefs.floatingRefractionOffsetY}:${FloatingRefraction.revision}:${cardText(pal.text)}" else ""
         val liveGlass = glass && FloatingGlass.liveEnabled()
@@ -359,11 +379,11 @@ class CardView(context: Context, private val cb: CardCallbacks,
         appliedColour = colour
         appliedGlass = material
         refraction = if (glass && !liveGlass && android.os.Build.VERSION.SDK_INT >= 33)
-            FloatingRefraction.create(this, radius, cardText(pal.text), pal.ripple) else null
+            FloatingRefraction.create(this, radius, cardText(pal.text), pal.ripple, groupRgb) else null
         trackRefraction()
         background = if (!inlineLockDetails) pal.pressableCard(radius, receded = s == Style.RECEDED)
-            else if (liveGlass) FloatingGlass.liveBackground(radius, cardText(pal.text), pal.ripple)
-            else if (glass) refraction?.ripple(pal.ripple) ?: FloatingGlass.background(radius, cardText(pal.text), pal.ripple)
+            else if (liveGlass) FloatingGlass.liveBackground(radius, cardText(pal.text), pal.ripple, groupRgb)
+            else if (glass) refraction?.ripple(pal.ripple) ?: FloatingGlass.background(radius, cardText(pal.text), pal.ripple, groupRgb)
             else Ui.pressable(colour, radius, pal.ripple)
     }
 
