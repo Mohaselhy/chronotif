@@ -648,6 +648,7 @@ class NotifList(
             val compact = ArrayList<Row>()
             media.firstOrNull()?.let { compact += it }
             rows.firstOrNull { it.id.startsWith("ap:") }?.let { compact += it }
+            val hasMedia = compact.isNotEmpty()
             // Reserve a small lower extension for the collapsed front card only.
             (container as? FloatingPileRows)?.setCompactStack(
                 front?.id?.takeUnless { it == "m:access" }, visibleCount)
@@ -665,10 +666,14 @@ class NotifList(
                     }
                 }) { v ->
                     v.layoutParams = LinearLayout.LayoutParams(-1, dp(
-                        FloatingCardAppearance.mediaCardGapExtra(visibleCount)))
+                        FloatingCardAppearance.mediaCardGapExtra(visibleCount, hasMedia)))
                     val badge = (v as android.widget.FrameLayout).getChildAt(0) as OuterCountBadgeView
                     badge.bind(visibleCount)
                 }
+            }
+            if (hasMedia && front != null && front.id != "m:access" &&
+                !FloatingCardAppearance.showOuterCountBadge(visibleCount)) {
+                compact += mediaGapRow()
             }
             if (front != null) compact += front
             else if (media.isEmpty() && runningRow != null) compact += runningRow
@@ -690,25 +695,25 @@ class NotifList(
                     }
                     val at = rows.indexOf(media)
                     val next = rows.getOrNull(at + 1)
-                    val extra = FloatingCardAppearance.mediaCardGapExtra(visibleCount)
                     if (next != null && FloatingCardAppearance.notificationFace(next.id) &&
-                        next.id != "m:access" && extra > 0) {
-                        // The red count remains compact-only. Reserve its
-                        // exact former height, not a second visible badge.
-                        rows.add(at + 1, Row("pile:media-gap", {
-                            View(ctx).apply {
-                                isClickable = false
-                                isFocusable = false
-                                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                            }
-                        }) { v ->
-                            v.layoutParams = LinearLayout.LayoutParams(-1, dp(extra))
-                        })
+                        next.id != "m:access") {
+                        // Exactly one badge-height slot; no extra first-card margin.
+                        rows.add(at + 1, mediaGapRow())
                     }
                 }
             }
             reconcile(rows)
         }
+    }
+
+    private fun mediaGapRow() = Row("pile:media-gap", {
+        View(ctx).apply {
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }) { v ->
+        v.layoutParams = LinearLayout.LayoutParams(-1, dp(FloatingCardAppearance.OUTER_BADGE_SIZE))
     }
 
     /** A card's [Content] as last worked out: see [contentOf]. */
@@ -1513,7 +1518,11 @@ class NotifList(
     }
 
     /** Keyed diff: reuse views by id, insert/move/remove only what changed. */
+    private var mediaGapCardId: String? = null
+
     private fun reconcile(rows: List<Row>) {
+        mediaGapCardId = if (floatingLock)
+            FloatingCardAppearance.mediaGapCard(rows.map { it.id }) else null
         resume?.let(container::removeCallbacks)
         resume = null
         // The last visible card has no surviving geometry to animate. Hide
@@ -1572,6 +1581,17 @@ class NotifList(
             if (look == null || bound[r.id] != look) {
                 r.draw(v, look)
                 bound[r.id] = look
+            }
+            // Card binding normally adds 8dp above every face. The first
+            // face after the media gap already has an exact 18dp slot.
+            // Reconcile even reused views, restoring normal margins elsewhere.
+            if (floatingLock && (v is CardView || v is StackView)) {
+                val lp = v.layoutParams as? LinearLayout.LayoutParams
+                val top = dp(if (r.id == mediaGapCardId) 0 else 8)
+                if (lp != null && lp.topMargin != top) {
+                    lp.topMargin = top
+                    v.layoutParams = lp
+                }
             }
             // Group membership can change even when a card's content look is identical.
             if (v is CardView) {

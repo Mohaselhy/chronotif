@@ -84,8 +84,21 @@ internal object FloatingCardAppearance {
     /** Two restrained rear layers at most; a single card needs none. */
     const val OUTER_BADGE_SIZE = 18
     const val OUTER_BADGE_GAP = 4
-    fun mediaCardGapExtra(count: Int): Int =
-        if (showOuterCountBadge(count)) OUTER_BADGE_SIZE + OUTER_BADGE_GAP else 0
+    fun mediaCardGapExtra(count: Int, hasMedia: Boolean = true): Int =
+        if (hasMedia) OUTER_BADGE_SIZE
+        else if (showOuterCountBadge(count)) OUTER_BADGE_SIZE + OUTER_BADGE_GAP else 0
+
+    /** Identify only the first real card immediately after a pill and its slot. */
+    fun mediaGapCard(ids: List<String>): String? {
+        for (i in 2 until ids.size) {
+            val media = ids[i - 2]
+            val gap = ids[i - 1]
+            if ((media.startsWith("mp:") || media.startsWith("ap:")) &&
+                (gap == "pile:count" || gap == "pile:media-gap") &&
+                notificationFace(ids[i]) && ids[i] != "m:access") return ids[i]
+        }
+        return null
+    }
 
     fun notificationFace(id: String): Boolean =
         id.startsWith("c:") || id.startsWith("m:") ||
