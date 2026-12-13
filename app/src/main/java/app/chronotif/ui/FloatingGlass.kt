@@ -90,7 +90,7 @@ internal object FloatingGlass {
         val surface = when {
             liveEnabled() -> (FloatingCardAppearance.opacityAlpha(Prefs.floatingLiveTint) shl 24) or
                 (customRgb() ?: if (dark) 0x25282C else 0xE5E6E8)
-            Prefs.floatingSamsungStyle -> solidColour(fallback)
+            Prefs.floatingSamsungStyle -> fallback
             Prefs.floatingCardShape == 3 -> (surfaceAlpha() shl 24) or
                 (customRgb() ?: if (dark) {
                     if (cool) 0x203244 else 0x25282C

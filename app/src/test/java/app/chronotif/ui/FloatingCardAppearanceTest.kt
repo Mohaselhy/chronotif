@@ -197,4 +197,14 @@ class FloatingCardAppearanceTest {
         org.junit.Assert.assertNull(FloatingGroupDisclosure.soleGroup(listOf("as:app|x", "c:y")))
         org.junit.Assert.assertNull(FloatingGroupDisclosure.soleGroup(listOf("c:x")))
     }
+    @org.junit.Test
+    fun innerStackShadePreservesAlphaAndNormalCards() {
+        val normal = 0x802F2F2F.toInt()
+        org.junit.Assert.assertEquals(0x80282828.toInt(),
+            FloatingCardAppearance.stackFaceColour(normal, true, 15))
+        org.junit.Assert.assertEquals(normal, FloatingCardAppearance.stackFaceColour(normal, false, 15))
+        org.junit.Assert.assertEquals(normal, FloatingCardAppearance.stackFaceColour(normal, true, 0))
+        org.junit.Assert.assertEquals(0x801C1C1C.toInt(),
+            FloatingCardAppearance.stackFaceColour(normal, true, 100))
+    }
 }

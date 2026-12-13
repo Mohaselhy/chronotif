@@ -89,6 +89,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private val heightMorph = FloatingHeightMorph(this)
     private var appliedRadius = -1f
     private var appliedColour = 0
+    // Set only by an inner StackView with actual exposed rear layers.
+    internal var groupedStackFace = false
     private var appliedGlass = ""
     private var refraction: FloatingRefraction.Lens? = null
     private val refractionPositionListener = android.view.ViewTreeObserver.OnPreDrawListener {
@@ -330,7 +332,10 @@ class CardView(context: Context, private val cb: CardCallbacks,
             Prefs.floatingCardShape, classic, dp(30).toFloat(), dp(36).toFloat(), w, h, cardExpanded
         ) else classic
         val defaultColour = if (s == Style.RECEDED) pal.cardReceded else pal.card
-        val colour = if (inlineLockDetails) FloatingGlass.solidColour(defaultColour) else defaultColour
+        val normalColour = if (inlineLockDetails) FloatingGlass.solidColour(defaultColour) else defaultColour
+        val colour = FloatingCardAppearance.stackFaceColour(normalColour,
+            inlineLockDetails && Prefs.floatingSamsungStyle && groupedStackFace,
+            Prefs.floatingSamsungStackDarkness)
         val glass = inlineLockDetails && Prefs.floatingCardShape == 3
         val material = if (glass) "${Prefs.floatingGlassIntensity}:${Prefs.floatingGlassTint}:${Prefs.floatingGlassColour}:${Prefs.floatingBackgroundColour}:${Prefs.floatingGlassOpacity}:${Prefs.floatingEnhancedGlass}:${Prefs.floatingLiveGlass}:${Prefs.floatingLiveTint}:${Prefs.floatingLiveRim}:${Prefs.floatingRefraction}:${Prefs.floatingRefractionStrength}:${Prefs.floatingRefractionTint}:${Prefs.floatingRefractionBlur}:${Prefs.floatingRefractionRim}:${Prefs.floatingRefractionZoom}:${Prefs.floatingRefractionOffsetX}:${Prefs.floatingRefractionOffsetY}:${FloatingRefraction.revision}:${cardText(pal.text)}" else ""
         val liveGlass = glass && FloatingGlass.liveEnabled()
@@ -931,6 +936,7 @@ class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetai
             // The compact pile is decorated by FloatingPileRows; expanded-list
             // groups use exactly the same rear shapes and surface alpha locally.
             rearCount = if (compactPile) 0 else FloatingCardAppearance.pileLayers(count)
+            card.groupedStackFace = rearCount > 0
             sliver1.visibility = GONE
             sliver2.visibility = GONE
             val margin = dp(if (compactPile) 0 else FloatingCardAppearance.pilePeekHeight(count, Prefs.floatingSamsungStyle))

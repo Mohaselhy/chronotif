@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r23z-inner-group-finger-close"
+                versionNameSuffix = "-custom-stage13x-r24a-stack-shade-video-prepare"
             }
             isMinifyEnabled = true
             isShrinkResources = true

@@ -1110,6 +1110,12 @@ class SetupActivity : Activity() {
                         changed()
                         StatusBarSwipe.instance?.refresh()
                     }
+                    slider(R.string.floating_samsung_stack_darkness, 40, Prefs.floatingSamsungStackDarkness,
+                        label = { getString(R.string.floating_samsung_stack_darkness_value, it) }) {
+                        Prefs.floatingSamsungStackDarkness = it
+                        floatingPreview.refresh()
+                    }
+                    item(null, getString(R.string.floating_samsung_stack_darkness_desc))
                     slider(R.string.floating_samsung_opacity, 100, Prefs.floatingSamsungOpacity,
                         label = { getString(R.string.floating_samsung_opacity_value, it) }) {
                         Prefs.floatingSamsungOpacity = it
@@ -2300,6 +2306,7 @@ class SetupActivity : Activity() {
                                 R.string.appearance_blur -> blurLabel(Prefs.blur)
                                 R.string.appearance_dim -> getString(R.string.appearance_dim, dimNow())
                                 R.string.appearance_opacity -> getString(R.string.appearance_opacity, Prefs.cardOpacity)
+                                R.string.floating_samsung_stack_darkness -> getString(R.string.floating_samsung_stack_darkness_value, Prefs.floatingSamsungStackDarkness)
                                 R.string.floating_samsung_opacity -> getString(R.string.floating_samsung_opacity_value, Prefs.floatingSamsungOpacity)
                                 R.string.floating_glass_intensity -> getString(R.string.floating_glass_intensity_value, FloatingCardAppearance.displayedOpacity(Prefs.floatingGlassOpacity, Prefs.floatingGlassIntensity))
                                 R.string.floating_card_depth -> getString(R.string.floating_card_depth_value, Prefs.floatingCardDepth)
