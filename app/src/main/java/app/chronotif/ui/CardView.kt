@@ -110,6 +110,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     /** Owners (e.g. a collapsed stack) can redirect gestures. */
     var tapOverride: (() -> Unit)? = null
     internal var groupCloseOverride: (() -> Unit)? = null
+    internal var groupCloseId: String? = null
     internal fun groupToggle(): (() -> Unit)? = groupCloseOverride ?: tapOverride.takeIf { parent is StackView }
     internal var allowLocalChargingDismiss = false
     var swipeAllowed: () -> Boolean = { entry?.clearable == true || allowLocalChargingDismiss }

@@ -108,17 +108,32 @@ class NotifList(
     private val expanded = HashSet<String>()
     private val openStacks = HashSet<String>()
     private var fingerGroup: String? = null
+    private var fingerGroupClosing = false
     private var fingerGroupIds: List<String> = emptyList()
+    private val openGroupRows = HashMap<String, List<String>>()
+    private val topGroupIds = HashMap<String, String>()
 
-    internal fun beginFloatingGroupDrag(id: String): Boolean {
+    internal fun beginFloatingGroupDrag(id: String, closing: Boolean = false): Boolean {
         val pile = container as? FloatingPileRows ?: return false
         if (!floatingLock || floatingCollapsed || floatingMotionSuspended || fingerGroup != null ||
-            pile.removalReflowHeld || pile.atomicRemovalPending || id in openStacks) return false
-        if (views["as:$id"]?.parent !== container && views["cs:$id"]?.parent !== container) return false
+            pile.removalReflowHeld || pile.atomicRemovalPending) return false
+        if (closing) {
+            if (id !in openStacks || openGroupRows[id].isNullOrEmpty() ||
+                views["sh:$id"]?.parent !== container) return false
+        } else {
+            if (id in openStacks ||
+                (views["as:$id"]?.parent !== container && views["cs:$id"]?.parent !== container)) return false
+        }
         suspendFloatingMotion(true)
         fingerGroup = id
-        openStacks += id
-        render()
+        fingerGroupClosing = closing
+        if (closing) {
+            // Closing uses the existing live rows; do not resize on claim.
+            fingerGroupIds = openGroupRows[id].orEmpty()
+        } else {
+            openStacks += id
+            render()
+        }
         if (fingerGroupIds.isEmpty()) {
             finishFloatingGroupDrag(id, false)
             return false
@@ -132,14 +147,19 @@ class NotifList(
 
     internal fun finishFloatingGroupDrag(id: String, commit: Boolean) {
         if (fingerGroup != id) return
+        val closing = fingerGroupClosing
         fingerGroup = null
+        fingerGroupClosing = false
         fingerGroupIds = emptyList()
-        if (!commit) {
+        if (FloatingInnerGroupTiming.keepOpen(closing, commit)) {
+            // Already open: completed opening or cancelled closing.
+        } else {
             openStacks -= id
             render()
         }
         suspendFloatingMotion(false)
-        if (commit) source.noticed(CardSource.Noticed.STACK_OPENED)
+        if (commit) source.noticed(if (closing) CardSource.Noticed.STACK_CLOSED
+            else CardSource.Noticed.STACK_OPENED)
     }
 
     private val topGroupClosers = HashMap<String, () -> Unit>()
@@ -309,6 +329,8 @@ class NotifList(
         val discloseSoleGroup = discloseSoleGroupOnRender
         discloseSoleGroupOnRender = false
         topGroupClosers.clear()
+        topGroupIds.clear()
+        openGroupRows.clear()
         fingerGroupIds = emptyList()
         val today = Ui.Today()
         val vis = HashMap<String, LockPolicy.Vis>()
@@ -783,9 +805,12 @@ class NotifList(
             }
             val first = rows.size
             stack.forEach { it.show(CardView.Style.FULL) }
-            if (fingerGroup == stackId) fingerGroupIds = rows.subList(groupStart, rows.size).map { it.id }
+            val groupIds = rows.subList(groupStart, rows.size).map { it.id }
+            if (fingerGroup == stackId) fingerGroupIds = groupIds
             if (floatingLock && !floatingCollapsed && !replyingHere) {
+                openGroupRows[stackId] = groupIds
                 rows.drop(first).firstOrNull { it.id.startsWith("c:") || it.id.startsWith("m:") }?.let { row ->
+                    topGroupIds.putIfAbsent(row.id, stackId)
                     topGroupClosers.putIfAbsent(row.id, {
                         host.animateStackChange {
                             openStacks -= stackId
@@ -859,9 +884,15 @@ class NotifList(
                 }
                 val first = rows.size
                 msgs.asReversed().forEach { rows += messageCard(stackId, e, c, it, it.id == newest, CardView.Style.FULL, today) }
-                if (fingerGroup == stackId) fingerGroupIds = rows.subList(groupStart, rows.size).map { it.id }
-                if (floatingLock && !floatingCollapsed && !replyingHere)
-                    rows.getOrNull(first)?.let { topGroupClosers[it.id] = close }
+                val groupIds = rows.subList(groupStart, rows.size).map { it.id }
+                if (fingerGroup == stackId) fingerGroupIds = groupIds
+                if (floatingLock && !floatingCollapsed && !replyingHere) {
+                    openGroupRows[stackId] = groupIds
+                    rows.getOrNull(first)?.let {
+                        topGroupClosers[it.id] = close
+                        topGroupIds[it.id] = stackId
+                    }
+                }
             }
             else -> rows += Row("cs:$stackId", { StackView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { !floatingMotionSuspended }) }) { v ->
                 v as StackView
@@ -1510,7 +1541,10 @@ class NotifList(
                 bound[r.id] = look
             }
             // Group membership can change even when a card's content look is identical.
-            if (v is CardView) v.groupCloseOverride = topGroupClosers[r.id]
+            if (v is CardView) {
+                v.groupCloseOverride = topGroupClosers[r.id]
+                v.groupCloseId = topGroupIds[r.id]
+            }
             if (container.getChildAt(i) !== v) {
                 if (v.parent === container) {
                     container.removeView(v)

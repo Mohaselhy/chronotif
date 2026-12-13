@@ -17,13 +17,14 @@ import kotlin.math.abs
  */
 internal class FloatingInnerGroupDrag(
     private val viewport: ScrollView,
-    private val open: (String) -> Boolean,
+    private val open: (String, Boolean) -> Boolean,
     private val groupRows: (String) -> List<View>,
     private val finish: (String, Boolean) -> Unit
 ) {
     private data class Original(val top: Float, val alpha: Float, val z: Float)
     private data class MotionRow(val baselineAlpha: Float, val baselineZ: Float)
-    private class Drag(val id: String, val anchor: Float, val old: Map<View, Original>) {
+    private class Drag(val id: String, val anchor: Float, val old: Map<View, Original>,
+        val closing: Boolean) {
         val touched = LinkedHashMap<View, MotionRow>()
         var distance = 0f
         var fraction = 0f
@@ -61,16 +62,16 @@ internal class FloatingInnerGroupDrag(
         true
     }
 
-    fun start(id: String, anchor: CardView): Boolean {
+    fun start(id: String, anchor: CardView, closing: Boolean = false): Boolean {
         if (active || !viewport.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) return false
         val rows = viewport.getChildAt(0) as? FloatingPileRows ?: return false
         val old = (0 until rows.childCount).map { rows.getChildAt(it) }
             .filter { it.isShown && it.height > 0 }
             .associateWith { Original(top(it), it.alpha, it.translationZ) }
-        val d = Drag(id, top(anchor), old)
+        val d = Drag(id, top(anchor), old, closing)
         drag = d
         observer = viewport.viewTreeObserver.also { it.addOnPreDrawListener(preDraw) }
-        if (!open(id)) {
+        if (!open(id, closing)) {
             detach()
             return false
         }
@@ -100,6 +101,10 @@ internal class FloatingInnerGroupDrag(
             d.extent = travel.coerceIn(viewport.dp(72).toFloat(), viewport.dp(220).toFloat())
         }
         if (!d.settling) d.fraction = FloatingInnerGroupTiming.progress(d.distance, d.extent)
+        if (d.closing) {
+            applyClosing(d, group, front)
+            return
+        }
         val p = d.fraction.coerceIn(0f, 1f)
         var member = 0
         for (child in positions) {
@@ -124,6 +129,39 @@ internal class FloatingInnerGroupDrag(
             child.translationY = offset * (1f - p)
             child.alpha = if (isMember && !face) state.baselineAlpha * p else state.baselineAlpha
             child.translationZ = if (face && p < .99f) state.baselineZ + viewport.dp(2) else state.baselineZ
+        }
+    }
+
+    /** Keep the original group layout while the live rows converge into the
+     * compact face. The front travels downward with the pull, secondary cards
+     * slide behind it, and unrelated rows are not transformed. */
+    private fun applyClosing(d: Drag, group: List<View>, front: View?) {
+        val face = front ?: return
+        val p = d.fraction.coerceIn(0f, 1f)
+        val viewportBottom = top(viewport) + viewport.height
+        val naturalFront = top(face) - face.translationY
+        val groupBottom = group.filter { it.height > 0 }.maxOfOrNull {
+            top(it) - it.translationY + it.height
+        } ?: (naturalFront + face.height)
+        val landing = FloatingInnerGroupTiming.closeLanding(naturalFront, face.height.toFloat(),
+            groupBottom, viewportBottom)
+        var member = 0
+        for (child in group) {
+            if (!child.isShown || child.height <= 0) continue
+            val prior = d.old[child]
+            val state = d.touched.getOrPut(child) {
+                MotionRow(prior?.alpha ?: child.alpha, prior?.z ?: child.translationZ)
+            }
+            val natural = top(child) - child.translationY
+            val isFront = child === face
+            val header = child.tag == "sh:${d.id}"
+            val target = if (header) landing - child.height
+                else landing + viewport.dp((member++).coerceAtMost(2) * 2)
+            child.translationY = (target - natural).coerceIn(-viewport.height.toFloat(),
+                viewport.height.toFloat()) * p
+            child.alpha = if (isFront) state.baselineAlpha else state.baselineAlpha * (1f - p)
+            child.translationZ = if (isFront && p > .01f)
+                state.baselineZ + viewport.dp(2) else state.baselineZ
         }
     }
 
@@ -192,6 +230,12 @@ internal object FloatingInnerGroupTiming {
 
     fun progress(distance: Float, extent: Float): Float =
         (distance / extent.coerceAtLeast(1f)).coerceIn(0f, 1f)
+
+    fun keepOpen(closing: Boolean, commit: Boolean): Boolean =
+        if (closing) !commit else commit
+
+    fun closeLanding(front: Float, faceHeight: Float, groupBottom: Float, viewportBottom: Float): Float =
+        (minOf(groupBottom, viewportBottom) - faceHeight).coerceAtLeast(front)
 
     fun commit(distance: Float, velocity: Float, threshold: Float,
         flickDistance: Float, flickVelocity: Float): Boolean =

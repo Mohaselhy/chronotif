@@ -303,8 +303,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         val scroll = CardScroll(context, g.bottom - g.top, g.collapsedHeight, { expanded },
             { detail -> setExpanded(true, detail) }, { setExpanded(false) }, { folding },
             { opening -> beginInteractiveStack(opening) },
-            { id -> allowed() && expanded && !folding && mediaPopup == null &&
-                list?.beginFloatingGroupDrag(id) == true },
+            { id, closing -> allowed() && expanded && !folding && mediaPopup == null &&
+                list?.beginFloatingGroupDrag(id, closing) == true },
             { id -> list?.floatingGroupDragRows(id).orEmpty() },
             { id, commit -> list?.finishFloatingGroupDrag(id, commit) }).apply {
             setBackgroundColor(Color.TRANSPARENT)
@@ -616,7 +616,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private val expanded: () -> Boolean, private val open: (Boolean) -> Unit, private val close: () -> Unit,
         private val folding: () -> Boolean,
         private val beginInteractive: (Boolean) -> Boolean,
-        beginGroup: (String) -> Boolean,
+        beginGroup: (String, Boolean) -> Boolean,
         groupRows: (String) -> List<View>,
         finishGroup: (String, Boolean) -> Unit) : UnboundedHeightScrollView(ctx) {
         private val innerDrag = FloatingInnerGroupDrag(this, beginGroup, groupRows, finishGroup)
@@ -1057,6 +1057,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     }
                     if (down > maxOf(slop, dp(12).toFloat()) && down > abs(dx) * 1.5f) {
                         claim()
+                        val closeId = target?.groupCloseId
+                        if (target != null && closeId != null && innerDrag.start(closeId, target, closing = true)) {
+                            groupDirection = 1
+                            innerDrag.update(down)
+                            removeCallbacks(recoverInnerDrag)
+                            postDelayed(recoverInnerDrag, 5000L)
+                        }
                         return true
                     }
                 }
