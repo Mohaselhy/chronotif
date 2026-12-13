@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r24h-tap-open-otp-size"
+                versionNameSuffix = "-custom-stage13x-r24i-center-collapse-scroll"
             }
             isMinifyEnabled = true
             isShrinkResources = true
