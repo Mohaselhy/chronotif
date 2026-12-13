@@ -87,18 +87,18 @@ internal object FloatingRefraction {
         return cached
     }
 
-    fun create(owner: View, radius: Float, fg: Int, ripple: Int): Lens? {
+    fun create(owner: View, radius: Float, fg: Int, ripple: Int, groupRgb: Int? = null): Lens? {
         if (Build.VERSION.SDK_INT < 33 || !Prefs.floatingRefraction) return null
         val bitmap = image(owner.context) ?: return null
         return try {
-            Lens(owner, bitmap, radius, fg, ripple)
+            Lens(owner, bitmap, radius, fg, ripple, groupRgb)
         } catch (_: RuntimeException) { null } catch (_: OutOfMemoryError) { null }
     }
 
     @TargetApi(33)
     internal class Lens(
         private val owner: View, bitmap: Bitmap, private val radius: Float,
-        fg: Int, ripple: Int,
+        fg: Int, ripple: Int, groupRgb: Int? = null,
     ) : Drawable() {
         private val source = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
@@ -112,10 +112,10 @@ internal object FloatingRefraction {
         private val position = IntArray(2)
         private var lastX = Int.MIN_VALUE
         private var lastY = Int.MIN_VALUE
-        private val fallback = FloatingGlass.background(radius, fg, ripple)
+        private val fallback = FloatingGlass.background(radius, fg, ripple, groupRgb)
         private val dark = FloatingCardAppearance.lightText(fg)
         private val density = owner.resources.displayMetrics.density
-        private val tint = FloatingGlass.backgroundRgb()
+        private val tint = groupRgb ?: FloatingGlass.backgroundRgb()
             ?: FloatingCardAppearance.rgb(Prefs.floatingGlassColour)
             ?: if (dark) 0x17191C else 0xF2F2F5
         private val strength = Prefs.floatingRefractionStrength / 100f
