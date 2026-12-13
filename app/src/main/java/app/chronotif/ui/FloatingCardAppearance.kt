@@ -84,18 +84,23 @@ internal object FloatingCardAppearance {
     /** Two restrained rear layers at most; a single card needs none. */
     const val OUTER_BADGE_SIZE = 18
     const val OUTER_BADGE_GAP = 4
-    fun mediaCardGapExtra(count: Int, hasMedia: Boolean = true): Int =
-        if (hasMedia) OUTER_BADGE_SIZE
-        else if (showOuterCountBadge(count)) OUTER_BADGE_SIZE + OUTER_BADGE_GAP else 0
+    // 95% of the 18dp count badge = 17.1dp, rounded once to a real pixel.
+    fun mediaGapPixels(badgePixels: Int): Int = (badgePixels * 95 + 50) / 100
 
-    /** Identify only the first real card immediately after a pill and its slot. */
-    fun mediaGapCard(ids: List<String>): String? {
+    fun mediaSpacerPixels(badgePixels: Int, cardMarginPixels: Int): Int =
+        (mediaGapPixels(badgePixels) - cardMarginPixels).coerceAtLeast(0)
+
+    fun mediaBadgeBottomMargin(badgePixels: Int, badgeSlotPixels: Int, cardMarginPixels: Int): Int =
+        mediaGapPixels(badgePixels) - badgeSlotPixels - cardMarginPixels
+
+    /** Only a compact pill followed by the original count slot overlaps the
+     * unused right side of the slot. Neither the count nor card moves. */
+    fun mediaBadgePill(ids: List<String>): String? {
         for (i in 2 until ids.size) {
             val media = ids[i - 2]
-            val gap = ids[i - 1]
             if ((media.startsWith("mp:") || media.startsWith("ap:")) &&
-                (gap == "pile:count" || gap == "pile:media-gap") &&
-                notificationFace(ids[i]) && ids[i] != "m:access") return ids[i]
+                ids[i - 1] == "pile:count" && notificationFace(ids[i]) &&
+                ids[i] != "m:access") return media
         }
         return null
     }
