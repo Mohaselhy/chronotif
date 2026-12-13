@@ -497,7 +497,11 @@ class CardView(context: Context, private val cb: CardCallbacks,
             replyInput.background = Ui.rounded(actionSurface(), dp(18).toFloat())
         }
         val textSp = cardFont(if (style == Style.FULL) 15f else 14f)
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
+        // ClearSMS puts the spaced OTP digits in the notification title.
+        // Enlarge only an already-visible OTP; never change lockscreen redaction.
+        val clearSmsOtp = inlineLockDetails && !c.redacted &&
+            e.pkg == "app.clearsms" && e.n.channelId == "otp"
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (clearSmsOtp) cardFont(24f) else textSp)
         body.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
         app.setTextSize(TypedValue.COMPLEX_UNIT_SP, cardFont(12f))
         time.setTextSize(TypedValue.COMPLEX_UNIT_SP, cardFont(13f))
