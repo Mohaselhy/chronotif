@@ -6,6 +6,30 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
+    @Test
+    fun reversedMainCollapseDoesNotCommitUntilRenewedDownwardIntent() {
+        val intent = FloatingCollapseIntent()
+        intent.reset(20f, true)
+        assertTrue(intent.update(180f, true, 12f, 4f))
+        assertTrue(intent.update(175f, true, 12f, 4f))
+        assertFalse(intent.update(160f, true, 12f, 4f))
+        assertFalse(intent.update(160f, true, 12f, 4f))
+        assertFalse(intent.update(120f, true, 12f, 4f))
+        assertFalse(intent.update(126f, true, 12f, 4f))
+        assertTrue(intent.update(135f, true, 12f, 4f))
+        assertFalse(intent.update(0f, false, 12f, 4f))
+    }
+
+    @Test
+    fun collapseOvershootReopensImmediatelyOnReversal() {
+        val limit = 100f
+        val folded = FloatingCascadeTiming.reversibleTravel(0f, 0f, 240f, limit)
+        assertEquals(100f, folded, .001f)
+        val reversed = FloatingCascadeTiming.reversibleTravel(folded, 240f, 220f, limit)
+        assertEquals(80f, reversed, .001f)
+        assertEquals(0f, FloatingCascadeTiming.reversibleTravel(reversed, 220f, 0f, limit), .001f)
+    }
+
     @Test fun stuckTransitionRecoveryDoesNotInterruptNormalAnimation() {
         assertTrue(!FloatingFoldRecovery.stuck(520L))
         assertTrue(!FloatingFoldRecovery.stuck(1999L))
