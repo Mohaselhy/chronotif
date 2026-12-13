@@ -99,7 +99,16 @@ internal object FloatingCardAppearance {
         // replacement for the palette; maintain contrast even on custom bases.
         val compatibleBase = if (lightText(base) == lightForeground) target else base
         val shade = mixRgb(target, compatibleBase, 20)
-        return mixRgb(shade, 0, darkness.coerceIn(0, 40) / 3)
+        val shaded = mixRgb(shade, 0, darkness.coerceIn(0, 40) / 3)
+        if (!lightForeground || lightText(base)) return shaded
+        // A dark One UI group should be visibly darker than its ungrouped
+        // base wherever that is possible, but never crush all hues to black.
+        fun luminance(rgb: Int): Int =
+            (299 * ((rgb shr 16) and 255) + 587 * ((rgb shr 8) and 255) + 114 * (rgb and 255)) / 1000
+        val baseLevel = luminance(base)
+        val ceiling = (baseLevel * (100 - darkness.coerceIn(0, 40)) / 100).coerceAtLeast(24)
+        val level = luminance(shaded)
+        return if (level <= ceiling) shaded else mixRgb(shaded, 0, (100 - ceiling * 100 / level))
     }
 
     /** Override RGB without changing the existing card opacity. */
