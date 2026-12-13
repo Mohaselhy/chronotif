@@ -53,6 +53,55 @@ internal object FloatingCardAppearance {
         if (!grouped) colour else (colour and 0xFF000000.toInt()) or
             mixRgb(customRgb ?: colour, 0, darkness.coerceIn(0, 40))
 
+    // Stable palette slots. A session assigns unused slots before recycling them.
+    const val GROUP_COLOUR_SLOTS = 12
+    private val mutedDark = intArrayOf(0x30483E, 0x303E54, 0x48384E, 0x51402F,
+        0x2F474D, 0x50383B, 0x414833, 0x393B59, 0x4D3E50, 0x4D4634, 0x334C49, 0x4D3A32)
+    private val mutedLight = intArrayOf(0xB9CEC3, 0xBDC9DF, 0xCEBFD4, 0xD8C8B6,
+        0xB9CDD0, 0xD7BDBF, 0xC8CEB5, 0xC4C4DF, 0xD0BED2, 0xD2CBB4, 0xB9D0CB, 0xD5C1B7)
+
+    fun groupSlot(id: String, occupied: Set<Int>): Int {
+        val preferred = Math.floorMod(id.hashCode(), GROUP_COLOUR_SLOTS)
+        return (0 until GROUP_COLOUR_SLOTS).map { (preferred + it) % GROUP_COLOUR_SLOTS }
+            .firstOrNull { it !in occupied } ?: preferred
+    }
+
+    /** One hue per group, shared by its folded face and all disclosed rows.
+     * Choose a light/dark family compatible with the existing text colour;
+     * opacity is not touched. Original style leaves the prior surface intact. */
+    fun groupRgb(style: Int, slot: Int, base: Int, lightForeground: Boolean,
+        darkness: Int, packageName: String): Int? {
+        if (style !in 1..4) return null
+        val i = Math.floorMod(slot, GROUP_COLOUR_SLOTS)
+        val family = if (lightForeground) mutedDark else mutedLight
+        val target = when (style) {
+            1 -> {
+                val level = if (lightForeground) 32 + i * 3 else 185 + i * 4
+                (level shl 16) or (level shl 8) or level
+            }
+            3 -> mixRgb(family[i], 0xFFFFFF, if (lightForeground) 12 else 35)
+            4 -> {
+                val pkg = packageName.lowercase(java.util.Locale.ROOT)
+                val hue = when {
+                    "whatsapp" in pkg -> 0
+                    "clearsms" in pkg -> 1
+                    "gmail" in pkg || "google.android.gm" in pkg -> 5
+                    "telegram" in pkg -> 4
+                    "outlook" in pkg -> 7
+                    "youtube" in pkg -> 5
+                    else -> i
+                }
+                mixRgb(family[hue], family[i], 20)
+            }
+            else -> family[i]
+        }
+        // Use the configured group surface as a secondary influence, not a
+        // replacement for the palette; maintain contrast even on custom bases.
+        val compatibleBase = if (lightText(base) == lightForeground) target else base
+        val shade = mixRgb(target, compatibleBase, 20)
+        return mixRgb(shade, 0, darkness.coerceIn(0, 40) / 3)
+    }
+
     /** Override RGB without changing the existing card opacity. */
     fun surfaceColour(fallback: Int, custom: Int?): Int =
         if (custom == null) fallback else (fallback and 0xFF000000.toInt()) or (custom and 0xFFFFFF)
