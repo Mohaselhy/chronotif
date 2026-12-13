@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r24i-center-collapse-scroll"
+                versionNameSuffix = "-custom-stage13x-r24j-reversible-collapse-center-groups"
             }
             isMinifyEnabled = true
             isShrinkResources = true
