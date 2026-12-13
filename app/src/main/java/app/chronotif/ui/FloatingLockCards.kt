@@ -621,7 +621,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         finishGroup: (String, Boolean) -> Unit) : UnboundedHeightScrollView(ctx) {
         private val innerDrag = FloatingInnerGroupDrag(this, beginGroup, groupRows, finishGroup)
         private var groupOpenId: String? = null
-        private var groupAtMainEdge = false
+        private var groupCloseEnabled = false
+        private var mainCloseFromSide = false
         private var groupDirection = 0
         private val recoverInnerDrag = Runnable {
             if (innerDrag.active && !innerDrag.settling) {
@@ -973,6 +974,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             return false
         }
 
+        private fun centerOfCard(card: CardView, e: MotionEvent): Boolean {
+            val at = IntArray(2)
+            card.getLocationOnScreen(at)
+            return FloatingInnerGroupTiming.centerSwipe(e.rawX - at[0], card.width.toFloat())
+        }
+
         private fun routeGroupToggle(e: MotionEvent): Boolean {
             if (e.actionMasked == MotionEvent.ACTION_DOWN) {
                 groupSwipeTarget = null
@@ -980,14 +987,15 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 groupSwipeClaimed = false
                 groupOpenId = null
                 groupDirection = 0
+                groupCloseEnabled = false
                 if (!expanded() || findReadingBody(this, e) != null || hitsMedia(e)) return false
                 val card = hitCard(this, e) ?: return false
                 if (card.groupToggle() == null || card.swipe.dismissing) return false
                 val tag = (card.parent as? StackView)?.tag as? String
-                groupOpenId = if (card.groupCloseId != null) null else
-                    tag?.takeIf { it.startsWith("as:") || it.startsWith("cs:") }?.substring(3)
-                groupAtMainEdge = !canScrollVertically(-1) && isFirstCard(card)
-                if (groupOpenId == null && groupAtMainEdge && card.groupCloseId == null) return false
+                groupOpenId = tag?.takeIf { card.tapOverride != null &&
+                    (it.startsWith("as:") || it.startsWith("cs:")) }?.substring(3)
+                groupCloseEnabled = card.groupCloseId != null && centerOfCard(card, e)
+                if (groupOpenId == null && !groupCloseEnabled) return false
                 groupSwipeTarget = card
                 groupSwipeIdentity = card.swipeIdentity()
                 groupSwipeX = e.rawX
@@ -1027,9 +1035,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 val id = groupOpenId ?: return false
                 val card = target ?: return false
                 if (!valid()) return false
-                val direction = FloatingInnerGroupTiming.direction(down, dx,
-                    maxOf(slop, dp(8).toFloat()), groupAtMainEdge)
-                // Folded groups must never open from an upward swipe.
+                val direction = FloatingInnerGroupTiming.openDownDirection(down, dx,
+                    maxOf(slop, dp(8).toFloat()))
                 if (direction != 1) return false
                 claim()
                 groupDirection = direction
@@ -1047,20 +1054,20 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 MotionEvent.ACTION_MOVE -> {
                     if (groupSwipeClaimed) return true
                     if (!valid()) { groupSwipeTarget = null; return false }
-                    if (groupOpenId != null) {
-                        if (abs(dx) > slop && abs(dx) >= abs(down) ||
-                            down < -slop || groupAtMainEdge && down > slop && down > abs(dx)) {
-                            groupSwipeTarget = null
-                            return false
-                        }
-                        return startOpening()
-                    }
-                    if (down > slop || abs(dx) > slop && abs(dx) >= abs(down)) {
-                        // Downward movement belongs to the main pile or list.
+                    if (abs(dx) > slop && abs(dx) >= abs(down)) {
                         groupSwipeTarget = null
                         return false
                     }
-                    if (FloatingInnerGroupTiming.closeDirection(down, dx,
+                    if (down > slop) {
+                        if (groupOpenId != null) return startOpening()
+                        groupSwipeTarget = null
+                        return false
+                    }
+                    if (down < -slop && !groupCloseEnabled) {
+                        groupSwipeTarget = null
+                        return false
+                    }
+                    if (groupCloseEnabled && FloatingInnerGroupTiming.closeDirection(down, dx,
                             maxOf(slop, dp(12).toFloat())) == -1) {
                         claim()
                         val closeId = target?.groupCloseId
@@ -1078,18 +1085,21 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     return groupSwipeClaimed
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    val distance = if (groupOpenId != null) {
-                        val d = if (groupDirection != 0) groupDirection
-                            else FloatingInnerGroupTiming.direction(down, dx, slop, groupAtMainEdge)
-                        if (d == 1) down else 0f
-                    } else -down
+                    val direction = if (groupDirection != 0) groupDirection
+                        else if (groupOpenId != null && FloatingInnerGroupTiming.openDownDirection(down, dx, slop) == 1) 1
+                        else if (groupCloseEnabled && FloatingInnerGroupTiming.closeDirection(down, dx, slop) == -1) -1
+                        else 0
+                    val distance = down * direction
                     val toggle = e.actionMasked == MotionEvent.ACTION_UP && valid() &&
                         distance >= dp(32) && distance > abs(dx) * 1.5f
                     if (toggle) claim()
                     val consumed = groupSwipeClaimed
                     if (consumed) {
                         clearGesture()
-                        if (toggle) target?.groupToggle()?.invoke()
+                        if (toggle) {
+                            if (direction == 1) target?.tapOverride?.invoke()
+                            else target?.groupToggle()?.invoke()
+                        }
                     } else {
                         groupSwipeTarget = null
                         groupSwipeIdentity = null
@@ -1379,6 +1389,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         val dx = e.rawX - x
                         val dy = e.rawY - y
                         if (abs(dx) > slop || abs(dy) > slop) moved = true
+                        if (!mediaTouch && single && verticalIntent(-dy, dx)) {
+                            moved = true
+                            if (startLiveDrag(e, true)) return true
+                        }
                         if (mediaTouch && !mediaCancelled && single && -dy > dp(32) && -dy > abs(dx)) {
                             val cancel = MotionEvent.obtain(e)
                             cancel.action = MotionEvent.ACTION_CANCEL
@@ -1409,8 +1423,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         heldFoldedCard = null
                         heldFoldedIdentity = null
                         collapsedTouch = false
-                        // Upward swipes on the folded pile never open it. Cancel
-                        // a media drag without treating it as a transport tap.
+                        // Restore finger-follow opening on the main card only.
+                        // Cancel a media drag without treating it as a transport tap.
                         if (single && mediaTouch && swipe && !mediaCancelled) {
                             val cancel = MotionEvent.obtain(e)
                             cancel.action = MotionEvent.ACTION_CANCEL
@@ -1420,8 +1434,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         }
                         if (longCard != null && LockPolicy.allowsFloatingCards(context)) {
                             longCard.performLongClick()
-                        } else if (single && !mediaTouch && tap) {
-                            performClick()
+                        } else if (single && !mediaTouch && (swipe || tap)) {
+                            if (swipe) open(false) else performClick()
                         }
                         single = false
                     }
@@ -1438,6 +1452,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     mediaTouch = hitsMedia(e)
                     val card = hitCard(this, e)
                     val runningLabel = hitsRunningLabel(e)
+                    mainCloseFromSide = card != null && !centerOfCard(card, e)
                     startedOnCard = card != null || runningLabel
                     headerDrag = (runningLabel ||
                         card?.isFloatingHeaderTouch(e.rawX, e.rawY) == true) &&
@@ -1468,7 +1483,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     val edgeNow = collapseEdgeAvailable()
                     if (!edgeNow || !atTop) resetCollapseOrigin(e)
                     atTop = edgeNow
-                    if (expanded() && edgeNow && !mediaTouch && groupSwipeTarget == null &&
+                    if (expanded() && edgeNow && !mediaTouch && !mainCloseFromSide && groupSwipeTarget == null &&
                         verticalIntent(e.rawY - y, e.rawX - x)) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
@@ -1491,7 +1506,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     }
                     // A short, fast DOWN-to-UP gesture can skip an eligible
                     // MOVE entirely. Preserve media and internal reading taps.
-                    if (single && !mediaTouch && groupSwipeTarget == null &&
+                    if (single && !mediaTouch && !mainCloseFromSide && groupSwipeTarget == null &&
                         atTop && collapseEdgeAvailable() && releaseSwipe(e, false)) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
