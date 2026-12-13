@@ -622,7 +622,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private val innerDrag = FloatingInnerGroupDrag(this, beginGroup, groupRows, finishGroup)
         private var groupOpenId: String? = null
         private var groupCloseEnabled = false
-        private var mainCloseFromSide = false
         private var groupDirection = 0
         private val recoverInnerDrag = Runnable {
             if (innerDrag.active && !innerDrag.settling) {
@@ -1461,7 +1460,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     mediaTouch = hitsMedia(e)
                     val card = hitCard(this, e)
                     val runningLabel = hitsRunningLabel(e)
-                    mainCloseFromSide = card != null && !centerOfCard(card, e)
                     startedOnCard = card != null || runningLabel
                     headerDrag = (runningLabel ||
                         card?.isFloatingHeaderTouch(e.rawX, e.rawY) == true) &&
@@ -1493,7 +1491,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     val edgeNow = collapseEdgeAvailable()
                     if (!edgeNow || !atTop) resetCollapseOrigin(e)
                     atTop = edgeNow
-                    if (expanded() && edgeNow && !mediaTouch && !mainCloseFromSide && groupSwipeTarget == null &&
+                    if (expanded() && edgeNow && !mediaTouch && groupSwipeTarget == null &&
                         verticalIntent(e.rawY - y, e.rawX - x)) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
@@ -1517,7 +1515,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     }
                     // A short, fast DOWN-to-UP gesture can skip an eligible
                     // MOVE entirely. Preserve media and internal reading taps.
-                    if (single && !mediaTouch && !mainCloseFromSide && groupSwipeTarget == null &&
+                    if (single && !mediaTouch && groupSwipeTarget == null &&
                         atTop && collapseEdgeAvailable() && releaseSwipe(e, false)) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
