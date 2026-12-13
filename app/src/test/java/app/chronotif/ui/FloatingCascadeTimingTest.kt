@@ -291,4 +291,16 @@ class FloatingCascadeTimingTest {
             assertEquals(1f, FloatingCascadeTiming.progress(1f, delay), .001f)
         }
     }
+    @org.junit.Test
+    fun innerGroupPullFollowsFingerAndPreservesOuterCollapse() {
+        org.junit.Assert.assertEquals(-1, FloatingInnerGroupTiming.direction(-40f, 3f, 8f, true))
+        org.junit.Assert.assertEquals(0, FloatingInnerGroupTiming.direction(40f, 3f, 8f, true))
+        org.junit.Assert.assertEquals(1, FloatingInnerGroupTiming.direction(40f, 3f, 8f, false))
+        org.junit.Assert.assertEquals(0, FloatingInnerGroupTiming.direction(40f, 45f, 8f, false))
+        org.junit.Assert.assertEquals(.5f, FloatingInnerGroupTiming.progress(60f, 120f), .001f)
+        org.junit.Assert.assertEquals(1f, FloatingInnerGroupTiming.progress(180f, 120f), .001f)
+        org.junit.Assert.assertTrue(FloatingInnerGroupTiming.commit(35f, 0f, 32f, 12f, 650f))
+        org.junit.Assert.assertTrue(FloatingInnerGroupTiming.commit(15f, 700f, 32f, 12f, 650f))
+        org.junit.Assert.assertFalse(FloatingInnerGroupTiming.commit(15f, 100f, 32f, 12f, 650f))
+    }
 }
