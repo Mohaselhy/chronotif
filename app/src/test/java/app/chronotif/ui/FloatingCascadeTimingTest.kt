@@ -303,4 +303,14 @@ class FloatingCascadeTimingTest {
         org.junit.Assert.assertTrue(FloatingInnerGroupTiming.commit(15f, 700f, 32f, 12f, 650f))
         org.junit.Assert.assertFalse(FloatingInnerGroupTiming.commit(15f, 100f, 32f, 12f, 650f))
     }
+    @org.junit.Test
+    fun innerGroupClosingSettlesOrCancelsWithoutChangingOpening() {
+        org.junit.Assert.assertTrue(FloatingInnerGroupTiming.keepOpen(false, true))
+        org.junit.Assert.assertFalse(FloatingInnerGroupTiming.keepOpen(false, false))
+        org.junit.Assert.assertFalse(FloatingInnerGroupTiming.keepOpen(true, true))
+        org.junit.Assert.assertTrue(FloatingInnerGroupTiming.keepOpen(true, false))
+        org.junit.Assert.assertEquals(320f, FloatingInnerGroupTiming.closeLanding(100f, 80f, 400f, 500f), .001f)
+        org.junit.Assert.assertEquals(220f, FloatingInnerGroupTiming.closeLanding(100f, 80f, 400f, 300f), .001f)
+        org.junit.Assert.assertEquals(100f, FloatingInnerGroupTiming.closeLanding(100f, 80f, 150f, 500f), .001f)
+    }
 }

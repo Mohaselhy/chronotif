@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r23y-inner-group-finger-follow"
+                versionNameSuffix = "-custom-stage13x-r23z-inner-group-finger-close"
             }
             isMinifyEnabled = true
             isShrinkResources = true
