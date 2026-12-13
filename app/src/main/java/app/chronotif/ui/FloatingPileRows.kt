@@ -509,7 +509,7 @@ internal class FloatingRearCards(private val context: Context) {
             paint.color = FloatingCardAppearance.withOpacity(tint,
                 (motionAlpha.coerceIn(0f, 1f) * 100f + .5f).toInt())
             canvas.drawPath(rearOutlines[layer], paint)
-            if (app.chronotif.Prefs.floatingSamsungStyle) {
+            if (app.chronotif.Prefs.floatingSamsungStyle && app.chronotif.Prefs.floatingSamsungOutline) {
                 // Same grey stroke as the visible front face, drawn only on
                 // each exposed extension; it cannot bleed over the front.
                 val inset = rimPaint.strokeWidth / 2f

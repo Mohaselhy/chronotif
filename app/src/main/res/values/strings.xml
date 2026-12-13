@@ -838,6 +838,8 @@
     <string name="floating_samsung_variant">One UI appearance</string>
     <string name="floating_samsung_variant_dark">Dark</string>
     <string name="floating_samsung_variant_light">Light</string>
+    <string name="floating_samsung_outline">Show card outline</string>
+    <string name="floating_samsung_outline_desc">Show a thin grey outline on One UI notification cards and stack extensions.</string>
     <string name="floating_samsung_opacity">One UI card opacity</string>
     <string name="floating_samsung_opacity_value">One UI card opacity: %1$d%%</string>
     <string name="floating_samsung_dark">Samsung Dark (#2F2F2F)</string>

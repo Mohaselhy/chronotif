@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r23v-independent-media-window"
+                versionNameSuffix = "-custom-stage13x-r23w-optional-oneui-outline"
             }
             isMinifyEnabled = true
             isShrinkResources = true
