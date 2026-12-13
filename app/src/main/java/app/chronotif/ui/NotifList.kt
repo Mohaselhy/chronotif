@@ -302,6 +302,7 @@ class NotifList(
      * Back to how a newly built list starts: cards collapsed, no reply box and Running folded. A panel kept between opens calls this so each open starts the same.
      */
     fun resetUi() {
+        (container as? FloatingPileRows)?.clearGroupCloseReserve()
         expanded.clear()
         openStacks.clear()
         replying = null
@@ -992,7 +993,7 @@ class NotifList(
     override fun onTap(e: Entry, c: Content) {
         // Floating card content invokes this callback only for an explicit long press.
         if (floatingLock) {
-            if (source === CardSource.Real && e.n.contentIntent != null) host.requestNotificationUnlock(e)
+            if (source === CardSource.Real) host.requestNotificationUnlock(e)
             return
         }
         if (e.n.contentIntent == null) {

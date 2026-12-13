@@ -275,15 +275,26 @@ class CardView(context: Context, private val cb: CardCallbacks,
         else if (current?.redacted == false) cb.onToggleExpand(e, id)
     }
 
-    /** Explicit long press, never a substitute launcher intent or authentication bypass. */
+    /** Explicit long press; the host requires native authentication before opening. */
     private fun openFloatingNotification() {
         val e = entry ?: return
         val c = current ?: return
-        if (e.n.contentIntent == null) {
-            Toast.makeText(context, R.string.floating_no_open_action, Toast.LENGTH_SHORT).show()
-            return
-        }
         cb.onTap(e, c)
+    }
+
+    /** Measure the collapsed group using the real card layout, once per
+     * gesture. Detached view only; no launch or notification action. */
+    internal fun measureCollapsedGroupHeight(count: Int): Int {
+        val e = entry ?: return height
+        val c = current ?: return height
+        if (width <= 0) return height
+        val preview = StackView(context, cb, inlineLockDetails = true,
+            expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { false })
+        preview.bind(count.coerceAtLeast(2))
+        preview.card.bind(e, c, style ?: Style.FULL, false, -1, Ui.Today(), id = id, at = at)
+        preview.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        return preview.measuredHeight.takeIf { it > 0 } ?: height
     }
 
     /** Programmatic opening of the folded pile is local only, never launches an app. */

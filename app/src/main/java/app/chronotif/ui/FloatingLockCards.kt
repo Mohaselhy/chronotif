@@ -808,8 +808,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             super.onScrollChanged(l, t, oldl, oldt)
             if (expanded() && t != oldt && deliberateListScroll) {
                 postOnAnimation {
-                    if (isAttachedToWindow && expanded() && !folding())
+                    if (isAttachedToWindow && expanded() && !folding() && !innerDrag.active) {
                         (getChildAt(0) as? FloatingPileRows)?.releaseConsumedReserve()
+                        (getChildAt(0) as? FloatingPileRows)?.releaseGroupCloseReserveIfConsumed()
+                    }
                 }
             }
         }
@@ -1051,16 +1053,18 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         }
                         return startOpening()
                     }
-                    if (down < -slop || abs(dx) > slop && abs(dx) >= down) {
+                    if (down > slop || abs(dx) > slop && abs(dx) >= abs(down)) {
+                        // Downward movement belongs to the main pile or list.
                         groupSwipeTarget = null
                         return false
                     }
-                    if (down > maxOf(slop, dp(12).toFloat()) && down > abs(dx) * 1.5f) {
+                    if (FloatingInnerGroupTiming.closeDirection(down, dx,
+                            maxOf(slop, dp(12).toFloat())) == -1) {
                         claim()
                         val closeId = target?.groupCloseId
+                        groupDirection = -1
                         if (target != null && closeId != null && innerDrag.start(closeId, target, closing = true)) {
-                            groupDirection = 1
-                            innerDrag.update(down)
+                            innerDrag.update(-down)
                             removeCallbacks(recoverInnerDrag)
                             postDelayed(recoverInnerDrag, 5000L)
                         }
@@ -1076,7 +1080,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         val d = if (groupDirection != 0) groupDirection
                             else FloatingInnerGroupTiming.direction(down, dx, slop, groupAtMainEdge)
                         down * d
-                    } else down
+                    } else -down
                     val toggle = e.actionMasked == MotionEvent.ACTION_UP && valid() &&
                         distance >= dp(32) && distance > abs(dx) * 1.5f
                     if (toggle) claim()

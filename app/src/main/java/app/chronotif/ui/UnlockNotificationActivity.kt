@@ -20,7 +20,7 @@ import app.chronotif.StatusBarSwipe
 
 /** Native authentication for one explicitly tapped notification, not an action or a reply. */
 class UnlockNotificationActivity : Activity() {
-    private data class Request(val key: String, val pkg: String, val intent: PendingIntent,
+    private data class Request(val key: String, val pkg: String, val intent: PendingIntent?,
         val postTime: Long, val tappedAt: Long)
     private var request: Request? = null
     private var asked = false
@@ -38,10 +38,12 @@ class UnlockNotificationActivity : Activity() {
 
         internal fun request(context: Context, e: Entry): Boolean {
             val live = CardSource.Real.get(e.key) ?: return false
-            val pi = e.n.contentIntent ?: return false
             if (!BuildConfig.CUSTOM || !LockPolicy.allowsFloatingCards(context) ||
-                !eligible(live, pi) || live.pkg != e.pkg || live.sbn.postTime != e.sbn.postTime ||
+                live.isSample || live.sbn.user != android.os.Process.myUserHandle() ||
+                live.pkg != e.pkg || live.sbn.postTime != e.sbn.postTime ||
                 LockPolicy.visibility(context, live) == LockPolicy.Vis.HIDE) return false
+            val pi = live.n.contentIntent?.takeIf { eligible(live, it) }
+            if (pi == null && context.packageManager.getLaunchIntentForPackage(live.pkg) == null) return false
             pending = Request(live.key, live.pkg, pi, live.sbn.postTime, SystemClock.elapsedRealtime())
             return try {
                 context.startActivity(Intent(context, UnlockNotificationActivity::class.java)
@@ -130,13 +132,24 @@ class UnlockNotificationActivity : Activity() {
         }
         val live = CardSource.Real.get(r.key)
         if (!CardSource.Real.connected || live == null || live.pkg != r.pkg ||
-            live.sbn.postTime != r.postTime || !eligible(live, r.intent)) {
+            live.sbn.postTime != r.postTime || live.isSample ||
+            live.sbn.user != android.os.Process.myUserHandle()) {
             Toast.makeText(this, R.string.notification_action_changed, Toast.LENGTH_SHORT).show()
             finish()
             return
         }
-        if (!runCatching { CardSource.Real.open(this, live) }.getOrDefault(false))
-            Toast.makeText(this, R.string.notification_action_failed, Toast.LENGTH_SHORT).show()
+        // Prefer the original, still-current notification action. If it is
+        // absent, changed or fails, open only the same app's public launcher
+        // AFTER the successful native keyguard dismissal and live recheck.
+        val original = r.intent?.takeIf { eligible(live, it) }
+        val opened = original != null &&
+            runCatching { CardSource.Real.open(this, live) }.getOrDefault(false)
+        val launched = opened || runCatching {
+            val launch = packageManager.getLaunchIntentForPackage(r.pkg) ?: return@runCatching false
+            startActivity(launch)
+            true
+        }.getOrDefault(false)
+        if (!launched) Toast.makeText(this, R.string.notification_action_failed, Toast.LENGTH_SHORT).show()
         finish()
     }
 
