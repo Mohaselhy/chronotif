@@ -101,6 +101,11 @@ class MediaPlayerViewTest {
 
     @Test
     fun mediaExpansionUsesSafeRoomNotTheFoldedNotificationLimit() {
+        org.junit.Assert.assertEquals(500, FloatingMediaViewport.closingHeight(500, 160, 1f))
+        org.junit.Assert.assertEquals(330, FloatingMediaViewport.closingHeight(500, 160, .5f))
+        org.junit.Assert.assertEquals(160, FloatingMediaViewport.closingHeight(500, 160, 0f))
+        org.junit.Assert.assertEquals(160, FloatingMediaViewport.closingHeight(500, 160, -.1f))
+        org.junit.Assert.assertEquals(500, FloatingMediaViewport.closingHeight(500, 700, 0f))
         val safe = 600
         val folded = 320
         // The old guard rejected a 280px player with 160px of other rows.

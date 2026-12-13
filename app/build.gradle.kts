@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r23t-collapse-handoff-icons"
+                versionNameSuffix = "-custom-stage13x-r23u-paced-media-collapse"
             }
             isMinifyEnabled = true
             isShrinkResources = true
