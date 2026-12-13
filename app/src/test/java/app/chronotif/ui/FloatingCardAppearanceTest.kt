@@ -207,4 +207,12 @@ class FloatingCardAppearanceTest {
         org.junit.Assert.assertEquals(0x801C1C1C.toInt(),
             FloatingCardAppearance.stackFaceColour(normal, true, 100))
     }
+    @org.junit.Test
+    fun customInnerGroupColourAndFixedMediaAnchor() {
+        val normal = 0x802F2F2F.toInt()
+        org.junit.Assert.assertEquals(0x80204060.toInt(), FloatingCardAppearance.stackFaceColour(normal, true, 0, 0x204060))
+        org.junit.Assert.assertEquals(normal, FloatingCardAppearance.stackFaceColour(normal, false, 40, 0x204060))
+        org.junit.Assert.assertEquals(360, FloatingCardGeometry.pinnedMediaTop(1000, 50, 850, 56, 8))
+        org.junit.Assert.assertEquals(230, FloatingCardGeometry.pinnedMediaTop(1000, 50, 350, 56, 8))
+    }
 }

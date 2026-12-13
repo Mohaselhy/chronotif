@@ -44,6 +44,44 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private var folding = false
     private var activeGeometry: FloatingCardGeometry.Bounds? = null
     private var rowsView: LinearLayout? = null
+    private var pinnedMedia: LinearLayout? = null
+    private var pinnedMediaAdded = false
+
+    private fun hasContent() = rowsView?.childCount != 0 || (pinnedMedia?.childCount ?: 0) > 0
+
+    private fun pinnedTop(g: FloatingCardGeometry.Bounds): Int =
+        FloatingCardGeometry.pinnedMediaTop(g.screenHeight, g.top, g.bottom,
+            service.dp(FloatingActionPills.HEIGHT_DP), service.dp(8))
+
+    private fun syncPinnedMedia() {
+        val root = pinnedMedia ?: return
+        val g = activeGeometry ?: return
+        val wanted = root.childCount > 0 && allowed()
+        if (wanted && !pinnedMediaAdded) {
+            val p = params(service.dp(FloatingActionPills.WIDTH_DP),
+                service.dp(FloatingActionPills.HEIGHT_DP), pinnedTop(g), "Chronotif pinned media pill")
+            p.gravity = Gravity.TOP or Gravity.RIGHT
+            val screenWidth = wm.currentWindowMetrics.bounds.width()
+            p.x = (screenWidth - g.width) / 2 + (rowsView?.paddingRight ?: 0)
+            try {
+                wm.addView(root, p)
+                pinnedMediaAdded = true
+            } catch (_: RuntimeException) {
+                // Do not leave a constrained card viewport for a failed pill.
+                pinnedMediaAdded = false
+            }
+            panel?.requestLayout()
+        } else if (!wanted && pinnedMediaAdded) {
+            closeMediaPopup(false)
+            runCatching { wm.removeViewImmediate(root) }
+            pinnedMediaAdded = false
+            panel?.requestLayout()
+        }
+        panel?.visibility = if ((rowsView?.childCount ?: 0) > 0) View.VISIBLE else View.INVISIBLE
+    }
+
+    private fun mediaOwnerAttached(owner: MediaPlayerView): Boolean =
+        owner.isAttachedToWindow && (owner.parent === rowsView || owner.parent === pinnedMedia)
     private val source = CardSource.Real
     // Running notifications can update their content many times without
     // changing the compact front, badge or visible section membership.
@@ -67,10 +105,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private val mediaAnchorLocation = IntArray(2)
 
     private fun showSeparateMedia(owner: MediaPlayerView): Boolean {
-        if (!allowed() || folding || owner.parent !== rowsView || !owner.isShown || owner.width <= 0) return false
+        if (!allowed() || folding || !mediaOwnerAttached(owner) || !owner.isShown || owner.width <= 0) return false
         if (mediaPopup != null) return mediaPopup?.owner === owner
         val g = activeGeometry ?: return false
-        val host = panel ?: return false
+        val host = (owner.parent as? View) ?: return false
+        val popupWidth = if (owner.parent === pinnedMedia)
+            (g.width - 2 * (rowsView?.paddingRight ?: 0)).coerceAtLeast(owner.width)
+            else owner.width
         owner.getLocationOnScreen(mediaAnchorLocation)
         val bottom = mediaAnchorLocation[1] + owner.height
         // The compact row must be completely visible. Never put a window
@@ -78,11 +119,11 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         host.getLocationOnScreen(mediaAnchorLocation)
         if (bottom - owner.height < maxOf(g.top, mediaAnchorLocation[1]) ||
                 bottom > minOf(g.bottom, mediaAnchorLocation[1] + host.height)) return false
-        val player = owner.createSeparateMedia(owner.width, bottom - g.top) ?: return false
+        val player = owner.createSeparateMedia(popupWidth, bottom - g.top) ?: return false
         val height = player.measuredHeight
         val top = MediaPopupGeometry.top(g.top, g.bottom, bottom, height) ?: return false
         val root = MediaPopupFrame(context, player)
-        val p = params(owner.width, height, top, "Chronotif expanded media player")
+        val p = params(popupWidth, height, top, "Chronotif expanded media player")
         val popup = MediaPopup(owner, player, root, bottom, host.viewTreeObserver)
         player.closeSeparateMedia = { animate, done -> closeMediaPopup(animate, done) }
         try {
@@ -95,7 +136,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             owner.visibility = View.INVISIBLE
             val guard = ViewTreeObserver.OnPreDrawListener {
                 if (mediaPopup === popup) {
-                    if (!allowed() || owner.parent !== rowsView || !owner.isAttachedToWindow) {
+                    if (!allowed() || !mediaOwnerAttached(owner)) {
                         closeMediaPopup(false)
                     } else {
                         owner.getLocationOnScreen(mediaAnchorLocation)
@@ -128,7 +169,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
 
     private fun syncMediaPopup() {
         val popup = mediaPopup ?: return
-        if (!allowed() || popup.owner.parent !== rowsView ||
+        if (!allowed() || !mediaOwnerAttached(popup.owner) ||
                 !popup.owner.syncSeparateMedia(popup.player)) {
             closeMediaPopup(false)
         }
@@ -148,7 +189,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             // Hide the independent surface before detaching; the already
             // measured compact row returns at exactly its original coordinates.
             popup.root.visibility = View.INVISIBLE
-            if (popup.owner.parent === rowsView) popup.owner.visibility = View.VISIBLE
+            if (mediaOwnerAttached(popup.owner)) popup.owner.visibility = View.VISIBLE
             runCatching { wm.removeViewImmediate(popup.root) }
             val callbacks = popup.closed.toList()
             popup.closed.clear()
@@ -159,7 +200,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             finish()
         } else {
             // Fade only media; the notification stack itself never animates.
-            if (popup.owner.parent === rowsView) popup.owner.visibility = View.VISIBLE
+            if (mediaOwnerAttached(popup.owner)) popup.owner.visibility = View.VISIBLE
             popup.player.animate().alpha(0f).translationY(service.dp(10).toFloat())
                 .setDuration(Motion.ms(200L))
                 .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
@@ -189,8 +230,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 if (compactSignature != signature) panel?.transition?.invalidateCompactHeight()
                 compactSignature = signature
                 cards.render()
+                syncPinnedMedia()
                 syncMediaPopup()
-                if (rowsView?.childCount == 0) closePanel()
+                if (!hasContent()) closePanel()
             }
         } else hideAll()
     }
@@ -216,7 +258,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         list?.suspendFloatingMotion(false)
                         if (endpoint != null && endpoint != expanded) applyExpanded(endpoint, false)
                         list?.render()
-                        if (rowsView?.childCount == 0) closePanel()
+                        syncPinnedMedia()
+                        if (!hasContent()) closePanel()
                         else {
                             v.requestLayout()
                             finishMediaRoomRequest()
@@ -300,13 +343,19 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             setPadding(side, service.dp(maxOf(4, shadowGutter)), side, service.dp(shadowGutter))
             setBackgroundColor(Color.TRANSPARENT)
         }
+        val pinned = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.TRANSPARENT)
+        }
         val scroll = CardScroll(context, g.bottom - g.top, g.collapsedHeight, { expanded },
             { detail -> setExpanded(true, detail) }, { setExpanded(false) }, { folding },
             { opening -> beginInteractiveStack(opening) },
             { id, closing -> allowed() && expanded && !folding && mediaPopup == null &&
                 list?.beginFloatingGroupDrag(id, closing) == true },
             { id -> list?.floatingGroupDragRows(id).orEmpty() },
-            { id, commit -> list?.finishFloatingGroupDrag(id, commit) }).apply {
+            { id, commit -> list?.finishFloatingGroupDrag(id, commit) },
+            { if (pinnedMediaAdded) (g.bottom - pinnedTop(g) - service.dp(FloatingActionPills.HEIGHT_DP + 8))
+                .coerceAtLeast(service.dp(72)) else null }).apply {
             setBackgroundColor(Color.TRANSPARENT)
             if (shadowGutter > 0) clipToPadding = false
             isVerticalScrollBarEnabled = false
@@ -318,6 +367,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         val cards = NotifList(this, rows, onLock = true, floatingLock = true,
             expandedCardMaxHeight = cardBudget, floatingMediaViewportHeight = g.bottom - g.top,
             openSeparateFloatingMedia = ::showSeparateMedia,
+            pinnedMediaContainer = pinned,
             requestFloatingMediaRoom = { player ->
                 if (!expanded || folding || !allowed()) false
                 else {
@@ -328,7 +378,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             })
         try {
             cards.render()
-            if (rows.childCount == 0) return
+            if (rows.childCount == 0 && pinned.childCount == 0) return
             val p = params(g.width, -2, 0, "Chronotif floating notification stack")
             // Wrap content; the stack grows upward, never through the reserved sensor area.
             p.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
@@ -345,6 +395,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             activeGeometry = g
             rowsView = rows
             list = cards
+            pinnedMedia = pinned
+            syncPinnedMedia()
             compactSignature = compactSignature()
             main.removeCallbacks(watchdog)
             main.post(watchdog)
@@ -468,7 +520,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         cards.resetUi()
         cards.floatingCollapsed = !value
         if (value && !openFront) cards.renderOpeningFloatingPile() else cards.render()
-        if (rows.childCount == 0) { closePanel(); return }
+        syncPinnedMedia()
+        if (!hasContent()) { closePanel(); return }
         // Invoke only the original visible card's inline expansion, never an action chip.
         if (frontId != null && allowed()) {
             val front = (0 until rows.childCount).map { rows.getChildAt(it) }
@@ -494,6 +547,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // down the last card's reserve and animation state.
         old?.visibility = View.INVISIBLE
         closeMediaPopup(false)
+        if (pinnedMediaAdded) pinnedMedia?.let { runCatching { wm.removeViewImmediate(it) } }
+        pinnedMediaAdded = false
+        pinnedMedia = null
         list?.stopFloatingMotion()
         list = null
         rowsView = null
@@ -618,7 +674,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private val beginInteractive: (Boolean) -> Boolean,
         beginGroup: (String, Boolean) -> Boolean,
         groupRows: (String) -> List<View>,
-        finishGroup: (String, Boolean) -> Unit) : UnboundedHeightScrollView(ctx) {
+        finishGroup: (String, Boolean) -> Unit,
+        private val pinnedCap: () -> Int?) : UnboundedHeightScrollView(ctx) {
         private val innerDrag = FloatingInnerGroupDrag(this, beginGroup, groupRows, finishGroup)
         private var groupOpenId: String? = null
         private var groupAtMainEdge = false
@@ -786,7 +843,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             // original folded-notification height. The sensor/status bounds stay fixed.
             val cap = FloatingMediaViewport.cap(maxHeight, collapsedHeight, expanded(), openMedia, collapseCap)
             val available = View.MeasureSpec.getSize(h).takeIf { it > 0 } ?: maxHeight
-            super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(minOf(cap, available), View.MeasureSpec.AT_MOST))
+            super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(
+                minOf(cap, available, pinnedCap() ?: maxHeight), View.MeasureSpec.AT_MOST))
         }
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)

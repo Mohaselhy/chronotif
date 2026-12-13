@@ -49,9 +49,9 @@ internal object FloatingCardAppearance {
         (opacityAlpha(opacity) shl 24) or (rgb and 0xFFFFFF)
 
     /** Only inner group faces are shaded; keep RGB selection and alpha independent. */
-    fun stackFaceColour(colour: Int, grouped: Boolean, darkness: Int): Int =
+    fun stackFaceColour(colour: Int, grouped: Boolean, darkness: Int, customRgb: Int? = null): Int =
         if (!grouped) colour else (colour and 0xFF000000.toInt()) or
-            mixRgb(colour, 0, darkness.coerceIn(0, 40))
+            mixRgb(customRgb ?: colour, 0, darkness.coerceIn(0, 40))
 
     /** Override RGB without changing the existing card opacity. */
     fun surfaceColour(fallback: Int, custom: Int?): Int =
