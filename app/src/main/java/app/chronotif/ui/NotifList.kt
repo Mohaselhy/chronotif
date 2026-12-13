@@ -1682,7 +1682,7 @@ class NotifList(
                 val group = if (!floatingLock || floatingCollapsed) null
                     else if (r.id.startsWith("as:") || r.id.startsWith("cs:")) r.id.substring(3)
                     else colourGroupIds[r.id]
-                it.setGroupColourSlot(group?.let { colourSlots[it] })
+                it.applyGroupColourSlot(group?.let { colourSlots[it] })
             }
             if (container.getChildAt(i) !== v) {
                 if (v.parent === container) {
