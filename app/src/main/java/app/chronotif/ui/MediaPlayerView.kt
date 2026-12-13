@@ -3,6 +3,10 @@
 package app.chronotif.ui
 
 import android.annotation.SuppressLint
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
+import android.view.animation.PathInterpolator
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -56,6 +60,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private val artBox = FrameLayout(context)
     private val texts = LinearLayout(context)
     private val sourceLabel = Ui.text(context, 12f, pal.textSecondary, lines = 1)
+    private val pageDots = MediaPageDots(context)
     private val badge = ImageView(context)
     private val title = Ui.text(context, 17f, pal.text, bold = true, lines = 1)
     private val artist = Ui.text(context, 14f, pal.textSecondary, lines = 1)
@@ -86,7 +91,13 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         alpha = .35f
     }
     private var afterMediaCollapse: (() -> Unit)? = null
-    private val mediaMorph = FloatingHeightMorph(this, durationMs = { if (mediaExpanded) 240L else 340L }) { finishMediaCollapse() }
+    // Draw-only animation: a wrap-content WindowManager window must NOT be
+    // remeasured for every animation frame. Commit the natural size once.
+    private var revealAnimator: ValueAnimator? = null
+    private var reveal = 1f
+    private val revealClip = Path()
+    private val revealBounds = RectF()
+    private var pageAnimator: ValueAnimator? = null
     private var mediaExpanded = false
     private var surfaceState: String? = null
     private val mediaRim = MediaSurfaceOutline(context)
@@ -96,12 +107,12 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     private var sessionControlsBuilt = false
     private var fallbackNotification: android.app.Notification? = null
     internal val floatingMediaExpanded get() = mediaExpanded
-    internal val mediaHeightChanging get() = mediaMorph.running || mediaClosing
+    internal val mediaHeightChanging get() = revealAnimator != null || mediaClosing || pageAnimator != null
     private var mediaPages: List<Pair<Entry, Content>> = emptyList()
     private var manualMediaKey: String? = null
     internal val canSwitchFloatingPlayer get() = floatingLock && mediaExpanded && !mediaHeightChanging &&
         mediaPages.size > 1 && content?.redacted == false
-    internal val usesFullMediaViewport get() = floatingLock && (mediaExpanded || mediaMorph.running)
+    internal val usesFullMediaViewport get() = floatingLock && (mediaExpanded || (revealAnimator != null))
 
     /**
      * The track's artwork, for the lock-screen view to show large: null when content is hidden or
@@ -219,6 +230,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             sourceLabel.gravity = Gravity.CENTER
             sourceLabel.visibility = GONE
             texts.addView(sourceLabel, Ui.lp().apply { topMargin = dp(4) })
+            pageDots.visibility = GONE
+            texts.addView(pageDots, Ui.lp(-1, dp(14)).apply { topMargin = dp(2) })
             body.addView(artBox, Ui.lp(artworkSize, artworkSize).apply { gravity = Gravity.CENTER_HORIZONTAL })
             body.addView(texts, Ui.lp().apply { topMargin = dp(8) })
         } else {
@@ -233,6 +246,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 
         controls.orientation = HORIZONTAL
         controls.gravity = Gravity.CENTER
+        if (floatingLock) controls.minimumHeight = dp(56)
         body.addView(controls, Ui.lp().apply { topMargin = dp(if (floatingLock) 4 else 10) })
 
         seek.progressTintList = ColorStateList.valueOf(pal.text)
@@ -287,7 +301,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 
     /** No notification animation is changed; the existing bottom-anchored host sizes this row. */
     private fun toggleFloatingMedia() {
-        if (!floatingLock || !allowMediaMorph() || afterMediaCollapse != null || mediaMorph.running || mediaClosing || swipe.dismissing) return
+        if (!floatingLock || !allowMediaMorph() || afterMediaCollapse != null || (revealAnimator != null) || mediaClosing || swipe.dismissing) return
         if (mediaExpanded) {
             setMediaExpanded(false, true)
             return
@@ -297,7 +311,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 
     // Called after an existing pile collapse completes, with no recursive request.
     internal fun expandFloatingMedia(): Boolean {
-        if (!floatingLock || !allowMediaMorph() || mediaMorph.running || mediaClosing || swipe.dismissing) return false
+        if (!floatingLock || !allowMediaMorph() || (revealAnimator != null) || mediaClosing || swipe.dismissing) return false
         if (mediaExpanded) return true
         if (width <= 0) return false
         val available = availableMediaHeight(this)
@@ -340,7 +354,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     }
 
     internal fun canStartMediaDownSwipe(event: MotionEvent): Boolean =
-        floatingLock && mediaExpanded && !mediaClosing && !mediaMorph.running && !swipe.inMotion &&
+        floatingLock && mediaExpanded && !mediaClosing && !(revealAnimator != null) && !swipe.inMotion &&
             allowMediaMorph() && hitsFloatingMedia(event.rawX, event.rawY) &&
             !hitsMediaView(controls, event) && !hitsMediaView(seekRow, event)
 
@@ -353,7 +367,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     }
 
     internal fun collapseFromMediaSwipe(): Boolean {
-        if (!floatingLock || !mediaExpanded || mediaClosing || mediaMorph.running || swipe.dismissing || !allowMediaMorph()) return false
+        if (!floatingLock || !mediaExpanded || mediaClosing || (revealAnimator != null) || swipe.dismissing || !allowMediaMorph()) return false
         swipe.abort(this)
         setMediaExpanded(false, true)
         return true
@@ -361,11 +375,12 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 
     internal fun collapseFloatingMedia() {
         if (!floatingLock) return
+        cancelReveal()
+        cancelPageAnimation()
         animate().cancel()
         alpha = 1f
         mediaClosing = false
-        mediaMorph.cancel()
-        if (mediaExpanded) setMediaExpanded(false, false)
+        if (mediaExpanded) applyMediaExpanded(false)
         requestLayout()
         finishMediaCollapse()
     }
@@ -376,42 +391,76 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         if (!floatingLock) { done(); return }
         afterMediaCollapse = done
         if (mediaExpanded) setMediaExpanded(false, true)
-        if (!mediaMorph.running) finishMediaCollapse()
+        if (!(revealAnimator != null)) finishMediaCollapse()
     }
 
     private fun finishMediaCollapse() {
-        if (mediaExpanded || mediaMorph.running) return
+        if (mediaExpanded || (revealAnimator != null)) return
         val done = afterMediaCollapse ?: return
         afterMediaCollapse = null
         // Post through the main loop even if the media notification vanished.
         android.os.Handler(android.os.Looper.getMainLooper()).post(done)
     }
 
-    private fun setMediaExpanded(value: Boolean, animate: Boolean) {
-        if (!floatingLock || value == mediaExpanded) return
-        if (!value && animate && !mediaClosing && allowMediaMorph() && isAttachedToWindow &&
-            isLaidOut && android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            mediaClosing = true
-            animate().alpha(.18f).setDuration(Motion.ms(210L))
-                .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
-                .withEndAction {
-                    if (mediaClosing) {
-                        mediaClosing = false
-                        applyMediaExpanded(false, true)
-                        alpha = 1f
-                    }
-                }.start()
-            return
-        }
-        if (mediaClosing && animate) return
-        applyMediaExpanded(value, animate)
+    private fun cancelReveal() {
+        val old = revealAnimator
+        revealAnimator = null
+        old?.cancel()
+        reveal = 1f
+        mediaClosing = false
+        invalidate()
     }
 
-    private fun applyMediaExpanded(value: Boolean, animate: Boolean) {
-        if (animate && allowMediaMorph()) {
+    private fun setMediaExpanded(value: Boolean, animate: Boolean) {
+        if (!floatingLock || value == mediaExpanded || mediaClosing) return
+        val visual = animate && allowMediaMorph() && isAttachedToWindow && isLaidOut &&
+            ValueAnimator.areAnimatorsEnabled()
+        cancelPageAnimation()
+        cancelReveal()
+        if (!visual) {
+            applyMediaExpanded(value)
+            finishMediaCollapse()
+            return
+        }
+        if (value) {
+            // Resize to the full endpoint once, then reveal only the media pixels.
             (parent as? FloatingPileRows)?.beginMediaReflow(this)
-            mediaMorph.begin()
-        } else mediaMorph.cancel()
+            reveal = 0f
+            applyMediaExpanded(true)
+        } else {
+            // Retain full layout while closing; shrink once at the very end.
+            mediaClosing = true
+        }
+        val a = ValueAnimator.ofFloat(reveal, if (value) 1f else 0f)
+        revealAnimator = a
+        a.duration = Motion.ms(if (value) 260L else 220L)
+        a.interpolator = PathInterpolator(.25f, .1f, .25f, 1f)
+        a.addUpdateListener {
+            if (revealAnimator === a) {
+                reveal = it.animatedValue as Float
+                invalidate()
+            }
+        }
+        a.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                if (revealAnimator !== a) return
+                revealAnimator = null
+                reveal = 1f
+                if (!value) {
+                    (parent as? FloatingPileRows)?.beginMediaReflow(this@MediaPlayerView)
+                    mediaClosing = false
+                    applyMediaExpanded(false)
+                }
+                invalidate()
+                finishMediaCollapse()
+            }
+        })
+        postOnAnimation {
+            if (revealAnimator === a && isAttachedToWindow) a.start()
+        }
+    }
+
+    private fun applyMediaExpanded(value: Boolean) {
         mediaExpanded = value
         mediaBody.visibility = if (value) VISIBLE else GONE
         actionPills.setExpandedMedia(value)
@@ -425,35 +474,30 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         requestLayout()
     }
 
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        if (floatingLock && mediaMorph.running) {
-            val mode = MeasureSpec.getMode(heightMeasureSpec)
-            if (mode == MeasureSpec.EXACTLY) mediaMorph.cancel()
-            else {
-                val natural = measuredHeight
-                val cap = if (mode == MeasureSpec.UNSPECIFIED) maxOf(natural, height)
-                    else MeasureSpec.getSize(heightMeasureSpec)
-                setMeasuredDimension(measuredWidth, mediaMorph.height(natural, cap))
-            }
+    override fun draw(canvas: Canvas) {
+        // Clip the whole media surface, including its background. The clip
+        // grows upward from its fixed lower edge; no child requests layout.
+        if (!floatingLock || !mediaExpanded || reveal >= 1f) {
+            super.draw(canvas)
+            return
         }
+        val visible = dp(FloatingActionPills.HEIGHT_DP) +
+            (height - dp(FloatingActionPills.HEIGHT_DP)).coerceAtLeast(0) * reveal
+        val top = (height - visible).coerceAtLeast(0f)
+        val radius = minOf(mediaRadius, visible / 2f, width / 2f)
+        revealBounds.set(0f, top, width.toFloat(), height.toFloat())
+        revealClip.rewind()
+        revealClip.addRoundRect(revealBounds, radius, radius, Path.Direction.CW)
+        val save = canvas.save()
+        canvas.clipPath(revealClip)
+        super.draw(canvas)
+        mediaRim.draw(canvas, 0f, top, width.toFloat(), height.toFloat(), radius)
+        canvas.restoreToCount(save)
     }
 
     override fun dispatchDraw(canvas: Canvas) {
-        if (!floatingLock || !mediaMorph.running) {
-            super.dispatchDraw(canvas)
-            drawMediaRim(canvas)
-            return
-        }
-        val saved = canvas.save()
-        canvas.clipRect(0, 0, width, height)
         super.dispatchDraw(canvas)
-        drawMediaRim(canvas)
-        canvas.restoreToCount(saved)
-    }
-
-    private fun drawMediaRim(canvas: Canvas) {
-        if (floatingLock && mediaExpanded) {
+        if (floatingLock && mediaExpanded && reveal >= 1f) {
             mediaRim.draw(canvas, 0f, 0f, width.toFloat(), height.toFloat(), mediaRadius)
         }
     }
@@ -494,6 +538,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         title.setTextColor(fg)
         artist.setTextColor(secondary)
         sourceLabel.setTextColor(secondary)
+        pageDots.ink = fg
         elapsed.setTextColor(secondary)
         total.setTextColor(secondary)
         val chip = if (glass || FloatingGlass.backgroundRgb() != null) FloatingGlass.chip(fg) else pal.chip
@@ -520,6 +565,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
      * horizontal swipe; taps still go to children and the seek bar keeps its drag.
      */
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        if (floatingLock && mediaHeightChanging) return true
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 swipeDownX = event.rawX
@@ -541,6 +587,11 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         return super.onInterceptTouchEvent(event)
     }
 
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (floatingLock && mediaHeightChanging) return true
+        return super.onTouchEvent(event)
+    }
+
     private fun touchesSeekBar(event: MotionEvent): Boolean {
         if ((floatingLock && !mediaExpanded) || seekRow.visibility != VISIBLE || seek.visibility != VISIBLE || seek.width == 0) return false
         val screen = IntArray(2)
@@ -555,6 +606,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         pages: List<Pair<Entry, Content>>) {
         mediaPages = pages.filter { !it.second.redacted }
             .distinctBy { it.first.pkg }.sortedBy { it.first.pkg }
+        if (pageAnimator != null && mediaPages.size < 2) cancelPageAnimation()
         val preferred = mediaPages.firstOrNull { it.first.key == manualMediaKey }
             ?: mediaPages.firstOrNull { mediaExpanded && it.first.key == entry?.key }
         if (mediaPages.none { it.first.key == manualMediaKey }) manualMediaKey = null
@@ -571,12 +623,62 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         val (e, c) = mediaPages[next]
         if (c.redacted || (!e.isSample &&
                 app.chronotif.LockPolicy.visibility(context, e) != app.chronotif.LockPolicy.Vis.SHOW)) return false
-        (parent as? FloatingPileRows)?.beginMediaReflow(this)
-        manualMediaKey = e.key
         swipe.abort(this)
-        bind(e, c, preserveExpanded = true)
-        updateSourceLabel()
+        if (!ValueAnimator.areAnimatorsEnabled() || !isAttachedToWindow || width <= 0) {
+            manualMediaKey = e.key
+            bind(e, c, preserveExpanded = true)
+            updateSourceLabel()
+            return true
+        }
+        // Slide the media body, not the surrounding window or the lower rows.
+        // Re-read the page after the outgoing animation so a removed/hidden
+        // notification cannot be restored from a stale snapshot.
+        val sign = if (direction > 0) 1f else -1f
+        val travel = minOf(width * .35f, dp(120).toFloat())
+        val a = ValueAnimator.ofFloat(0f, 1f)
+        pageAnimator = a
+        a.duration = Motion.ms(280L)
+        var switched = false
+        a.addUpdateListener {
+            if (pageAnimator !== a) return@addUpdateListener
+            val f = it.animatedValue as Float
+            if (f < .4f) {
+                mediaBody.translationX = -sign * travel * (f / .4f)
+                mediaBody.alpha = 1f - f / .4f
+            } else {
+                if (!switched) {
+                    switched = true
+                    val live = mediaPages.firstOrNull { page -> page.first.key == e.key && !page.second.redacted }
+                    if (live == null || (!live.first.isSample &&
+                            app.chronotif.LockPolicy.visibility(context, live.first) != app.chronotif.LockPolicy.Vis.SHOW)) {
+                        cancelPageAnimation()
+                        return@addUpdateListener
+                    }
+                    (parent as? FloatingPileRows)?.beginMediaReflow(this)
+                    manualMediaKey = live.first.key
+                    bind(live.first, live.second, preserveExpanded = true)
+                    updateSourceLabel()
+                }
+                val part = ((f - .4f) / .6f).coerceIn(0f, 1f)
+                mediaBody.translationX = sign * travel * (1f - part)
+                mediaBody.alpha = part
+            }
+        }
+        a.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                if (pageAnimator === a) cancelPageAnimation()
+            }
+        })
+        a.start()
         return true
+    }
+
+    private fun cancelPageAnimation() {
+        val old = pageAnimator
+        pageAnimator = null
+        old?.cancel()
+        mediaBody.translationX = 0f
+        mediaBody.alpha = 1f
     }
 
     private fun updateSourceLabel() {
@@ -584,6 +686,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         val index = mediaPages.indexOfFirst { it.first.key == entry?.key }
         val visible = mediaPages.size > 1 && index >= 0 && content?.redacted == false
         sourceLabel.visibility = if (visible) VISIBLE else GONE
+        pageDots.visibility = if (visible) VISIBLE else GONE
+        pageDots.bind(if (visible) mediaPages.size else 0, index)
         if (visible) setMediaText(sourceLabel,
             "${content?.appName?.toString().orEmpty()}  •  ${index + 1}/${mediaPages.size}")
         else setMediaText(sourceLabel, "")
@@ -629,10 +733,10 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         stopListening()
         animate().cancel()
         alpha = 1f
-        mediaClosing = false
-        mediaMorph.cancel()
+        cancelReveal()
+        cancelPageAnimation()
         if (afterMediaCollapse != null) {
-            if (mediaExpanded) setMediaExpanded(false, false)
+            if (mediaExpanded) applyMediaExpanded(false)
             finishMediaCollapse()
         }
         super.onDetachedFromWindow()
@@ -680,12 +784,14 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             ?.takeIf { it.isNotBlank() } ?: c.text
         setMediaText(title, track)
         setMediaText(artist, by)
-        artist.visibility = if (by.isNullOrEmpty()) GONE else VISIBLE
+        artist.visibility = if (!by.isNullOrEmpty()) VISIBLE
+            else if (floatingLock && !redacted) INVISIBLE else GONE
 
         bindControls(e)
 
         val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-        seekRow.visibility = if (duration > 0 && !redacted) VISIBLE else GONE
+        seekRow.visibility = if (duration > 0 && !redacted) VISIBLE
+            else if (floatingLock && !redacted) INVISIBLE else GONE
         val max = duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         if (seek.max != max) seek.max = max
         seek.isEnabled = (playback?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO != 0L
@@ -908,6 +1014,36 @@ internal class MediaSurfaceOutline(context: Context) {
         rect.set(left + inset, top + inset, right - inset, bottom - inset)
         val r = (radius - inset).coerceIn(0f, minOf(rect.width(), rect.height()) / 2f)
         canvas.drawRoundRect(rect, r, r, paint)
+    }
+}
+
+/** Actual source count, fixed-size indicators; no layout animation or text reflow. */
+private class MediaPageDots(context: Context) : android.view.View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var count = 0
+    private var selected = -1
+    var ink = Color.WHITE
+        set(value) { if (field != value) { field = value; invalidate() } }
+
+    fun bind(count: Int, selected: Int) {
+        if (this.count == count && this.selected == selected) return
+        this.count = count
+        this.selected = selected
+        contentDescription = if (count > 1) "Media source ${selected + 1} of $count" else null
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (count < 2) return
+        val d = resources.displayMetrics.density
+        val step = 11f * d
+        val start = (width - (count - 1) * step) / 2f
+        for (i in 0 until count) {
+            paint.color = ink
+            paint.alpha = if (i == selected) 255 else 90
+            canvas.drawCircle(start + step * i, height / 2f, if (i == selected) 3f*d else 2.5f*d, paint)
+        }
     }
 }
 

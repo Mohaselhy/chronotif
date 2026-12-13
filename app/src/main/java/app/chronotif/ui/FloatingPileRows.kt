@@ -86,9 +86,9 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     internal fun beginMediaReflow(owner: MediaPlayerView) {
         if (!isAttachedToWindow || removalReflowHeld || atomicRemovalPending || owner.parent !== this) return
         val viewport = parent as? android.widget.ScrollView ?: return
-        // Pin only a fitting, bottom-aligned pile. A deliberately scrolled
-        // list must retain its normal scrolling semantics.
-        if (viewport.scrollY != 0 || viewport.canScrollVertically(1)) return
+        // A folded pile can be bottom-aligned with a nonzero scrollY when
+        // its compact cap clips the top. Only skip a list that is not at bottom.
+        if (viewport.canScrollVertically(1)) return
         clearMediaPins()
         val index = indexOfChild(owner)
         if (index < 0) return
@@ -421,6 +421,14 @@ internal class FloatingRearCards(private val context: Context) {
     private val bounds = RectF()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pal = Palette(context)
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = context.resources.displayMetrics.density
+        color = 0x668F8F8F
+    }
+    private val rimPath = Path()
+    private val rearBounds = arrayOf(RectF(), RectF())
+    private val rearRadii = FloatArray(2)
 
     fun draw(canvas: Canvas, card: CardView, left: Float, top: Float, limitBottom: Float, count: Int,
         outerPile: Boolean = false, motionAlpha: Float = 1f) {
@@ -442,6 +450,8 @@ internal class FloatingRearCards(private val context: Context) {
             val rearRadius = minOf(radius, bounds.width() / 2f, bounds.height() / 2f)
             rearOutlines[layer].rewind()
             rearOutlines[layer].addRoundRect(bounds, rearRadius, rearRadius, Path.Direction.CW)
+            rearBounds[layer].set(bounds)
+            rearRadii[layer] = rearRadius
         }
 
         // Draw the visible portions only, avoiding dark overlaps through translucent
@@ -458,6 +468,18 @@ internal class FloatingRearCards(private val context: Context) {
             paint.color = FloatingCardAppearance.withOpacity(tint,
                 (motionAlpha.coerceIn(0f, 1f) * 100f + .5f).toInt())
             canvas.drawPath(rearOutlines[layer], paint)
+            if (app.chronotif.Prefs.floatingSamsungStyle) {
+                // Same grey stroke as the visible front face, drawn only on
+                // each exposed extension; it cannot bleed over the front.
+                val inset = rimPaint.strokeWidth / 2f
+                bounds.set(rearBounds[layer])
+                bounds.inset(inset, inset)
+                val r = (rearRadii[layer] - inset).coerceAtLeast(0f)
+                rimPaint.alpha = (102f * motionAlpha.coerceIn(0f, 1f)).toInt()
+                rimPath.rewind()
+                rimPath.addRoundRect(bounds, r, r, Path.Direction.CW)
+                canvas.drawPath(rimPath, rimPaint)
+            }
             canvas.restoreToCount(clip)
         }
         canvas.restoreToCount(saved)
