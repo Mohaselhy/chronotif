@@ -157,18 +157,18 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     }
 
     fun setCompactStack(front: String?, count: Int) {
-        if (compactFront == front && compactCount == count) return
+        val changed = compactFront != front || compactCount != count
         compactFront = front
         compactCount = count
         val extension = if (front != null && count > 1)
-            context.dp(FloatingCardAppearance.pilePeekHeight(count)) else 0
+            context.dp(FloatingCardAppearance.pilePeekHeight(count, app.chronotif.Prefs.floatingSamsungStyle)) else 0
         if (extension != compactExtension) {
             val base = paddingBottom - compactExtension
             compactExtension = extension
             setPadding(paddingLeft, paddingTop, paddingRight, base + extension)
             requestLayout()
         }
-        invalidate()
+        if (changed || front != null) invalidate()
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -481,11 +481,12 @@ internal class FloatingRearCards(private val context: Context) {
         frontOutline.rewind()
         frontOutline.addRoundRect(bounds, radius, radius, Path.Direction.CW)
 
+        val samsung = app.chronotif.Prefs.floatingSamsungStyle
         var offset = 0f
         for (layer in 0 until count) {
-            offset += context.dp(if (outerPile) FloatingCardAppearance.outerPilePeekHeight(2)
-                else FloatingCardAppearance.pileLayerHeight(layer))
-            val inset = context.dp(FloatingCardAppearance.pileLayerInset(layer)).toFloat()
+            offset += context.dp(if (outerPile && !samsung) FloatingCardAppearance.outerPilePeekHeight(2)
+                else FloatingCardAppearance.pileLayerHeight(layer, samsung))
+            val inset = context.dp(FloatingCardAppearance.pileLayerInset(layer, samsung)).toFloat()
             bounds.set(left + inset, top + offset, right - inset, bottom + offset)
             if (bounds.width() <= 0f) return
             val rearRadius = minOf(radius, bounds.width() / 2f, bounds.height() / 2f)
@@ -505,7 +506,7 @@ internal class FloatingRearCards(private val context: Context) {
             val clip = canvas.save()
             if (layer == 1) canvas.clipOutPath(rearOutlines[0])
             val colour = FloatingGlass.pilePeekColour(FloatingGlass.text(pal.text), card.pileColour, layer)
-            val tint = if (outerPile) FloatingCardAppearance.outerPileColour(colour) else colour
+            val tint = if (outerPile && !samsung) FloatingCardAppearance.outerPileColour(colour) else colour
             paint.color = FloatingCardAppearance.withOpacity(tint,
                 (motionAlpha.coerceIn(0f, 1f) * 100f + .5f).toInt())
             canvas.drawPath(rearOutlines[layer], paint)

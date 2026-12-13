@@ -181,4 +181,20 @@ class FloatingCardAppearanceTest {
         org.junit.Assert.assertEquals(14, FloatingCardAppearance.floatingIconGap(true))
         org.junit.Assert.assertEquals(12, FloatingCardAppearance.floatingIconGap(false))
     }
+    @org.junit.Test
+    fun samsungRearLipsAreShallowerAndOtherStylesUnchanged() {
+        org.junit.Assert.assertEquals(4, FloatingCardAppearance.pilePeekHeight(3, true))
+        org.junit.Assert.assertEquals(7, FloatingCardAppearance.pilePeekHeight(3))
+        org.junit.Assert.assertEquals(0, FloatingCardAppearance.pilePeekHeight(1, true))
+        org.junit.Assert.assertEquals(8, FloatingCardAppearance.pileLayerInset(1, true))
+    }
+
+    @org.junit.Test
+    fun soleGroupDisclosureIgnoresMediaAndSectionLabelsButNotOtherCards() {
+        org.junit.Assert.assertEquals("app|x", FloatingGroupDisclosure.soleGroup(
+            listOf("mp:active", "h:earlier", "as:app|x")))
+        org.junit.Assert.assertEquals("new|x", FloatingGroupDisclosure.soleGroup(listOf("cs:new|x")))
+        org.junit.Assert.assertNull(FloatingGroupDisclosure.soleGroup(listOf("as:app|x", "c:y")))
+        org.junit.Assert.assertNull(FloatingGroupDisclosure.soleGroup(listOf("c:x")))
+    }
 }

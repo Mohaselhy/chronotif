@@ -14,7 +14,7 @@ import android.view.animation.DecelerateInterpolator
  * Outer pile transitions keep the window visible and move only live rows. Opening
  * switches layout once, then positions the new rows before the first draw. Closing
  * uses one paced viewport contraction with live-list alignment on that same clock.
- * Inner group transitions retain the previous fade. No notification snapshots.
+ * Inner group transitions keep the host opaque. No notification snapshots.
  */
 internal class FloatingStackTransition(private val view: View,
     private val setCollapseCap: (Int?) -> Unit) {
@@ -376,45 +376,22 @@ internal class FloatingStackTransition(private val view: View,
             return
         }
 
-        // Keep the existing inner app/conversation group behavior separate.
-        fun switchLayout() {
-            if (!current()) return
-            view.alpha = 0f
-            change()
-            if (!current()) return
-            view.requestLayout()
-            var previousY = Int.MIN_VALUE
-            var previousHeight = -1
-            var stable = 0
-            var frames = 0
-            fun settle() {
-                if (!current()) return
-                view.getLocationOnScreen(location)
-                val y = location[1]
-                val height = view.height
-                val ready = !view.isLayoutRequested && height > 0
-                stable = if (ready && y == previousY && height == previousHeight) stable + 1 else 0
-                previousY = y
-                previousHeight = height
-                frames++
-                if (stable < 2 && frames < 12) {
-                    view.postOnAnimation { settle() }
-                    return
-                }
-                view.animate().alpha(1f).setDuration(Motion.ms(145L))
-                    .setInterpolator(DecelerateInterpolator(1.6f))
-                    .withEndAction {
-                        if (current()) {
-                            view.alpha = 1f
-                            finished()
-                        }
-                    }.start()
-            }
-            view.postOnAnimation { settle() }
+        // Inner app/conversation groups: keep the host opaque. Change the
+        // live rows in one layout pass, then release the gesture gate after
+        // the first valid layout. Never fade out unrelated notifications.
+        view.alpha = 1f
+        change()
+        if (!current()) return
+        var completed = false
+        fun completeGroup() {
+            if (completed || !current()) return
+            completed = true
+            clearDraw()
+            finished()
         }
-        view.animate().alpha(0f).setDuration(Motion.ms(65L))
-            .setInterpolator(DecelerateInterpolator())
-            .withEndAction { switchLayout() }.start()
+        beforeDraw { completeGroup() }
+        view.requestLayout()
+        view.postDelayed({ completeGroup() }, 180L)
     }
 
     private fun screenY(row: View): Float {
