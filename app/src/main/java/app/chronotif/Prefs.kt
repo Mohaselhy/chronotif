@@ -648,7 +648,7 @@ object Prefs {
         get() = sp.getBoolean("floating_samsung_outline", true)
         set(v) = sp.edit().putBoolean("floating_samsung_outline", v).apply()
 
-    /** Darken only closed inner group faces, preserving the selected alpha. */
+    /** Inner group surface base and darkness, preserving the selected alpha. */
     var floatingSamsungStackColour: String
         get() = sp.getString("floating_samsung_stack_colour", "auto") ?: "auto"
         set(v) = sp.edit().putString("floating_samsung_stack_colour", v).apply()
