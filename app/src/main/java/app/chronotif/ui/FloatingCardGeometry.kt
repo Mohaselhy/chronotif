@@ -5,12 +5,6 @@ internal object FloatingCardGeometry {
     data class Bounds(val screenHeight: Int, val width: Int, val top: Int, val bottom: Int,
         val collapsedHeight: Int)
 
-    /** Fixed upper-media position, independent of notification count and expansion. */
-    fun pinnedMediaTop(screen: Int, top: Int, bottom: Int, pillHeight: Int, gap: Int): Int {
-        val latest = (bottom - pillHeight - gap - pillHeight).coerceAtLeast(top)
-        return (screen * 36 / 100).coerceIn(top, latest)
-    }
-
     fun calculate(w: Int, h: Int, margin: Int, sensorTop: Float?, statusTop: Int = 0, navBottom: Int = 0, liftPercent: Int = 0): Bounds? {
         if (w <= margin * 4 || h <= margin * 8) return null
         // Allow the expanded list to grow upward, but keep status bar and cutout clear.

@@ -50,7 +50,6 @@ class NotifList(
     private val floatingMediaViewportHeight: Int = 0,
     private val requestFloatingMediaRoom: (MediaPlayerView) -> Boolean = { false },
     private val openSeparateFloatingMedia: ((MediaPlayerView) -> Boolean)? = null,
-    private val pinnedMediaContainer: LinearLayout? = null,
 ) : CardCallbacks {
 
     interface Host {
@@ -440,7 +439,7 @@ class NotifList(
                 // An unchanged layout parameter must not restart window measurement
                 // for each live playback notification update.
                 val lp = v.layoutParams as? LinearLayout.LayoutParams
-                if (pinnedMediaContainer == null && (lp == null || lp.topMargin != dp(8))) v.layoutParams = gap(8)
+                if (lp == null || lp.topMargin != dp(8)) v.layoutParams = gap(8)
             }
         }
 
@@ -480,8 +479,7 @@ class NotifList(
             else if (Prefs.floatingLockMedia && (clearAction != null || MediaAppShortcuts.available(ctx))) {
                 rows += Row("ap:media", { FloatingActionPills(ctx, this) }) { v ->
                     (v as FloatingActionPills).bind(clearAction)
-                    if (pinnedMediaContainer == null)
-                        v.layoutParams = gap(8).apply { height = dp(FloatingActionPills.HEIGHT_DP) }
+                    v.layoutParams = gap(8).apply { height = dp(FloatingActionPills.HEIGHT_DP) }
                 }
             }
         }
@@ -633,6 +631,11 @@ class NotifList(
                 return
             }
         }
+        // Use the same lock-policy-filtered count in both pile states, so
+        // the compact count-badge slot does not change the pill-to-card gap.
+        val visibleCount = if (floatingLock) s.calls.size +
+            priority.sumOf { it.msgs?.size ?: 1 } +
+            fresh.sumOf { it.msgs?.size ?: 1 } + earlier.sumOf { it.msgs?.size ?: 1 } else 0
         if (floatingLock && floatingCollapsed) {
             // Keep the original priority/new Pile card and media above it. The window
             // wraps only these rows; the native keyguard remains responsible for the sensor.
@@ -645,10 +648,6 @@ class NotifList(
             val compact = ArrayList<Row>()
             media.firstOrNull()?.let { compact += it }
             rows.firstOrNull { it.id.startsWith("ap:") }?.let { compact += it }
-            // Count the same lock-policy-filtered notification pieces as the old outer pile.
-            // Media and hidden running work do not count. Never add space below the front.
-            val visibleCount = s.calls.size + priority.sumOf { it.msgs?.size ?: 1 } +
-                fresh.sumOf { it.msgs?.size ?: 1 } + earlier.sumOf { it.msgs?.size ?: 1 }
             // Reserve a small lower extension for the collapsed front card only.
             (container as? FloatingPileRows)?.setCompactStack(
                 front?.id?.takeUnless { it == "m:access" }, visibleCount)
@@ -666,7 +665,7 @@ class NotifList(
                     }
                 }) { v ->
                     v.layoutParams = LinearLayout.LayoutParams(-1, dp(
-                        FloatingCardAppearance.OUTER_BADGE_SIZE + FloatingCardAppearance.OUTER_BADGE_GAP))
+                        FloatingCardAppearance.mediaCardGapExtra(visibleCount)))
                     val badge = (v as android.widget.FrameLayout).getChildAt(0) as OuterCountBadgeView
                     badge.bind(visibleCount)
                 }
@@ -676,6 +675,38 @@ class NotifList(
             reconcile(compact)
         } else {
             (container as? FloatingPileRows)?.setCompactStack(null, 0)
+            if (floatingLock) {
+                val media = rows.firstOrNull { it.id.startsWith("mp:") || it.id.startsWith("ap:") }
+                if (media != null) {
+                    // Put the pill directly above the first actual notification
+                    // face, not above leading section or group titles. Titles
+                    // keep their existing controls and relative card order.
+                    val ids = rows.map { it.id }
+                    val order = FloatingCardAppearance.mediaAdjacentOrder(ids)
+                    if (order != ids) {
+                        val byId = rows.associateBy { it.id }
+                        rows.clear()
+                        rows.addAll(order.map { byId.getValue(it) })
+                    }
+                    val at = rows.indexOf(media)
+                    val next = rows.getOrNull(at + 1)
+                    val extra = FloatingCardAppearance.mediaCardGapExtra(visibleCount)
+                    if (next != null && FloatingCardAppearance.notificationFace(next.id) &&
+                        next.id != "m:access" && extra > 0) {
+                        // The red count remains compact-only. Reserve its
+                        // exact former height, not a second visible badge.
+                        rows.add(at + 1, Row("pile:media-gap", {
+                            View(ctx).apply {
+                                isClickable = false
+                                isFocusable = false
+                                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                            }
+                        }) { v ->
+                            v.layoutParams = LinearLayout.LayoutParams(-1, dp(extra))
+                        })
+                    }
+                }
+            }
             reconcile(rows)
         }
     }
@@ -1482,29 +1513,9 @@ class NotifList(
     }
 
     /** Keyed diff: reuse views by id, insert/move/remove only what changed. */
-    private fun reconcile(desiredRows: List<Row>) {
+    private fun reconcile(rows: List<Row>) {
         resume?.let(container::removeCallbacks)
         resume = null
-        val pinned = pinnedMediaContainer
-        val media = if (pinned != null) desiredRows.firstOrNull {
-            it.id.startsWith("mp:") || it.id.startsWith("ap:")
-        } else null
-        if (pinned != null) {
-            val current = pinned.getChildAt(0)
-            if (media == null || current?.tag != media.id) pinned.removeAllViews()
-            if (media != null) {
-                val v = pinned.getChildAt(0) ?: media.make().also {
-                    it.tag = media.id
-                    pinned.addView(it)
-                }
-                media.draw(v, media.look?.invoke())
-                val h = dp(FloatingActionPills.HEIGHT_DP)
-                val lp = v.layoutParams as? LinearLayout.LayoutParams
-                if (lp == null || lp.height != h || lp.width != -1 || lp.topMargin != 0)
-                    v.layoutParams = LinearLayout.LayoutParams(-1, h)
-            }
-        }
-        val rows = if (media != null) desiredRows.filterNot { it.id == media.id } else desiredRows
         // The last visible card has no surviving geometry to animate. Hide
         // the empty content before releasing the reserve or requesting layout;
         // the host closes the empty window immediately after this render.
