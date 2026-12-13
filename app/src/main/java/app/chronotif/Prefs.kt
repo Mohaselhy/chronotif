@@ -622,6 +622,11 @@ object Prefs {
         get() = sp.getBoolean("floating_group_by_app", true)
         set(v) = sp.edit().putBoolean("floating_group_by_app", v).apply()
 
+    /** Inner group palette, separate from the selected card material and opacity. */
+    var floatingGroupColourStyle: Int
+        get() = sp.getInt("floating_group_colour_style", 2).coerceIn(0, 4)
+        set(v) = sp.edit().putInt("floating_group_colour_style", v.coerceIn(0, 4)).apply()
+
     /** Display media cards only in the floating lock notification list. */
     var floatingLockMedia: Boolean
         get() = sp.getBoolean("floating_lock_media", true)
