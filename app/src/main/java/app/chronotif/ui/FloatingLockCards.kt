@@ -680,6 +680,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var liveDrag = false
         private var dragOpening = false
         private var acceptedDrag = false
+        private val collapseIntent = FloatingCollapseIntent()
         private var peakDragTravel = 0f
         private var consumeDragTail = false
         private var lastDragEvent = 0L
@@ -689,7 +690,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         fun recoverLostRelease(now: Long) {
             if (liveDrag && FloatingFoldRecovery.lostRelease(now - lastDragEvent)) {
                 consumeDragTail = true
-                finishLiveDrag(acceptedDrag)
+                finishLiveDrag(dragOpening && acceptedDrag)
             }
         }
 
@@ -746,7 +747,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             liveDrag = true
             lastDragEvent = android.os.SystemClock.uptimeMillis()
             dragOpening = opening
-            acceptedDrag = true
+            acceptedDrag = if (opening) true else collapseIntent.accepted
             peakDragTravel = if (opening) y - e.rawY else e.rawY - y
             cancelSwipe()
             updateLiveDrag(e)
@@ -757,10 +758,15 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             val travel = if (dragOpening) y - e.rawY else e.rawY - y
             transition.updateDrag(travel - pileSlop)
             peakDragTravel = maxOf(peakDragTravel, travel)
-            acceptedDrag = FloatingCascadeTiming.retainCommit(
-                acceptedDrag, releaseSwipe(e, dragOpening), travel, peakDragTravel,
+            acceptedDrag = if (dragOpening) FloatingCascadeTiming.retainCommit(
+                acceptedDrag, releaseSwipe(e, true), travel, peakDragTravel,
                 maxOf(slop, dp(12).toFloat()), pileSlop)
+            else updateCollapseIntent(e)
         }
+
+        private fun updateCollapseIntent(e: MotionEvent): Boolean =
+            collapseIntent.update(e.rawY - y, releaseSwipe(e, false),
+                maxOf(slop, dp(12).toFloat()), pileSlop)
 
         private fun finishLiveDrag(advance: Boolean) {
             if (!liveDrag) return
@@ -991,10 +997,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 if (!expanded() || findReadingBody(this, e) != null || hitsMedia(e)) return false
                 val card = hitCard(this, e) ?: return false
                 if (card.groupToggle() == null || card.swipe.dismissing) return false
+                // Both inner-group gestures are restricted to the center half.
+                // The sides are reserved for ordinary scrolling even on folded groups.
+                if (!centerOfCard(card, e)) return false
                 val tag = (card.parent as? StackView)?.tag as? String
                 groupOpenId = tag?.takeIf { card.tapOverride != null &&
                     (it.startsWith("as:") || it.startsWith("cs:")) }?.substring(3)
-                groupCloseEnabled = card.groupCloseId != null && centerOfCard(card, e)
+                groupCloseEnabled = card.groupCloseId != null
                 if (groupOpenId == null && !groupCloseEnabled) return false
                 groupSwipeTarget = card
                 groupSwipeIdentity = card.swipeIdentity()
@@ -1325,9 +1334,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         finishLiveDrag(acceptedDrag)
                     }
                     MotionEvent.ACTION_CANCEL -> {
-                        // Do not lose a confirmed UI swipe when an overlay relayout
-                        // cancels the touch stream. Native lock policy still gates completion.
-                        finishLiveDrag(acceptedDrag)
+                        // A cancelled closing stream is not an intentional release.
+                        // Keep the expanded pile rather than committing mid-finger.
+                        finishLiveDrag(dragOpening && acceptedDrag)
                     }
                     MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
                         consumeDragTail = true
@@ -1335,7 +1344,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     }
                     MotionEvent.ACTION_DOWN -> {
                         consumeDragTail = true
-                        finishLiveDrag(acceptedDrag)
+                        finishLiveDrag(dragOpening && acceptedDrag)
                     }
                 }
                 return true
@@ -1460,6 +1469,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     startX = e.rawX
                     startY = e.rawY
                     atTop = collapseEdgeAvailable()
+                    collapseIntent.reset(0f, false)
                     gesture = 0
                     single = true
                 }
@@ -1492,16 +1502,17 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         // Preserve the release-only fallback if geometry is unavailable.
                         cancelSwipe()
                         gesture = -1
-                        if (startLiveDrag(e, false)) return true
+                        collapseIntent.reset(e.rawY - y, releaseSwipe(e, false))
+                        if (collapseIntent.accepted && startLiveDrag(e, false)) return true
                     }
                 } else if (single && gesture == -1 && !mediaTouch) {
-                    if (startLiveDrag(e, false)) return true
+                    if (updateCollapseIntent(e) && startLiveDrag(e, false)) return true
                 }
                 MotionEvent.ACTION_UP -> {
                     if (gesture != 0) {
                         val action = gesture
                         gesture = 0
-                        if (action < 0 && releaseSwipe(e, false)) close()
+                        if (action < 0 && updateCollapseIntent(e)) close()
                         return true
                     }
                     // A short, fast DOWN-to-UP gesture can skip an eligible
