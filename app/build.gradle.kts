@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r23w-optional-oneui-outline"
+                versionNameSuffix = "-custom-stage13x-r23x-group-opening-stack-style"
             }
             isMinifyEnabled = true
             isShrinkResources = true

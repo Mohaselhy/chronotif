@@ -263,7 +263,16 @@ class NotifList(
         openStacks += earlierStackId(key)
     }
 
+    private var discloseSoleGroupOnRender = false
+
+    internal fun renderOpeningFloatingPile() {
+        discloseSoleGroupOnRender = true
+        render()
+    }
+
     fun render() {
+        val discloseSoleGroup = discloseSoleGroupOnRender
+        discloseSoleGroupOnRender = false
         topGroupClosers.clear()
         val today = Ui.Today()
         val vis = HashMap<String, LockPolicy.Vis>()
@@ -553,6 +562,17 @@ class NotifList(
         }
 
         parsed.keys.retainAll(all.mapTo(HashSet()) { it.key })
+        if (floatingLock && !floatingCollapsed && discloseSoleGroup) {
+            // Examine the complete desired rows, not the frame-budgeted
+            // attached children. One app/conversation group should reveal
+            // its constituent notifications on the outer upward swipe.
+            val group = FloatingGroupDisclosure.soleGroup(rows.map { it.id }.takeWhile { it != "h:running" })
+            if (group != null && openStacks.add(group)) {
+                render()
+                source.noticed(CardSource.Noticed.STACK_OPENED)
+                return
+            }
+        }
         if (floatingLock && floatingCollapsed) {
             // Keep the original priority/new Pile card and media above it. The window
             // wraps only these rows; the native keyguard remains responsible for the sensor.
@@ -1517,5 +1537,16 @@ class NotifList(
         }
 
         fun cardGap(v: View) = Ui.lp().apply { topMargin = v.dp(8) }
+    }
+}
+
+/** Ignore media, section labels and Running when deciding whether the
+ * ordinary notification pile consists of one collapsed group. */
+internal object FloatingGroupDisclosure {
+    fun soleGroup(ids: List<String>): String? {
+        val cards = ids.filter { it.startsWith("c:") || it.startsWith("m:") ||
+            it.startsWith("as:") || it.startsWith("cs:") }
+        val only = cards.singleOrNull() ?: return null
+        return if (only.startsWith("as:") || only.startsWith("cs:")) only.substring(3) else null
     }
 }

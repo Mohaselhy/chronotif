@@ -463,7 +463,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         expanded = value
         cards.resetUi()
         cards.floatingCollapsed = !value
-        cards.render()
+        if (value && !openFront) cards.renderOpeningFloatingPile() else cards.render()
         if (rows.childCount == 0) { closePanel(); return }
         // Invoke only the original visible card's inline expansion, never an action chip.
         if (frontId != null && allowed()) {

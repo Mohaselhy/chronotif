@@ -99,6 +99,13 @@ internal object FloatingGlass {
                 })
             else -> solidColour(fallback)
         }
+        if (Prefs.floatingSamsungStyle) {
+            // Native-style low-contrast rear lips: follow the selected card
+            // hue instead of brightening it into prominent white bands.
+            val tint = FloatingCardAppearance.mixRgb(surface, 0, if (layer == 0) 8 else 15)
+            return FloatingCardAppearance.withOpacity(
+                (surface and 0xFF000000.toInt()) or tint, if (layer == 0) 85 else 70)
+        }
         val tint = FloatingCardAppearance.mixRgb(surface, 0xFFFFFF, if (layer == 0) 22 else 34)
         return FloatingCardAppearance.withOpacity(
             (surface and 0xFF000000.toInt()) or tint, if (layer == 0) 45 else 28)

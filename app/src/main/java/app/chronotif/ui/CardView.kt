@@ -932,7 +932,7 @@ class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetai
             rearCount = if (compactPile) 0 else FloatingCardAppearance.pileLayers(count)
             sliver1.visibility = GONE
             sliver2.visibility = GONE
-            val margin = dp(if (compactPile) 0 else FloatingCardAppearance.pilePeekHeight(count))
+            val margin = dp(if (compactPile) 0 else FloatingCardAppearance.pilePeekHeight(count, Prefs.floatingSamsungStyle))
             val lp = card.layoutParams as LayoutParams
             if (lp.bottomMargin != margin) {
                 lp.bottomMargin = margin
