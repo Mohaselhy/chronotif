@@ -572,12 +572,14 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
 
         override fun onMeasure(w: Int, h: Int) {
             val rows = getChildAt(0) as? LinearLayout
-            val openMedia = rows != null && (0 until rows.childCount).any {
-                (rows.getChildAt(it) as? MediaPlayerView)?.usesFullMediaViewport == true
+            val media = rows?.let { list ->
+                (0 until list.childCount).asSequence().mapNotNull { list.getChildAt(it) as? MediaPlayerView }
+                    .firstOrNull { it.usesFullMediaViewport }
             }
-            // Only an explicitly expanded media player may grow beyond the
-            // original folded-notification height. The sensor/status bounds stay fixed.
-            val cap = FloatingMediaViewport.cap(maxHeight, collapsedHeight, expanded(), openMedia, collapseCap)
+            // Only explicitly expanded media may use the full safe room.
+            val normalCap = FloatingMediaViewport.cap(maxHeight, collapsedHeight, expanded(), media != null, collapseCap)
+            val compactCap = FloatingMediaViewport.cap(maxHeight, collapsedHeight, expanded(), false, collapseCap)
+            val cap = minOf(normalCap, media?.closingViewportCap(compactCap) ?: normalCap)
             val available = View.MeasureSpec.getSize(h).takeIf { it > 0 } ?: maxHeight
             super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(minOf(cap, available), View.MeasureSpec.AT_MOST))
         }
@@ -585,7 +587,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             super.onLayout(changed, l, t, r, b)
             // If compact media and the Pile are taller than the safe room, keep the
             // front notification and count at the bottom visible, rather than cropping them.
-            if (!expanded()) {
+            val rowsForMedia = getChildAt(0) as? LinearLayout
+            val compactCap = FloatingMediaViewport.cap(maxHeight, collapsedHeight, expanded(), false, collapseCap)
+            val mediaClosingAtBottom = rowsForMedia != null && (0 until rowsForMedia.childCount).any {
+                (rowsForMedia.getChildAt(it) as? MediaPlayerView)?.closingViewportCap(compactCap) != null
+            }
+            if (!expanded() || mediaClosingAtBottom) {
                 val child = getChildAt(0)
                 if (child != null) scrollTo(0, maxOf(0, child.height - height))
             } else if (collapseCap != null) {

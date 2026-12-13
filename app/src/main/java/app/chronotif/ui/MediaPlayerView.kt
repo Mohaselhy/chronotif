@@ -91,10 +91,13 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         alpha = .35f
     }
     private var afterMediaCollapse: (() -> Unit)? = null
-    // Draw-only animation: a wrap-content WindowManager window must NOT be
-    // remeasured for every animation frame. Commit the natural size once.
+    // Opening remains draw-only. Closing contracts the actual viewport on
+    // the same clock while retaining the live expanded row until its endpoint.
     private var revealAnimator: ValueAnimator? = null
     private var reveal = 1f
+    private var closingViewportStart = 0
+    private var closingNaturalTarget = 0
+    private var closingLastRequested = -1
     private val revealClip = Path()
     private val revealBounds = RectF()
     private var pageAnimator: ValueAnimator? = null
@@ -113,6 +116,32 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     internal val canSwitchFloatingPlayer get() = floatingLock && mediaExpanded && !mediaHeightChanging &&
         mediaPages.size > 1 && content?.redacted == false
     internal val usesFullMediaViewport get() = floatingLock && (mediaExpanded || (revealAnimator != null))
+
+    // The parent computes the same compact cap used after the logical switch.
+    // Until then the expanded row is laid out naturally and clipped by the
+    // bottom-aligned scroll viewport, not repeatedly remeasured.
+    internal fun closingViewportCap(compactCap: Int): Int? =
+        if (mediaClosing && closingViewportStart > 0)
+            FloatingMediaViewport.closingHeight(closingViewportStart,
+                minOf(closingNaturalTarget, compactCap), reveal)
+        else null
+
+    private fun beginClosingViewport() {
+        val rows = parent as? FloatingPileRows ?: return
+        val viewport = rows.parent as? android.widget.ScrollView ?: return
+        if (viewport.height <= 0 || viewport.canScrollVertically(1)) return
+        closingViewportStart = viewport.height
+        closingNaturalTarget = (rows.height - height + dp(FloatingActionPills.HEIGHT_DP) +
+            viewport.paddingTop + viewport.paddingBottom).coerceAtLeast(1)
+        closingLastRequested = -1
+        rows.beginMediaReflow(this)
+    }
+
+    private fun resetClosingViewport() {
+        closingViewportStart = 0
+        closingNaturalTarget = 0
+        closingLastRequested = -1
+    }
 
     /**
      * The track's artwork, for the lock-screen view to show large: null when content is hidden or
@@ -408,6 +437,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         old?.cancel()
         reveal = 1f
         mediaClosing = false
+        resetClosingViewport()
         invalidate()
     }
 
@@ -428,31 +458,51 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             reveal = 0f
             applyMediaExpanded(true)
         } else {
-            // Retain full layout while closing; shrink once at the very end.
+            // Retain the full media row, but contract its bottom-aligned
+            // viewport gradually. Never release hundreds of pixels at once.
             mediaClosing = true
+            beginClosingViewport()
         }
         val a = ValueAnimator.ofFloat(reveal, if (value) 1f else 0f)
         revealAnimator = a
-        a.duration = Motion.ms(if (value) 260L else 220L)
+        a.duration = Motion.ms(if (value) 260L else 340L)
         a.interpolator = PathInterpolator(.25f, .1f, .25f, 1f)
         a.addUpdateListener {
             if (revealAnimator === a) {
                 reveal = it.animatedValue as Float
+                if (mediaClosing && closingViewportStart > 0) {
+                    val step = FloatingMediaViewport.closingHeight(closingViewportStart,
+                        closingNaturalTarget, reveal)
+                    if (step != closingLastRequested) {
+                        closingLastRequested = step
+                        (parent?.parent as? android.view.View)?.requestLayout()
+                    }
+                }
                 invalidate()
             }
         }
         a.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
                 if (revealAnimator !== a) return
-                revealAnimator = null
-                reveal = 1f
-                if (!value) {
-                    (parent as? FloatingPileRows)?.beginMediaReflow(this@MediaPlayerView, atomicShrink = true)
-                    mediaClosing = false
-                    applyMediaExpanded(false)
+                fun commit() {
+                    if (revealAnimator !== a) return
+                    revealAnimator = null
+                    reveal = 1f
+                    if (!value) {
+                        mediaClosing = false
+                        resetClosingViewport()
+                        applyMediaExpanded(false)
+                    }
+                    invalidate()
+                    finishMediaCollapse()
                 }
-                invalidate()
-                finishMediaCollapse()
+                if (!value && closingViewportStart > 0 && isAttachedToWindow) {
+                    // Present the real compact-height viewport before swapping
+                    // the logical row. No second size change at the handoff.
+                    reveal = 0f
+                    (parent?.parent as? android.view.View)?.requestLayout()
+                    postOnAnimation { postOnAnimation { commit() } }
+                } else commit()
             }
         })
         postOnAnimation {
@@ -1088,6 +1138,13 @@ private class PixelMediaSeekBar(context: Context) : SeekBar(context) {
 
 /** The full safe window is available only for an explicitly opened media row. */
 internal object FloatingMediaViewport {
+    fun closingHeight(start: Int, compact: Int, remaining: Float): Int {
+        val a = start.coerceAtLeast(1)
+        val b = compact.coerceIn(1, a)
+        val p = if (remaining.isFinite()) remaining.coerceIn(0f, 1f) else 0f
+        return kotlin.math.round(b + (a - b) * p).toInt().coerceIn(b, a)
+    }
+
     fun cap(maxHeight: Int, collapsedHeight: Int, stackExpanded: Boolean,
         mediaOpen: Boolean, transitionCap: Int?): Int =
         if (stackExpanded || mediaOpen) minOf(maxHeight, transitionCap ?: maxHeight)
