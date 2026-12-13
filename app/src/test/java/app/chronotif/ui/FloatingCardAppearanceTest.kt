@@ -251,6 +251,28 @@ class FloatingCardAppearanceTest {
         org.junit.Assert.assertFalse(FloatingInnerGroupTiming.keepOpen(true, true))
     }
     @org.junit.Test
+    fun distinctGroupSlotsAndConsistentContrastForOneUi() {
+        val occupied = linkedSetOf<Int>()
+        for (i in 0 until FloatingCardAppearance.GROUP_COLOUR_SLOTS) {
+            val slot = FloatingCardAppearance.groupSlot("group:$i", occupied)
+            org.junit.Assert.assertTrue(occupied.add(slot))
+        }
+        for (lightForeground in listOf(true, false)) {
+            val base = if (lightForeground) 0x2F2F2F else 0xF2F2F2
+            val colours = occupied.map { slot ->
+                FloatingCardAppearance.groupRgb(2, slot, base, lightForeground, 15, "app.example")!!
+            }
+            org.junit.Assert.assertEquals(colours.size, colours.toSet().size)
+            org.junit.Assert.assertTrue(colours.all { FloatingCardAppearance.lightText(it) != lightForeground })
+            for (style in 1..4) {
+                val rgb = FloatingCardAppearance.groupRgb(style, 3, base, lightForeground, 15, "app.example")!!
+                val surface = FloatingCardAppearance.surfaceColour(0x802F2F2F.toInt(), rgb)
+                org.junit.Assert.assertEquals(128, surface ushr 24)
+            }
+        }
+        org.junit.Assert.assertNull(FloatingCardAppearance.groupRgb(0, 1, 0x2F2F2F, true, 15, "app.example"))
+    }
+    @org.junit.Test
     fun centerCollapseZonesAndDownwardOpen() {
         for (width in listOf(100f, 360f, 720f)) {
             org.junit.Assert.assertFalse(FloatingInnerGroupTiming.centerSwipe(width * 0.2f, width))
