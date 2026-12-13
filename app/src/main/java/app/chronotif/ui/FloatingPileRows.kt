@@ -534,7 +534,7 @@ internal class FloatingRearCards(private val context: Context) {
         for (layer in count - 1 downTo 0) {
             val clip = canvas.save()
             if (layer == 1) canvas.clipOutPath(rearOutlines[0])
-            val colour = FloatingGlass.pilePeekColour(FloatingGlass.text(pal.text), card.pileColour, layer)
+            val colour = FloatingGlass.pilePeekColour(FloatingGlass.text(pal.text), card.pileColour, layer, card.groupSurfaceRgb)
             val tint = if (outerPile && !samsung) FloatingCardAppearance.outerPileColour(colour) else colour
             paint.color = FloatingCardAppearance.withOpacity(tint,
                 (motionAlpha.coerceIn(0f, 1f) * 100f + .5f).toInt())
