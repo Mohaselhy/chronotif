@@ -212,16 +212,24 @@ class FloatingCardAppearanceTest {
         val normal = 0x802F2F2F.toInt()
         org.junit.Assert.assertEquals(0x80204060.toInt(), FloatingCardAppearance.stackFaceColour(normal, true, 0, 0x204060))
         org.junit.Assert.assertEquals(normal, FloatingCardAppearance.stackFaceColour(normal, false, 40, 0x204060))
-        org.junit.Assert.assertEquals(18, FloatingCardAppearance.mediaCardGapExtra(2))
-        org.junit.Assert.assertEquals(18, FloatingCardAppearance.mediaCardGapExtra(10))
-        org.junit.Assert.assertEquals(18, FloatingCardAppearance.mediaCardGapExtra(1))
-        org.junit.Assert.assertEquals(18, FloatingCardAppearance.mediaCardGapExtra(0))
-        org.junit.Assert.assertEquals(22, FloatingCardAppearance.mediaCardGapExtra(2, false))
-        org.junit.Assert.assertEquals(0, FloatingCardAppearance.mediaCardGapExtra(1, false))
-        org.junit.Assert.assertEquals("c:x", FloatingCardAppearance.mediaGapCard(listOf("mp:active", "pile:count", "c:x", "c:y")))
-        org.junit.Assert.assertEquals("as:x", FloatingCardAppearance.mediaGapCard(listOf("h:earlier", "ap:media", "pile:media-gap", "as:x")))
-        org.junit.Assert.assertNull(FloatingCardAppearance.mediaGapCard(listOf("pile:count", "c:x")))
-        org.junit.Assert.assertNull(FloatingCardAppearance.mediaGapCard(listOf("mp:active", "c:x")))
+        // 1x, 2x and 3x density: the original badge/card positions are
+        // untouched, while both media gap paths equal the same pixel target.
+        for (density in 1..3) {
+            val badge = 18 * density
+            val slot = 22 * density
+            val margin = 8 * density
+            val target = FloatingCardAppearance.mediaGapPixels(badge)
+            org.junit.Assert.assertEquals((badge * 95 + 50) / 100, target)
+            org.junit.Assert.assertEquals(target,
+                FloatingCardAppearance.mediaSpacerPixels(badge, margin) + margin)
+            org.junit.Assert.assertEquals(target,
+                slot + margin + FloatingCardAppearance.mediaBadgeBottomMargin(badge, slot, margin))
+        }
+        org.junit.Assert.assertEquals(17, FloatingCardAppearance.mediaGapPixels(18))
+        org.junit.Assert.assertEquals("mp:active", FloatingCardAppearance.mediaBadgePill(listOf("mp:active", "pile:count", "c:x", "c:y")))
+        org.junit.Assert.assertEquals("ap:media", FloatingCardAppearance.mediaBadgePill(listOf("ap:media", "pile:count", "as:x")))
+        org.junit.Assert.assertNull(FloatingCardAppearance.mediaBadgePill(listOf("ap:media", "pile:media-gap", "as:x")))
+        org.junit.Assert.assertNull(FloatingCardAppearance.mediaBadgePill(listOf("pile:count", "c:x")))
         org.junit.Assert.assertEquals(listOf("h:earlier", "mp:active", "as:x", "c:y"),
             FloatingCardAppearance.mediaAdjacentOrder(listOf("mp:active", "h:earlier", "as:x", "c:y")))
         org.junit.Assert.assertEquals(listOf("ap:media", "c:x", "h:earlier", "as:y"),

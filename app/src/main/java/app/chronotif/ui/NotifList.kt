@@ -666,7 +666,7 @@ class NotifList(
                     }
                 }) { v ->
                     v.layoutParams = LinearLayout.LayoutParams(-1, dp(
-                        FloatingCardAppearance.mediaCardGapExtra(visibleCount, hasMedia)))
+                        FloatingCardAppearance.OUTER_BADGE_SIZE + FloatingCardAppearance.OUTER_BADGE_GAP))
                     val badge = (v as android.widget.FrameLayout).getChildAt(0) as OuterCountBadgeView
                     badge.bind(visibleCount)
                 }
@@ -697,7 +697,8 @@ class NotifList(
                     val next = rows.getOrNull(at + 1)
                     if (next != null && FloatingCardAppearance.notificationFace(next.id) &&
                         next.id != "m:access") {
-                        // Exactly one badge-height slot; no extra first-card margin.
+                        // Keep the normal card margin; add only the remainder
+                        // of the requested media gap.
                         rows.add(at + 1, mediaGapRow())
                     }
                 }
@@ -713,7 +714,8 @@ class NotifList(
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
     }) { v ->
-        v.layoutParams = LinearLayout.LayoutParams(-1, dp(FloatingCardAppearance.OUTER_BADGE_SIZE))
+        v.layoutParams = LinearLayout.LayoutParams(-1,
+            FloatingCardAppearance.mediaSpacerPixels(dp(FloatingCardAppearance.OUTER_BADGE_SIZE), dp(8)))
     }
 
     /** A card's [Content] as last worked out: see [contentOf]. */
@@ -1518,11 +1520,11 @@ class NotifList(
     }
 
     /** Keyed diff: reuse views by id, insert/move/remove only what changed. */
-    private var mediaGapCardId: String? = null
+    private var mediaBadgePillId: String? = null
 
     private fun reconcile(rows: List<Row>) {
-        mediaGapCardId = if (floatingLock)
-            FloatingCardAppearance.mediaGapCard(rows.map { it.id }) else null
+        mediaBadgePillId = if (floatingLock)
+            FloatingCardAppearance.mediaBadgePill(rows.map { it.id }) else null
         resume?.let(container::removeCallbacks)
         resume = null
         // The last visible card has no surviving geometry to animate. Hide
@@ -1582,14 +1584,21 @@ class NotifList(
                 r.draw(v, look)
                 bound[r.id] = look
             }
-            // Card binding normally adds 8dp above every face. The first
-            // face after the media gap already has an exact 18dp slot.
-            // Reconcile even reused views, restoring normal margins elsewhere.
-            if (floatingLock && (v is CardView || v is StackView)) {
+            // The badge stays at its original 22dp slot and the card
+            // retains its original 8dp margin. Only the right-aligned pill
+            // moves down into the otherwise empty right side of that slot.
+            // A layout margin (not a visual translation) keeps touch geometry
+            // and the shared stack animation aligned with the pill.
+            if (floatingLock && (v is MediaPlayerView || v is FloatingActionPills)) {
                 val lp = v.layoutParams as? LinearLayout.LayoutParams
-                val top = dp(if (r.id == mediaGapCardId) 0 else 8)
-                if (lp != null && lp.topMargin != top) {
-                    lp.topMargin = top
+                val bottom = if (r.id == mediaBadgePillId)
+                    FloatingCardAppearance.mediaBadgeBottomMargin(
+                        dp(FloatingCardAppearance.OUTER_BADGE_SIZE),
+                        dp(FloatingCardAppearance.OUTER_BADGE_SIZE + FloatingCardAppearance.OUTER_BADGE_GAP),
+                        dp(8))
+                else 0
+                if (lp != null && lp.bottomMargin != bottom) {
+                    lp.bottomMargin = bottom
                     v.layoutParams = lp
                 }
             }
