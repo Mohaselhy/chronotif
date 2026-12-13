@@ -51,6 +51,9 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private var mediaPinObserver: android.view.ViewTreeObserver? = null
     private var mediaPinTail = 0
     private var mediaPinStable = 0
+    private var mediaAtomicShrink = false
+    private var mediaSavedBottom = 0
+    private var mediaLastViewportHeight = -1
     private val mediaLocation = IntArray(2)
     private val mediaPinDraw = android.view.ViewTreeObserver.OnPreDrawListener {
         val owner = mediaPinOwner
@@ -58,6 +61,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
             clearMediaPins()
             true
         } else {
+            val viewport = parent as? android.widget.ScrollView
             var settled = true
             for ((child, pin) in mediaPins.toMap()) {
                 if (child.parent !== this || child.tag != pin.tag || !child.isShown) {
@@ -70,26 +74,59 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
                 if (kotlin.math.abs(next - pin.baseline) > 1f) settled = false
                 if (child.translationY != next) child.translationY = next
             }
-            if (owner.mediaHeightChanging) {
-                mediaPinTail = 0
-                mediaPinStable = 0
-            } else {
+            if (mediaAtomicShrink && viewport != null) {
+                // The window manager can report the new measured height before
+                // applying its bottom gravity to the actual surface. Do not
+                // submit that intermediate frame, even with translated rows.
+                viewport.getLocationOnScreen(mediaLocation)
+                val atBottom = kotlin.math.abs(mediaLocation[1] + viewport.height - mediaSavedBottom) <= 1
+                val ready = atBottom && settled && !isLayoutRequested &&
+                    !viewport.isLayoutRequested && viewport.height == mediaLastViewportHeight
+                mediaLastViewportHeight = viewport.height
+                mediaPinStable = if (ready) mediaPinStable + 1 else 0
                 mediaPinTail++
-                mediaPinStable = if (settled && !isLayoutRequested) mediaPinStable + 1 else 0
-                if (mediaPinStable >= 2 || mediaPinTail >= 10) clearMediaPins()
-                else postInvalidateOnAnimation()
+                if (mediaPinStable >= 2 || mediaPinTail >= 12) {
+                    clearMediaPins()
+                    true
+                } else {
+                    viewport.postInvalidateOnAnimation()
+                    false
+                }
+            } else {
+                if (owner.mediaHeightChanging) {
+                    mediaPinTail = 0
+                    mediaPinStable = 0
+                } else {
+                    mediaPinTail++
+                    mediaPinStable = if (settled && !isLayoutRequested) mediaPinStable + 1 else 0
+                    if (mediaPinStable >= 2 || mediaPinTail >= 10) clearMediaPins()
+                    else postInvalidateOnAnimation()
+                }
+                true
             }
-            true
         }
     }
 
-    internal fun beginMediaReflow(owner: MediaPlayerView) {
+    internal fun beginMediaReflow(owner: MediaPlayerView, atomicShrink: Boolean = false) {
         if (!isAttachedToWindow || removalReflowHeld || atomicRemovalPending || owner.parent !== this) return
         val viewport = parent as? android.widget.ScrollView ?: return
         // A folded pile can be bottom-aligned with a nonzero scrollY when
         // its compact cap clips the top. Only skip a list that is not at bottom.
         if (viewport.canScrollVertically(1)) return
+        // Preserve the original anchor if an earlier media-only transition
+        // still owns the pins. Never recapture an intermediate translation.
+        if (mediaPinOwner === owner && mediaPins.isNotEmpty()) {
+            if (atomicShrink) {
+                mediaAtomicShrink = true
+                mediaPinTail = 0
+                mediaPinStable = 0
+                mediaLastViewportHeight = -1
+            }
+            return
+        }
         clearMediaPins()
+        viewport.getLocationOnScreen(mediaLocation)
+        mediaSavedBottom = mediaLocation[1] + viewport.height
         val index = indexOfChild(owner)
         if (index < 0) return
         for (i in index + 1 until childCount) {
@@ -102,6 +139,8 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         mediaPinOwner = owner
         mediaPinTail = 0
         mediaPinStable = 0
+        mediaAtomicShrink = atomicShrink
+        mediaLastViewportHeight = -1
         mediaPinObserver = viewTreeObserver.also { it.addOnPreDrawListener(mediaPinDraw) }
     }
 
@@ -109,6 +148,8 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         mediaPinObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(mediaPinDraw)
         mediaPinObserver = null
         mediaPinOwner = null
+        mediaAtomicShrink = false
+        mediaLastViewportHeight = -1
         for ((child, pin) in mediaPins) {
             if (child.parent === this && child.tag == pin.tag) child.translationY = pin.baseline
         }

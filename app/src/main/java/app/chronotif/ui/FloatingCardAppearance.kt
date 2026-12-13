@@ -9,7 +9,10 @@ internal object FloatingCardAppearance {
     fun previewPadding(horizontal: Boolean, glass: Boolean, original: Int): Int =
         if (glass) (if (horizontal) 14 else 13) else original
     fun previewMinimumHeight(collapsedFloating: Boolean): Int = if (collapsedFloating) 70 else 0
-    fun floatingIconSize(floating: Boolean, original: Int): Int = if (floating) 42 else original
+    fun floatingIconSize(floating: Boolean, original: Int, samsung: Boolean = false): Int =
+        if (floating && samsung) 44 else if (floating) 42 else original
+    fun floatingIconInset(samsung: Boolean, original: Int): Int = if (samsung) 14 else original
+    fun floatingIconGap(samsung: Boolean): Int = if (samsung) 14 else 12
     fun previewLines(glass: Boolean, original: Int): Int = if (glass) minOf(original, 2) else original
     // The target is the visible card face, not the shadow-padded window.
     fun glassSidePadding(screen: Int, shadowPx: Int): Int =
