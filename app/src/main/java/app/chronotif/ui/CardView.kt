@@ -335,7 +335,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val normalColour = if (inlineLockDetails) FloatingGlass.solidColour(defaultColour) else defaultColour
         val colour = FloatingCardAppearance.stackFaceColour(normalColour,
             inlineLockDetails && Prefs.floatingSamsungStyle && groupedStackFace,
-            Prefs.floatingSamsungStackDarkness)
+            Prefs.floatingSamsungStackDarkness, FloatingCardAppearance.rgb(Prefs.floatingSamsungStackColour))
         val glass = inlineLockDetails && Prefs.floatingCardShape == 3
         val material = if (glass) "${Prefs.floatingGlassIntensity}:${Prefs.floatingGlassTint}:${Prefs.floatingGlassColour}:${Prefs.floatingBackgroundColour}:${Prefs.floatingGlassOpacity}:${Prefs.floatingEnhancedGlass}:${Prefs.floatingLiveGlass}:${Prefs.floatingLiveTint}:${Prefs.floatingLiveRim}:${Prefs.floatingRefraction}:${Prefs.floatingRefractionStrength}:${Prefs.floatingRefractionTint}:${Prefs.floatingRefractionBlur}:${Prefs.floatingRefractionRim}:${Prefs.floatingRefractionZoom}:${Prefs.floatingRefractionOffsetX}:${Prefs.floatingRefractionOffsetY}:${FloatingRefraction.revision}:${cardText(pal.text)}" else ""
         val liveGlass = glass && FloatingGlass.liveEnabled()

@@ -1110,6 +1110,8 @@ class SetupActivity : Activity() {
                         changed()
                         StatusBarSwipe.instance?.refresh()
                     }
+                    item(R.string.floating_samsung_stack_colour, floatingColourLabel(Prefs.floatingSamsungStackColour),
+                        onClick = { chooseFloatingColour(floatingPreview, glass = false, stack = true) })
                     slider(R.string.floating_samsung_stack_darkness, 40, Prefs.floatingSamsungStackDarkness,
                         label = { getString(R.string.floating_samsung_stack_darkness_value, it) }) {
                         Prefs.floatingSamsungStackDarkness = it
@@ -1280,8 +1282,9 @@ class SetupActivity : Activity() {
         else -> value
     }
 
-    private fun chooseFloatingColour(preview: FloatingCardPreview, glass: Boolean, background: Boolean = false) {
+    private fun chooseFloatingColour(preview: FloatingCardPreview, glass: Boolean, background: Boolean = false, stack: Boolean = false) {
         val current = when {
+            stack -> Prefs.floatingSamsungStackColour
             background -> if (Prefs.floatingSamsungStyle) Prefs.floatingSamsungBackground else Prefs.floatingBackgroundColour
             glass -> Prefs.floatingGlassColour
             else -> if (Prefs.floatingSamsungStyle) Prefs.floatingSamsungText else Prefs.floatingTextColour
@@ -1297,6 +1300,7 @@ class SetupActivity : Activity() {
             .takeIf { it >= 0 } ?: presets.size
         fun applyColour(value: String) {
             when {
+                stack -> Prefs.floatingSamsungStackColour = value
                 background -> if (Prefs.floatingSamsungStyle) Prefs.floatingSamsungBackground = value
                     else Prefs.floatingBackgroundColour = value
                 glass -> Prefs.floatingGlassColour = value
@@ -1310,6 +1314,7 @@ class SetupActivity : Activity() {
         }
         android.app.AlertDialog.Builder(this)
             .setTitle(when {
+                stack -> R.string.floating_samsung_stack_colour
                 background -> R.string.floating_background_colour
                 glass -> R.string.floating_glass_colour
                 else -> R.string.floating_text_colour
@@ -2377,6 +2382,7 @@ class SetupActivity : Activity() {
             R.string.appearance_card_colour -> picked(cardColours, Prefs.cardColour)
             R.string.floating_card_shape -> getString(floatingShapeLabels()[Prefs.floatingCardShape])
             R.string.floating_samsung_variant -> getString(if (Prefs.floatingSamsungLight) R.string.floating_samsung_variant_light else R.string.floating_samsung_variant_dark)
+            R.string.floating_samsung_stack_colour -> floatingColourLabel(Prefs.floatingSamsungStackColour)
             R.string.floating_background_colour -> floatingColourLabel(if (Prefs.floatingSamsungStyle) Prefs.floatingSamsungBackground else Prefs.floatingBackgroundColour)
             R.string.floating_glass_colour -> floatingColourLabel(Prefs.floatingGlassColour)
             R.string.floating_text_colour -> if (Prefs.floatingSamsungStyle) floatingColourLabel(Prefs.floatingSamsungText) else floatingTextColourLabel()

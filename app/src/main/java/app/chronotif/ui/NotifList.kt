@@ -50,6 +50,7 @@ class NotifList(
     private val floatingMediaViewportHeight: Int = 0,
     private val requestFloatingMediaRoom: (MediaPlayerView) -> Boolean = { false },
     private val openSeparateFloatingMedia: ((MediaPlayerView) -> Boolean)? = null,
+    private val pinnedMediaContainer: LinearLayout? = null,
 ) : CardCallbacks {
 
     interface Host {
@@ -439,7 +440,7 @@ class NotifList(
                 // An unchanged layout parameter must not restart window measurement
                 // for each live playback notification update.
                 val lp = v.layoutParams as? LinearLayout.LayoutParams
-                if (lp == null || lp.topMargin != dp(8)) v.layoutParams = gap(8)
+                if (pinnedMediaContainer == null && (lp == null || lp.topMargin != dp(8))) v.layoutParams = gap(8)
             }
         }
 
@@ -479,7 +480,8 @@ class NotifList(
             else if (Prefs.floatingLockMedia && (clearAction != null || MediaAppShortcuts.available(ctx))) {
                 rows += Row("ap:media", { FloatingActionPills(ctx, this) }) { v ->
                     (v as FloatingActionPills).bind(clearAction)
-                    v.layoutParams = gap(8).apply { height = dp(FloatingActionPills.HEIGHT_DP) }
+                    if (pinnedMediaContainer == null)
+                        v.layoutParams = gap(8).apply { height = dp(FloatingActionPills.HEIGHT_DP) }
                 }
             }
         }
@@ -1480,9 +1482,29 @@ class NotifList(
     }
 
     /** Keyed diff: reuse views by id, insert/move/remove only what changed. */
-    private fun reconcile(rows: List<Row>) {
+    private fun reconcile(desiredRows: List<Row>) {
         resume?.let(container::removeCallbacks)
         resume = null
+        val pinned = pinnedMediaContainer
+        val media = if (pinned != null) desiredRows.firstOrNull {
+            it.id.startsWith("mp:") || it.id.startsWith("ap:")
+        } else null
+        if (pinned != null) {
+            val current = pinned.getChildAt(0)
+            if (media == null || current?.tag != media.id) pinned.removeAllViews()
+            if (media != null) {
+                val v = pinned.getChildAt(0) ?: media.make().also {
+                    it.tag = media.id
+                    pinned.addView(it)
+                }
+                media.draw(v, media.look?.invoke())
+                val h = dp(FloatingActionPills.HEIGHT_DP)
+                val lp = v.layoutParams as? LinearLayout.LayoutParams
+                if (lp == null || lp.height != h || lp.width != -1 || lp.topMargin != 0)
+                    v.layoutParams = LinearLayout.LayoutParams(-1, h)
+            }
+        }
+        val rows = if (media != null) desiredRows.filterNot { it.id == media.id } else desiredRows
         // The last visible card has no surviving geometry to animate. Hide
         // the empty content before releasing the reserve or requesting layout;
         // the host closes the empty window immediately after this render.

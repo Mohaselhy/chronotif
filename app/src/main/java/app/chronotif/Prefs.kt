@@ -639,6 +639,10 @@ object Prefs {
         set(v) = sp.edit().putBoolean("floating_samsung_outline", v).apply()
 
     /** Darken only closed inner group faces, preserving the selected alpha. */
+    var floatingSamsungStackColour: String
+        get() = sp.getString("floating_samsung_stack_colour", "auto") ?: "auto"
+        set(v) = sp.edit().putString("floating_samsung_stack_colour", v).apply()
+
     var floatingSamsungStackDarkness: Int
         get() = sp.getInt("floating_samsung_stack_darkness", 15).coerceIn(0, 40)
         set(v) = sp.edit().putInt("floating_samsung_stack_darkness", v.coerceIn(0, 40)).apply()
@@ -772,7 +776,7 @@ object Prefs {
     fun resetFloatingAppearance() {
         sp.edit().putBoolean("floating_samsung_style", false).putInt("floating_card_shape", 0)
             .putBoolean("floating_samsung_light", false).putBoolean("floating_samsung_outline", true)
-            .putInt("floating_samsung_stack_darkness", 15)
+            .putInt("floating_samsung_stack_darkness", 15).putString("floating_samsung_stack_colour", "auto")
             .putString("floating_samsung_background", "auto")
             .putInt("floating_samsung_opacity", 100).putString("floating_samsung_text", "auto")
             .putInt("floating_card_font", 15).putInt("floating_action_gap", 16)

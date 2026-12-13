@@ -840,6 +840,7 @@
     <string name="floating_samsung_variant_light">Light</string>
     <string name="floating_samsung_outline">Show card outline</string>
     <string name="floating_samsung_outline_desc">Show a thin grey outline on One UI notification cards and stack extensions.</string>
+    <string name="floating_samsung_stack_colour">Stack background colour</string>
     <string name="floating_samsung_stack_darkness">Stack darkness</string>
     <string name="floating_samsung_stack_darkness_value">Stack darkness: %1$d%%</string>
     <string name="floating_samsung_stack_darkness_desc">Darken closed notification groups inside the expanded main stack. Individual cards and the main collapsed stack retain their selected colour.</string>

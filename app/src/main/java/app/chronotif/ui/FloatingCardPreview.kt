@@ -87,7 +87,8 @@ internal class FloatingCardPreview(context: Context) : LinearLayout(context) {
                 else if (Prefs.floatingCardShape == 3) FloatingGlass.background(radius, FloatingGlass.text(pal.text), pal.ripple)
                 else Ui.rounded(FloatingCardAppearance.stackFaceColour(
                     FloatingGlass.solidColour(pal.card), Prefs.floatingSamsungStyle && !expanded,
-                    Prefs.floatingSamsungStackDarkness), radius)
+                    Prefs.floatingSamsungStackDarkness,
+                    FloatingCardAppearance.rgb(Prefs.floatingSamsungStackColour)), radius)
             (if (expanded) openedDepth else compactDepth).apply(radius,
                 if (FloatingGlass.liveEnabled()) FloatingCardAppearance.opacityAlpha(Prefs.floatingLiveTint)
                 else if (Prefs.floatingCardShape == 3) FloatingGlass.surfaceAlpha() else FloatingGlass.solidColour(pal.card) ushr 24)

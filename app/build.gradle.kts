@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r24a-stack-shade-video-prepare"
+                versionNameSuffix = "-custom-stage13x-r24b-fixed-pill-stack-colour"
             }
             isMinifyEnabled = true
             isShrinkResources = true
