@@ -250,4 +250,9 @@ class FloatingCardAppearanceTest {
         org.junit.Assert.assertTrue(FloatingInnerGroupTiming.keepOpen(true, false))
         org.junit.Assert.assertFalse(FloatingInnerGroupTiming.keepOpen(true, true))
     }
+    @org.junit.Test
+    fun everyOpenGroupCardCanOwnClosingSwipe() {
+        org.junit.Assert.assertEquals(listOf("c:a", "m:b", "cs:c", "as:d", "c:e"),
+            FloatingGroupDisclosure.swipeMembers(listOf("sh:x", "c:a", "m:b", "cs:c", "as:d", "c:e", "mp:active", "pile:media-gap")))
+    }
 }

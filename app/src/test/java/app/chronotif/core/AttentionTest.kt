@@ -368,4 +368,13 @@ class AttentionTest {
         assertEquals(java.time.LocalTime.of(15, 35), Snooze.suggested(at(20, 14, 31), zone))
         assertEquals(java.time.LocalTime.of(0, 0), Snooze.suggested(at(20, 22, 58), zone))
     }
+    @org.junit.Test
+    fun appGroupingCollectsNonAdjacentNotificationsInNewestFirstOrder() {
+        val cards = listOf("chat:4", "sms:3", "chat:2", "youtube:1", "sms:0")
+        org.junit.Assert.assertEquals(listOf(listOf("chat:4", "chat:2"),
+            listOf("sms:3", "sms:0"), listOf("youtube:1")),
+            Attention.groupByApp(cards) { it.substringBefore(":") })
+        org.junit.Assert.assertEquals(listOf(listOf("a"), listOf("b")),
+            Attention.groupByApp(listOf("a", "b")) { null })
+    }
 }

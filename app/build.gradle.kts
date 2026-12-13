@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r24f-upward-group-close"
+                versionNameSuffix = "-custom-stage13x-r24g-app-grouping-any-card-close"
             }
             isMinifyEnabled = true
             isShrinkResources = true

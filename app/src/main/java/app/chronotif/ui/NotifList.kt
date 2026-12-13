@@ -112,6 +112,16 @@ class NotifList(
     private var fingerGroupIds: List<String> = emptyList()
     private val openGroupRows = HashMap<String, List<String>>()
     private val topGroupIds = HashMap<String, String>()
+    private val swipeGroupClosers = HashMap<String, () -> Unit>()
+
+    private fun registerGroupSwipe(ids: List<String>, group: String, close: () -> Unit) {
+        for (row in FloatingGroupDisclosure.swipeMembers(ids)) {
+            // Nested conversations own their own swipe when open. An app
+            // group owns remaining cards, including a folded conversation.
+            topGroupIds.putIfAbsent(row, group)
+            swipeGroupClosers.putIfAbsent(row, close)
+        }
+    }
 
     internal fun beginFloatingGroupDrag(id: String, closing: Boolean = false): Boolean {
         val pile = container as? FloatingPileRows ?: return false
@@ -331,6 +341,7 @@ class NotifList(
         discloseSoleGroupOnRender = false
         topGroupClosers.clear()
         topGroupIds.clear()
+        swipeGroupClosers.clear()
         openGroupRows.clear()
         fingerGroupIds = emptyList()
         val today = Ui.Today()
@@ -560,7 +571,7 @@ class NotifList(
         // that arrived close together stack, as in Earlier, but show in full.
         if (priority.isNotEmpty()) {
             rows += header("h:priority", ctx.getString(R.string.section_priority) + "  ${priority.size}", null)
-            val stacks = Attention.appStacks(priority.sortedByDescending { it.time }, time = { it.time }, app = ::stackApp)
+            val stacks = sectionStacks(priority, "priority")
             stacks.forEachIndexed { i, stack ->
                 val start = rows.size
                 if (stack.size == 1) {
@@ -568,8 +579,8 @@ class NotifList(
                     p.show(CardView.Style.FULL)
                     if (i == 0) pileTop(start, p.opened, p.open, p.close)
                 } else {
-                    appStack(stack, rows, today, CardView.Style.FULL)
-                    val id = appStackId(stack)
+                    appStack(stack, rows, today, CardView.Style.FULL, "priority")
+                    val id = appStackId(stack, "priority")
                     if (i == 0) pileTop(start, id in openStacks, {
                         openStacks += id
                         source.noticed(CardSource.Noticed.STACK_OPENED)
@@ -580,12 +591,23 @@ class NotifList(
         }
         if (fresh.isNotEmpty()) {
             if (!floatingLock) rows += header("h:new", ctx.getString(R.string.section_new) + "  ${fresh.size}", null)
-            fresh.sortedByDescending { it.time }.forEachIndexed { i, p ->
+            val stacks = sectionStacks(fresh, "new")
+            stacks.forEachIndexed { i, stack ->
                 val start = rows.size
-                p.show(CardView.Style.FULL)
-                if (i == 0) pileTop(start, p.opened, p.open, p.close)
+                if (stack.size == 1) {
+                    val p = stack[0]
+                    p.show(CardView.Style.FULL)
+                    if (i == 0) pileTop(start, p.opened, p.open, p.close)
+                } else {
+                    appStack(stack, rows, today, CardView.Style.FULL, "new")
+                    val id = appStackId(stack, "new")
+                    if (i == 0) pileTop(start, id in openStacks, {
+                        openStacks += id
+                        source.noticed(CardSource.Noticed.STACK_OPENED)
+                    }, { openStacks -= id })
+                }
             }
-            pile += fresh.size
+            pile += stacks.size
         }
         pilePieces = pile
 
@@ -596,10 +618,10 @@ class NotifList(
                 clear = { clear(earlier) }.takeIf { earlier.any { it.canClear } })
             // One app's neighbouring cards that arrived close together fold into a stack (ADR 0004).
             // A conversation with several messages is already its own stack, so it stands alone.
-            val stacks = Attention.appStacks(earlier.sortedByDescending { it.time }, time = { it.time }, app = ::stackApp)
+            val stacks = sectionStacks(earlier, "earlier")
             for (stack in stacks) {
                 if (stack.size == 1) stack[0].show(CardView.Style.RECEDED)
-                else appStack(stack, rows, today)
+                else appStack(stack, rows, today, section = "earlier")
             }
         }
 
@@ -747,7 +769,20 @@ class NotifList(
 
     private fun newStackId(key: String) = "new|$key"
     private fun priorityStackId(key: String) = "priority|$key"
-    private fun appStackId(stack: List<Piece>) = "app|${stack[0].id}"
+    private fun applicationGrouping() = floatingLock && Prefs.floatingGroupByApp
+
+    private fun sectionStacks(pieces: List<Piece>, section: String): List<List<Piece>> {
+        val ordered = pieces.sortedByDescending { it.time }
+        return when {
+            applicationGrouping() -> Attention.groupByApp(ordered) { it.e.appId }
+            section == "new" -> ordered.map { listOf(it) }
+            else -> Attention.appStacks(ordered, time = { it.time }, app = ::stackApp)
+        }
+    }
+
+    private fun appStackId(stack: List<Piece>, section: String) =
+        if (applicationGrouping()) "app|by-app|$section|${stack[0].e.appId}"
+        else "app|${stack[0].id}"
 
     /** The app a card stacks by; a conversation with several messages is already its own stack, so it stands alone. */
     private fun stackApp(p: Piece): String? = p.e.appId.takeIf { p.msgs == null || p.msgs.size == 1 }
@@ -825,9 +860,10 @@ class NotifList(
      * One app's neighbouring Earlier or Priority cards, collapsed to the newest with the rest peeking out underneath,
      * or opened in place under the app's name. A reply being typed in one keeps it open.
      */
-    private fun appStack(stack: List<Piece>, rows: MutableList<Row>, today: Ui.Today, style: CardView.Style = CardView.Style.RECEDED) {
+    private fun appStack(stack: List<Piece>, rows: MutableList<Row>, today: Ui.Today, style: CardView.Style = CardView.Style.RECEDED,
+        section: String = "earlier") {
         val top = stack[0]
-        val stackId = appStackId(stack)
+        val stackId = appStackId(stack, section)
         val entries = stack.map { it.e }
         val replyingHere = replying?.first.let { r -> r != null && stack.any { r == it.e.key || r.startsWith("${it.e.key}#") } }
         if (stackId in openStacks || replyingHere) {
@@ -850,9 +886,16 @@ class NotifList(
             if (fingerGroup == stackId) fingerGroupIds = groupIds
             if (floatingLock && !floatingCollapsed && !replyingHere) {
                 openGroupRows[stackId] = groupIds
+                val swipeClose: () -> Unit = {
+                    host.animateStackChange {
+                        openStacks -= stackId
+                        render()
+                        source.noticed(CardSource.Noticed.STACK_CLOSED)
+                    }
+                }
+                registerGroupSwipe(groupIds, stackId, swipeClose)
                 rows.drop(first).firstOrNull { it.id.startsWith("c:") || it.id.startsWith("m:") }?.let { row ->
-                    topGroupIds.putIfAbsent(row.id, stackId)
-                    topGroupClosers.putIfAbsent(row.id, {
+                    if (topGroupIds[row.id] == stackId) topGroupClosers.putIfAbsent(row.id, {
                         host.animateStackChange {
                             openStacks -= stackId
                             render()
@@ -929,9 +972,9 @@ class NotifList(
                 if (fingerGroup == stackId) fingerGroupIds = groupIds
                 if (floatingLock && !floatingCollapsed && !replyingHere) {
                     openGroupRows[stackId] = groupIds
+                    registerGroupSwipe(groupIds, stackId, close)
                     rows.getOrNull(first)?.let {
                         topGroupClosers[it.id] = close
-                        topGroupIds[it.id] = stackId
                     }
                 }
             }
@@ -1604,9 +1647,16 @@ class NotifList(
                 }
             }
             // Group membership can change even when a card's content look is identical.
-            if (v is CardView) {
-                v.groupCloseOverride = topGroupClosers[r.id]
-                v.groupCloseId = topGroupIds[r.id]
+            val gestureCard = when (v) {
+                is CardView -> v
+                is StackView -> v.card
+                else -> null
+            }
+            gestureCard?.let {
+                // Keep original tap behavior, including nested stack opening.
+                it.groupCloseOverride = if (v is CardView) topGroupClosers[r.id] else null
+                it.groupSwipeCloseOverride = swipeGroupClosers[r.id]
+                it.groupCloseId = topGroupIds[r.id]
             }
             if (container.getChildAt(i) !== v) {
                 if (v.parent === container) {
@@ -1680,6 +1730,9 @@ class NotifList(
 /** Ignore media, section labels and Running when deciding whether the
  * ordinary notification pile consists of one collapsed group. */
 internal object FloatingGroupDisclosure {
+    fun swipeMembers(ids: List<String>): List<String> =
+        ids.filter { FloatingCardAppearance.notificationFace(it) && it != "m:access" }
+
     fun soleGroup(ids: List<String>): String? {
         val cards = ids.filter { it.startsWith("c:") || it.startsWith("m:") ||
             it.startsWith("as:") || it.startsWith("cs:") }

@@ -1068,6 +1068,16 @@ class SetupActivity : Activity() {
             val floatingPreview = FloatingCardPreview(this)
             group(R.string.floating_appearance_group) {
                 item(null, content = floatingPreview)
+                segmented(R.string.floating_notification_grouping, listOf(
+                    getString(R.string.floating_group_chronological),
+                    getString(R.string.floating_group_application)),
+                    if (Prefs.floatingGroupByApp) 1 else 0,
+                    note = getString(R.string.floating_notification_grouping_desc)) {
+                    Prefs.floatingGroupByApp = it == 1
+                    changed()
+                    StatusBarSwipe.instance?.refresh()
+                    reshow()
+                }
                 if (android.os.Build.VERSION.SDK_INT >= 33) {
                     item(R.string.refraction_lab_title, getString(R.string.refraction_lab_desc),
                         onClick = {
@@ -2380,6 +2390,8 @@ class SetupActivity : Activity() {
             R.string.appearance_style -> styleName()
             R.string.appearance_finish -> picked(finishes, Prefs.finish)
             R.string.appearance_card_colour -> picked(cardColours, Prefs.cardColour)
+            R.string.floating_notification_grouping -> getString(if (Prefs.floatingGroupByApp)
+                R.string.floating_group_application else R.string.floating_group_chronological)
             R.string.floating_card_shape -> getString(floatingShapeLabels()[Prefs.floatingCardShape])
             R.string.floating_samsung_variant -> getString(if (Prefs.floatingSamsungLight) R.string.floating_samsung_variant_light else R.string.floating_samsung_variant_dark)
             R.string.floating_samsung_stack_colour -> floatingColourLabel(Prefs.floatingSamsungStackColour)

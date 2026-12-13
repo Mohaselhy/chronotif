@@ -617,6 +617,11 @@ object Prefs {
         get() = sp.getStringSet("floating_foreground_apps", emptySet()).orEmpty().toSet()
         set(v) = sp.edit().putStringSet("floating_foreground_apps", v.toSet()).apply()
 
+    /** Optional application grouping for floating notification cards only. */
+    var floatingGroupByApp: Boolean
+        get() = sp.getBoolean("floating_group_by_app", true)
+        set(v) = sp.edit().putBoolean("floating_group_by_app", v).apply()
+
     /** Display media cards only in the floating lock notification list. */
     var floatingLockMedia: Boolean
         get() = sp.getBoolean("floating_lock_media", true)
