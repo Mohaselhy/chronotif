@@ -95,7 +95,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     internal var groupSurfaceRgb: Int? = null
         private set
 
-    internal fun setGroupColourSlot(slot: Int?) {
+    internal fun applyGroupColourSlot(slot: Int?) {
         if (!inlineLockDetails) return
         groupColourSlot = slot
         paintCard(width, height)
@@ -302,7 +302,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val preview = StackView(context, cb, inlineLockDetails = true,
             expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { false })
         preview.bind(count.coerceAtLeast(2))
-        preview.card.setGroupColourSlot(groupColourSlot)
+        preview.card.applyGroupColourSlot(groupColourSlot)
         preview.card.bind(e, c, style ?: Style.FULL, false, -1, Ui.Today(), id = id, at = at)
         preview.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
