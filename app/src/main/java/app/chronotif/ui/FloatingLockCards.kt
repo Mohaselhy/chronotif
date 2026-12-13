@@ -1029,7 +1029,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 if (!valid()) return false
                 val direction = FloatingInnerGroupTiming.direction(down, dx,
                     maxOf(slop, dp(8).toFloat()), groupAtMainEdge)
-                if (direction == 0) return false
+                // Folded groups must never open from an upward swipe.
+                if (direction != 1) return false
                 claim()
                 groupDirection = direction
                 if (!innerDrag.start(id, card)) {
@@ -1048,7 +1049,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     if (!valid()) { groupSwipeTarget = null; return false }
                     if (groupOpenId != null) {
                         if (abs(dx) > slop && abs(dx) >= abs(down) ||
-                            groupAtMainEdge && down > slop && down > abs(dx)) {
+                            down < -slop || groupAtMainEdge && down > slop && down > abs(dx)) {
                             groupSwipeTarget = null
                             return false
                         }
@@ -1080,7 +1081,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     val distance = if (groupOpenId != null) {
                         val d = if (groupDirection != 0) groupDirection
                             else FloatingInnerGroupTiming.direction(down, dx, slop, groupAtMainEdge)
-                        down * d
+                        if (d == 1) down else 0f
                     } else -down
                     val toggle = e.actionMasked == MotionEvent.ACTION_UP && valid() &&
                         distance >= dp(32) && distance > abs(dx) * 1.5f
@@ -1378,10 +1379,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         val dx = e.rawX - x
                         val dy = e.rawY - y
                         if (abs(dx) > slop || abs(dy) > slop) moved = true
-                        if (!mediaTouch && single && verticalIntent(-dy, dx)) {
-                            moved = true
-                            if (startLiveDrag(e, true)) return true
-                        }
                         if (mediaTouch && !mediaCancelled && single && -dy > dp(32) && -dy > abs(dx)) {
                             val cancel = MotionEvent.obtain(e)
                             cancel.action = MotionEvent.ACTION_CANCEL
@@ -1412,19 +1409,19 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         heldFoldedCard = null
                         heldFoldedIdentity = null
                         collapsedTouch = false
-                        // Media transport controls continue to receive normal taps;
-                        // only the notification card/count or an upward swipe opens the Pile.
+                        // Upward swipes on the folded pile never open it. Cancel
+                        // a media drag without treating it as a transport tap.
+                        if (single && mediaTouch && swipe && !mediaCancelled) {
+                            val cancel = MotionEvent.obtain(e)
+                            cancel.action = MotionEvent.ACTION_CANCEL
+                            super.dispatchTouchEvent(cancel)
+                            cancel.recycle()
+                            mediaCancelled = true
+                        }
                         if (longCard != null && LockPolicy.allowsFloatingCards(context)) {
                             longCard.performLongClick()
-                        } else if (single && (swipe || (!mediaTouch && tap))) {
-                            if (mediaTouch && !mediaCancelled) {
-                                val cancel = MotionEvent.obtain(e)
-                                cancel.action = MotionEvent.ACTION_CANCEL
-                                super.dispatchTouchEvent(cancel)
-                                cancel.recycle()
-                                mediaCancelled = true
-                            }
-                            if (swipe) open(false) else performClick()
+                        } else if (single && !mediaTouch && tap) {
+                            performClick()
                         }
                         single = false
                     }
