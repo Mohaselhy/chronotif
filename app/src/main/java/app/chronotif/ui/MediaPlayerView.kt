@@ -91,6 +91,37 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         alpha = .35f
     }
     private var afterMediaCollapse: (() -> Unit)? = null
+    // The lock-screen host may supply an independent expanded media window.
+    // The original compact row stays measured in the notification stack.
+    internal var openSeparateMedia: ((MediaPlayerView) -> Boolean)? = null
+    internal var closeSeparateMedia: ((Boolean, () -> Unit) -> Unit)? = null
+
+    internal fun createSeparateMedia(width: Int, available: Int): MediaPlayerView? {
+        val e = entry ?: return null
+        val c = content ?: return null
+        if (c.redacted || (!e.isSample &&
+                app.chronotif.LockPolicy.visibility(context, e) != app.chronotif.LockPolicy.Vis.SHOW)) return null
+        val popup = MediaPlayerView(context, cb, floatingLock = true)
+        popup.bindFloatingPlayers(e, c, mediaPages)
+        popup.applyMediaExpanded(true)
+        if (!popup.fitArtwork(width, available)) return null
+        popup.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        return popup.takeIf { it.measuredHeight in 1..available }
+    }
+
+    /** Sync only live lock-policy-filtered content; never restore a hidden page. */
+    internal fun syncSeparateMedia(popup: MediaPlayerView): Boolean {
+        val e = entry ?: return false
+        val c = content ?: return false
+        val current = popup.entry ?: return false
+        val live = (mediaPages + (e to c)).firstOrNull { it.first.key == current.key } ?: return false
+        if (c.redacted || live.second.redacted || (!live.first.isSample &&
+                app.chronotif.LockPolicy.visibility(context, live.first) != app.chronotif.LockPolicy.Vis.SHOW)) return false
+        popup.bindFloatingPlayers(e, c, mediaPages)
+        return true
+    }
+
     // Draw-only animation: a wrap-content WindowManager window must NOT be
     // remeasured for every animation frame. Commit the natural size once.
     private var revealAnimator: ValueAnimator? = null
@@ -314,7 +345,14 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         if (!floatingLock || !allowMediaMorph() || (revealAnimator != null) || mediaClosing || swipe.dismissing) return false
         if (mediaExpanded) return true
         if (width <= 0) return false
+        openSeparateMedia?.let { return it(this) }
         val available = availableMediaHeight(this)
+        if (!fitArtwork(width, available)) return false
+        setMediaExpanded(true, true)
+        return true
+    }
+
+    private fun fitArtwork(width: Int, available: Int): Boolean {
         // Prefer substantially larger album art. On short screens, keep the
         // same safe-window rule and reduce the artwork before denying expansion.
         val sizes = intArrayOf(168, 152, 136, 112)
@@ -331,10 +369,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             mediaBody.forceLayout()
             mediaBody.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            if (dp(FloatingActionPills.HEIGHT_DP) + mediaBody.measuredHeight <= available) {
-                setMediaExpanded(true, true)
-                return true
-            }
+            if (dp(FloatingActionPills.HEIGHT_DP) + mediaBody.measuredHeight <= available) return true
         }
         return false
     }
@@ -375,6 +410,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 
     internal fun collapseFloatingMedia() {
         if (!floatingLock) return
+        closeSeparateMedia?.let { it(false) {}; return }
         cancelReveal()
         cancelPageAnimation()
         animate().cancel()
@@ -389,6 +425,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     // transition. Its compact-height cache must never include the large player.
     internal fun collapseForStack(done: () -> Unit) {
         if (!floatingLock) { done(); return }
+        closeSeparateMedia?.let { it(true, done); return }
         afterMediaCollapse = done
         if (mediaExpanded) setMediaExpanded(false, true)
         if (!(revealAnimator != null)) finishMediaCollapse()
@@ -413,6 +450,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
 
     private fun setMediaExpanded(value: Boolean, animate: Boolean) {
         if (!floatingLock || value == mediaExpanded || mediaClosing) return
+        if (!value) closeSeparateMedia?.let { it(animate) {}; return }
         val visual = animate && allowMediaMorph() && isAttachedToWindow && isLaidOut &&
             ValueAnimator.areAnimatorsEnabled()
         cancelPageAnimation()

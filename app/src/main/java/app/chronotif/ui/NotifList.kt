@@ -49,6 +49,7 @@ class NotifList(
     private val expandedCardMaxHeight: Int = 0,
     private val floatingMediaViewportHeight: Int = 0,
     private val requestFloatingMediaRoom: (MediaPlayerView) -> Boolean = { false },
+    private val openSeparateFloatingMedia: ((MediaPlayerView) -> Boolean)? = null,
 ) : CardCallbacks {
 
     interface Host {
@@ -357,7 +358,9 @@ class NotifList(
                         val pile = container as? FloatingPileRows
                         floatingMotionSuspended == false && pile?.removalReflowHeld != true &&
                             pile?.atomicRemovalPending != true
-                    }, requestMediaRoom = requestFloatingMediaRoom)
+                    }, requestMediaRoom = requestFloatingMediaRoom).apply {
+                    openSeparateMedia = openSeparateFloatingMedia
+                }
             }) { v ->
                 v as MediaPlayerView
                 if (floatingLock) {
