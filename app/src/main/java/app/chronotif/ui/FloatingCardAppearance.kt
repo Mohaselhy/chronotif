@@ -48,6 +48,11 @@ internal object FloatingCardAppearance {
     fun samsungSurface(rgb: Int, opacity: Int): Int =
         (opacityAlpha(opacity) shl 24) or (rgb and 0xFFFFFF)
 
+    /** Only inner group faces are shaded; keep RGB selection and alpha independent. */
+    fun stackFaceColour(colour: Int, grouped: Boolean, darkness: Int): Int =
+        if (!grouped) colour else (colour and 0xFF000000.toInt()) or
+            mixRgb(colour, 0, darkness.coerceIn(0, 40))
+
     /** Override RGB without changing the existing card opacity. */
     fun surfaceColour(fallback: Int, custom: Int?): Int =
         if (custom == null) fallback else (fallback and 0xFF000000.toInt()) or (custom and 0xFFFFFF)

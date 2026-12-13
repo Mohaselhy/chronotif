@@ -347,6 +347,42 @@ internal object MediaAppShortcuts {
                     if (done || generation != attempt) return
                     val b = browser ?: return
                     if (!playerAllowed(context, kind, component.packageName)) { finish(false); return }
+                    // Android's standard resumption sequence reconnects with a
+                    // recent-root hint, then prepares and plays the player's
+                    // restored session. Samsung Video may not publish a
+                    // browsable recent child even when it can restore playback.
+                    // Try this ONLY for Video, via the same authorized service.
+                    if (kind == Target.VIDEO) {
+                        val ctl = runCatching { MediaController(context, b.sessionToken) }.getOrNull()
+                        if (ctl != null && ctl.packageName == component.packageName &&
+                            playerAllowed(context, kind, ctl.packageName)) {
+                            val sent = runCatching {
+                                if (!playing(state(ctl))) {
+                                    ctl.transportControls.prepare()
+                                    ctl.transportControls.play()
+                                }
+                                true
+                            }.getOrDefault(false)
+                            if (sent) {
+                                handler.removeCallbacksAndMessages(null)
+                                handler.postDelayed({
+                                    if (done || generation != attempt) return@postDelayed
+                                    if (!playerAllowed(context, kind, component.packageName)) {
+                                        finish(false)
+                                        return@postDelayed
+                                    }
+                                    val observed = playing(state(ctl)) || sessions(context, kind).any {
+                                        it.packageName == component.packageName && playing(state(it))
+                                    }
+                                    if (observed) {
+                                        rememberPackage(kind, component.packageName)
+                                        finish(true)
+                                    } else next()
+                                }, 2500L)
+                                return
+                            }
+                        }
+                    }
                     // EXTRA_RECENT is a client root hint. Android's documented
                     // service contract does not require echoing it in root extras.
                     // Only accept a single playable recent item and let the
