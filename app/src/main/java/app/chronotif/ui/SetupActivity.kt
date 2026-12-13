@@ -1103,6 +1103,13 @@ class SetupActivity : Activity() {
                         onClick = { chooseFloatingColour(floatingPreview, glass = false, background = true) })
                     item(R.string.floating_text_colour, floatingColourLabel(Prefs.floatingSamsungText),
                         onClick = { chooseFloatingColour(floatingPreview, glass = false) })
+                    toggle(R.string.floating_samsung_outline, R.string.floating_samsung_outline_desc,
+                        { Prefs.floatingSamsungOutline }) {
+                        Prefs.floatingSamsungOutline = it
+                        floatingPreview.refresh()
+                        changed()
+                        StatusBarSwipe.instance?.refresh()
+                    }
                     slider(R.string.floating_samsung_opacity, 100, Prefs.floatingSamsungOpacity,
                         label = { getString(R.string.floating_samsung_opacity_value, it) }) {
                         Prefs.floatingSamsungOpacity = it

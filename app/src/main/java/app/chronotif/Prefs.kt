@@ -633,6 +633,11 @@ object Prefs {
         get() = sp.getBoolean("floating_samsung_style", false)
         set(v) = sp.edit().putBoolean("floating_samsung_style", v).apply()
 
+    /** Cosmetic outline on One UI floating notification faces and rear layers. */
+    var floatingSamsungOutline: Boolean
+        get() = sp.getBoolean("floating_samsung_outline", true)
+        set(v) = sp.edit().putBoolean("floating_samsung_outline", v).apply()
+
     var floatingSamsungLight: Boolean
         get() = sp.getBoolean("floating_samsung_light", false)
         set(v) = sp.edit().putBoolean("floating_samsung_light", v).apply()
@@ -761,7 +766,8 @@ object Prefs {
 
     fun resetFloatingAppearance() {
         sp.edit().putBoolean("floating_samsung_style", false).putInt("floating_card_shape", 0)
-            .putBoolean("floating_samsung_light", false).putString("floating_samsung_background", "auto")
+            .putBoolean("floating_samsung_light", false).putBoolean("floating_samsung_outline", true)
+            .putString("floating_samsung_background", "auto")
             .putInt("floating_samsung_opacity", 100).putString("floating_samsung_text", "auto")
             .putInt("floating_card_font", 15).putInt("floating_action_gap", 16)
             .putString("floating_text_colour", "auto").putString("floating_background_colour", "auto")

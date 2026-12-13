@@ -428,7 +428,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     private fun drawSamsungRim(canvas: android.graphics.Canvas) {
-        if (inlineLockDetails && Prefs.floatingSamsungStyle && appliedRadius >= 0f) {
+        if (inlineLockDetails && Prefs.floatingSamsungStyle && Prefs.floatingSamsungOutline && appliedRadius >= 0f) {
             samsungRim.draw(canvas, 0f, 0f, width.toFloat(), height.toFloat(), appliedRadius)
         }
     }

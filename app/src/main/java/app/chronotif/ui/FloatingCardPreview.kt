@@ -12,6 +12,7 @@ import app.chronotif.R
 internal class FloatingCardPreview(context: Context) : LinearLayout(context) {
     private val compact = LinearLayout(context).apply { orientation = VERTICAL }
     private val opened = LinearLayout(context).apply { orientation = VERTICAL }
+    private val outline = MediaSurfaceOutline(context)
     private val compactDepth = FloatingCardDepth(compact, true)
     private val openedDepth = FloatingCardDepth(opened, true)
     private val headline = Ui.text(context, 15f, 0, bold = true).apply {
@@ -74,6 +75,7 @@ internal class FloatingCardPreview(context: Context) : LinearLayout(context) {
         }
         left.layoutParams = (left.layoutParams as LayoutParams).apply { marginEnd = dp(Prefs.floatingActionGap) }
         paint()
+        invalidate()
         requestLayout()
     }
     private fun paint() {
@@ -89,6 +91,17 @@ internal class FloatingCardPreview(context: Context) : LinearLayout(context) {
                 else if (Prefs.floatingCardShape == 3) FloatingGlass.surfaceAlpha() else FloatingGlass.solidColour(pal.card) ushr 24)
         }
     }
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        super.dispatchDraw(canvas)
+        if (!Prefs.floatingSamsungStyle || !Prefs.floatingSamsungOutline) return
+        for ((v, expanded) in listOf(compact to false, opened to true)) {
+            val radius = FloatingCardAppearance.radius(Prefs.floatingCardShape, dp(22).toFloat(),
+                dp(30).toFloat(), dp(36).toFloat(), v.width, v.height, expanded)
+            outline.draw(canvas, v.left.toFloat(), v.top.toFloat(),
+                v.right.toFloat(), v.bottom.toFloat(), radius)
+        }
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         paint()
