@@ -113,6 +113,13 @@ class NotifList(
     private val openGroupRows = HashMap<String, List<String>>()
     private val topGroupIds = HashMap<String, String>()
     private val swipeGroupClosers = HashMap<String, () -> Unit>()
+    private val colourGroupIds = HashMap<String, String>()
+    private val colourSlots = LinkedHashMap<String, Int>()
+
+    private fun registerGroupColour(ids: List<String>, group: String) {
+        if (!floatingLock) return
+        for (row in FloatingGroupDisclosure.swipeMembers(ids)) colourGroupIds.putIfAbsent(row, group)
+    }
 
     private fun registerGroupSwipe(ids: List<String>, group: String, close: () -> Unit) {
         for (row in FloatingGroupDisclosure.swipeMembers(ids)) {
@@ -341,6 +348,7 @@ class NotifList(
         discloseSoleGroupOnRender = false
         topGroupClosers.clear()
         topGroupIds.clear()
+        colourGroupIds.clear()
         swipeGroupClosers.clear()
         openGroupRows.clear()
         fingerGroupIds = emptyList()
@@ -654,6 +662,18 @@ class NotifList(
                 return
             }
         }
+        // Reserve existing slots before allocating any new group. A nested
+        // folded face owns its own palette just like its disclosed children.
+        if (floatingLock && !floatingCollapsed) {
+            val activeGroups = rows.mapNotNull { row ->
+                if (row.id.startsWith("as:") || row.id.startsWith("cs:")) row.id.substring(3)
+                else colourGroupIds[row.id]
+            }.toSet()
+            colourSlots.keys.retainAll(activeGroups)
+            for (group in activeGroups) colourSlots.getOrPut(group) {
+                FloatingCardAppearance.groupSlot(group, colourSlots.values.toSet())
+            }
+        }
         // Use the same lock-policy-filtered count in both pile states, so
         // the compact count-badge slot does not change the pill-to-card gap.
         val visibleCount = if (floatingLock) s.calls.size +
@@ -883,6 +903,7 @@ class NotifList(
             val first = rows.size
             stack.forEach { it.show(CardView.Style.FULL) }
             val groupIds = rows.subList(groupStart, rows.size).map { it.id }
+            registerGroupColour(groupIds, stackId)
             if (fingerGroup == stackId) fingerGroupIds = groupIds
             if (floatingLock && !floatingCollapsed && !replyingHere) {
                 openGroupRows[stackId] = groupIds
@@ -969,6 +990,7 @@ class NotifList(
                 val first = rows.size
                 msgs.asReversed().forEach { rows += messageCard(stackId, e, c, it, it.id == newest, CardView.Style.FULL, today) }
                 val groupIds = rows.subList(groupStart, rows.size).map { it.id }
+                registerGroupColour(groupIds, stackId)
                 if (fingerGroup == stackId) fingerGroupIds = groupIds
                 if (floatingLock && !floatingCollapsed && !replyingHere) {
                     openGroupRows[stackId] = groupIds
@@ -1657,6 +1679,10 @@ class NotifList(
                 it.groupCloseOverride = if (v is CardView) topGroupClosers[r.id] else null
                 it.groupSwipeCloseOverride = swipeGroupClosers[r.id]
                 it.groupCloseId = topGroupIds[r.id]
+                val group = if (!floatingLock || floatingCollapsed) null
+                    else if (r.id.startsWith("as:") || r.id.startsWith("cs:")) r.id.substring(3)
+                    else colourGroupIds[r.id]
+                it.applyGroupColourSlot(group?.let { colourSlots[it] })
             }
             if (container.getChildAt(i) !== v) {
                 if (v.parent === container) {

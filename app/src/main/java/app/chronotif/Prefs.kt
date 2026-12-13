@@ -622,6 +622,11 @@ object Prefs {
         get() = sp.getBoolean("floating_group_by_app", true)
         set(v) = sp.edit().putBoolean("floating_group_by_app", v).apply()
 
+    /** Inner group palette, separate from the selected card material and opacity. */
+    var floatingGroupColourStyle: Int
+        get() = sp.getInt("floating_group_colour_style", 2).coerceIn(0, 4)
+        set(v) = sp.edit().putInt("floating_group_colour_style", v.coerceIn(0, 4)).apply()
+
     /** Display media cards only in the floating lock notification list. */
     var floatingLockMedia: Boolean
         get() = sp.getBoolean("floating_lock_media", true)
@@ -643,7 +648,7 @@ object Prefs {
         get() = sp.getBoolean("floating_samsung_outline", true)
         set(v) = sp.edit().putBoolean("floating_samsung_outline", v).apply()
 
-    /** Darken only closed inner group faces, preserving the selected alpha. */
+    /** Inner group surface base and darkness, preserving the selected alpha. */
     var floatingSamsungStackColour: String
         get() = sp.getString("floating_samsung_stack_colour", "auto") ?: "auto"
         set(v) = sp.edit().putString("floating_samsung_stack_colour", v).apply()

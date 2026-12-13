@@ -39,9 +39,15 @@ internal object FloatingGlass {
     fun liveEnabled(): Boolean = !Prefs.floatingSamsungStyle &&
         Prefs.floatingCardShape == 3 && Prefs.floatingLiveGlass
 
-    fun liveBackground(radius: Float, fg: Int, ripple: Int): RippleDrawable {
+    fun groupBaseRgb(fallback: Int, fg: Int): Int = when {
+        Prefs.floatingSamsungStyle -> FloatingCardAppearance.rgb(Prefs.floatingSamsungStackColour) ?: solidColour(fallback)
+        Prefs.floatingCardShape == 3 -> customRgb() ?: if (darkSurface(fg)) 0x25282C else 0xE5E6E8
+        else -> solidColour(fallback)
+    }
+
+    fun liveBackground(radius: Float, fg: Int, ripple: Int, groupRgb: Int? = null): RippleDrawable {
         val dark = darkSurface(fg)
-        val rgb = customRgb() ?: if (dark) 0x25282C else 0xE5E6E8
+        val rgb = groupRgb ?: customRgb() ?: if (dark) 0x25282C else 0xE5E6E8
         val alpha = FloatingCardAppearance.opacityAlpha(Prefs.floatingLiveTint)
         fun argb(color: Int) = (alpha shl 24) or (color and 0xFFFFFF)
         val fill = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -57,10 +63,10 @@ internal object FloatingGlass {
         return RippleDrawable(ColorStateList.valueOf(ripple), LayerDrawable(arrayOf(fill, edge)), Ui.rounded(-1, radius))
     }
 
-    fun background(radius: Float, fg: Int, ripple: Int): RippleDrawable {
+    fun background(radius: Float, fg: Int, ripple: Int, groupRgb: Int? = null): RippleDrawable {
         val dark = darkSurface(fg)
         val cool = Prefs.floatingGlassTint == 1
-        val custom = customRgb()
+        val custom = groupRgb ?: customRgb()
         val opacity = Prefs.floatingGlassOpacity
         val alpha = surfaceAlpha()
         fun argb(rgb: Int, a: Int) = (a.coerceIn(0, 255) shl 24) or rgb
@@ -84,10 +90,10 @@ internal object FloatingGlass {
     }
 
     /** Rear layers follow the card hue, with a lighter tint and progressively lower alpha. */
-    fun pilePeekColour(fg: Int, fallback: Int, layer: Int = 0): Int {
+    fun pilePeekColour(fg: Int, fallback: Int, layer: Int = 0, groupRgb: Int? = null): Int {
         val dark = darkSurface(fg)
         val cool = Prefs.floatingGlassTint == 1
-        val surface = when {
+        val originalSurface = when {
             liveEnabled() -> (FloatingCardAppearance.opacityAlpha(Prefs.floatingLiveTint) shl 24) or
                 (customRgb() ?: if (dark) 0x25282C else 0xE5E6E8)
             Prefs.floatingSamsungStyle -> fallback
@@ -99,6 +105,7 @@ internal object FloatingGlass {
                 })
             else -> solidColour(fallback)
         }
+        val surface = FloatingCardAppearance.surfaceColour(originalSurface, groupRgb)
         if (Prefs.floatingSamsungStyle) {
             // Native-style low-contrast rear lips: follow the selected card
             // hue instead of brightening it into prominent white bands.
