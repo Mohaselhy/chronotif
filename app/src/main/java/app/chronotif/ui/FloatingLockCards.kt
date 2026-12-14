@@ -669,6 +669,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var heldFoldedIdentity: Pair<String, Any?>? = null
         private var deliberateListScroll = false
         private var sideScrollOrigin = false
+        private var sideScrollClaimed = false
         private var boundOrdinaryScroll = false
         private var lastSideY = 0f
         private var groupSwipeTarget: CardView? = null
@@ -866,9 +867,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
 
         override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
             super.onScrollChanged(l, t, oldl, oldt)
-            if (expanded() && t != oldt && deliberateListScroll) {
+            if (expanded() && t != oldt && deliberateListScroll && !sideScrollClaimed) {
                 postOnAnimation {
-                    if (isAttachedToWindow && expanded() && !folding() && !innerDrag.active) {
+                    if (isAttachedToWindow && expanded() && !folding() && !innerDrag.active &&
+                        !sideScrollClaimed) {
                         (getChildAt(0) as? FloatingPileRows)?.releaseConsumedReserve()
                     }
                 }
@@ -1281,24 +1283,47 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             return !sideScrollOrigin && !canScrollVertically(-1)
         }
 
-        // Preserve the part of the same downward MOVE that remains after
-        // scrolling reaches its actual edge. No release-only flick shortcut.
+        // A side-origin vertical drag owns its own bounded scrolling. Native
+        // ScrollView never receives this MOVE or its fling velocity once claimed.
         private fun advanceSideBoundary(e: MotionEvent): Boolean {
+            if (!sideScrollOrigin || mediaTouch || groupSwipeTarget != null) return false
+            if (!sideScrollClaimed) {
+                if (abs(e.rawY - startY) <= abs(e.rawX - startX) || abs(e.rawY - startY) <= pileSlop) return false
+                // Cancel child reading, scrolling and tap ownership only after
+                // a vertical side gesture is established; horizontal swipes and
+                // ordinary taps keep their original dispatch path.
+                val cancel = MotionEvent.obtain(e)
+                cancel.action = MotionEvent.ACTION_CANCEL
+                super.dispatchTouchEvent(cancel)
+                cancel.recycle()
+                cancelSwipe()
+                sideScrollClaimed = true
+                boundOrdinaryScroll = true
+                readingGesture = false
+                readingBody = null
+            }
             val delta = e.rawY - lastSideY
             lastSideY = e.rawY
-            if (!sideScrollOrigin || readingGesture || mediaTouch || groupSwipeTarget != null) return false
-            if (abs(e.rawY - startY) <= abs(e.rawX - startX) || abs(e.rawY - startY) <= pileSlop) return false
-            boundOrdinaryScroll = true
-            val range = realScrollRange() ?: return false
+            val range = realScrollRange() ?: run {
+                atTop = false
+                resetCollapseOrigin(e)
+                return true
+            }
             val current = scrollY.coerceIn(range.first, range.last)
-            if (current != scrollY) scrollTo(scrollX, current)
-            if (delta <= 0f || atTop || delta < current - range.first) return false
-            val excess = FloatingScrollBounds.excessDown(delta, current, range.first)
-            scrollTo(scrollX, range.first)
-            x = e.rawX
-            y = e.rawY - excess
-            downTime = e.eventTime
-            atTop = true
+            val next = (current - delta).toInt().coerceIn(range.first, range.last)
+            scrollTo(scrollX, next)
+            if (next == range.first && delta >= 0f) {
+                if (!atTop || current > range.first) {
+                    val excess = FloatingScrollBounds.excessDown(delta, current, range.first)
+                    x = e.rawX
+                    y = e.rawY - excess
+                    downTime = e.eventTime
+                }
+                atTop = true
+            } else {
+                atTop = false
+                resetCollapseOrigin(e)
+            }
             return true
         }
 
@@ -1408,6 +1433,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             if (e.actionMasked == MotionEvent.ACTION_DOWN && !liveDrag && !folding() && !innerDrag.active) {
                 boundOrdinaryScroll = false
                 sideScrollOrigin = false
+                sideScrollClaimed = false
             }
             if (consumeDragTail) {
                 if (e.actionMasked == MotionEvent.ACTION_DOWN) consumeDragTail = false
@@ -1567,7 +1593,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         !readingGesture && !mediaTouch
                     startX = e.rawX
                     startY = e.rawY
-                    sideScrollOrigin = card != null && !centerOfCard(card, e) && !readingGesture && !mediaTouch
+                    sideScrollOrigin = card != null && !centerOfCard(card, e) && !mediaTouch
                     lastSideY = e.rawY
                     atTop = collapseEdgeAvailable()
                     collapseIntent.reset(0f, false)
@@ -1579,6 +1605,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     readingBody = null
                     headerDrag = false
                     startedOnCard = false
+                    if (sideScrollClaimed) {
+                        sideScrollClaimed = false
+                        gesture = 0
+                        if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) consumeDragTail = true
+                        return true
+                    }
                     if (gesture != 0) { gesture = 0; return true }
                 }
                 MotionEvent.ACTION_MOVE -> if (single && gesture == 0) {
@@ -1604,6 +1636,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         collapseIntent.reset(e.rawY - y, releaseSwipe(e, false))
                         if (collapseIntent.accepted && startLiveDrag(e, false)) return true
                     }
+                    if (sideScrollClaimed) return true
                 } else if (single && gesture == -1 && !mediaTouch) {
                     if (canMainFold() && updateCollapseIntent(e) && startLiveDrag(e, false)) return true
                 }
@@ -1611,6 +1644,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     if (gesture != 0) {
                         val action = gesture
                         gesture = 0
+                        sideScrollClaimed = false
                         if (action < 0 && canMainFold() && updateCollapseIntent(e)) close()
                         return true
                     }
@@ -1625,7 +1659,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         super.dispatchTouchEvent(cancel)
                         cancel.recycle()
                         single = false
+                        sideScrollClaimed = false
                         close()
+                        return true
+                    }
+                    if (sideScrollClaimed) {
+                        sideScrollClaimed = false
+                        single = false
                         return true
                     }
                 }
