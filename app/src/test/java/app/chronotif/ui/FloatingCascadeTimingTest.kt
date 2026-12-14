@@ -6,6 +6,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
+    @Test fun topCardSideFoldAllowsOpenGroupsAndRequiresLongerTravel() {
+        assertTrue(FloatingMainFoldGate.allows(true, true))
+        assertFalse(FloatingMainFoldGate.allows(true, false))
+        assertTrue(FloatingMainFoldGate.allows(false, false))
+        assertFalse(FloatingMainFoldGate.longEnough(19f, 4f, 16f))
+        assertTrue(FloatingMainFoldGate.longEnough(20f, 4f, 16f))
+        assertFalse(FloatingMainFoldGate.longEnough(-30f, 4f, 16f))
+    }
+
     @Test fun fittingInnerReserveReleasesOnlyAtSettledBottom() {
         assertTrue(FloatingRemovalAnchor.canReleaseFittingInnerReserve(300, 600, false))
         assertTrue(FloatingRemovalAnchor.canReleaseFittingInnerReserve(600, 600, false))
