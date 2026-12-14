@@ -308,7 +308,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             { id, closing -> allowed() && expanded && !folding && mediaPopup == null &&
                 list?.beginFloatingGroupDrag(id, closing) == true },
             { id -> list?.floatingGroupDragRows(id).orEmpty() },
-            { id, commit -> list?.finishFloatingGroupDrag(id, commit) }).apply {
+            { id, commit -> list?.finishFloatingGroupDrag(id, commit) },
+            { list?.hasOpenFloatingSubstack() != false }).apply {
             setBackgroundColor(Color.TRANSPARENT)
             if (shadowGutter > 0) clipToPadding = false
             isVerticalScrollBarEnabled = false
@@ -639,7 +640,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private val beginInteractive: (Boolean) -> Boolean,
         beginGroup: (String, Boolean) -> Boolean,
         groupRows: (String) -> List<View>,
-        finishGroup: (String, Boolean) -> Unit) : UnboundedHeightScrollView(ctx) {
+        finishGroup: (String, Boolean) -> Unit,
+        private val hasOpenSubstack: () -> Boolean) : UnboundedHeightScrollView(ctx) {
         private val innerDrag = FloatingInnerGroupDrag(this, beginGroup, groupRows, finishGroup)
         private var groupOpenId: String? = null
         private var groupCloseEnabled = false
@@ -666,6 +668,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var heldFoldedCard: CardView? = null
         private var heldFoldedIdentity: Pair<String, Any?>? = null
         private var deliberateListScroll = false
+        private var sideScrollOrigin = false
+        private var boundOrdinaryScroll = false
+        private var lastSideY = 0f
         private var groupSwipeTarget: CardView? = null
         private var groupSwipeIdentity: Pair<String, Any?>? = null
         private var groupSwipeClaimed = false
@@ -765,6 +770,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // Use the already proven Stage 13T release predicate before resizing.
         // An accepted MOVE is retained if the changing window interrupts input.
         private fun startLiveDrag(e: MotionEvent, opening: Boolean): Boolean {
+            if (!opening && !canMainFold()) return false
             if (!releaseSwipe(e, opening)) return false
             if (!beginInteractive(opening)) return false
             liveDrag = true
@@ -839,6 +845,25 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             }
         }
 
+        // The native list still handles dragging and fling. Restrict it to
+        // real rows only while an ordinary vertical side scroll owns it.
+        // Never clamp the animation/guard scroll offsets used for pinning.
+        private fun realScrollRange(): IntRange? {
+            if (!expanded() || folding() || innerDrag.active || collapseCap != null) return null
+            return (getChildAt(0) as? FloatingPileRows)
+                ?.ordinaryScrollBounds(height - paddingTop - paddingBottom)
+        }
+
+        private fun boundedY(y: Int): Int = if (boundOrdinaryScroll)
+            realScrollRange()?.let { y.coerceIn(it.first, it.last) } ?: y else y
+
+        override fun scrollTo(x: Int, y: Int) = super.scrollTo(x, boundedY(y))
+
+        override fun onOverScrolled(scrollX: Int, scrollY: Int, clampedX: Boolean, clampedY: Boolean) {
+            val target = boundedY(scrollY)
+            super.onOverScrolled(scrollX, target, clampedX, clampedY || target != scrollY)
+        }
+
         override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
             super.onScrollChanged(l, t, oldl, oldt)
             if (expanded() && t != oldt && deliberateListScroll) {
@@ -901,6 +926,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 (getChildAt(0) as? android.view.ViewGroup)?.let {
                     transition.alignClosingRows(it, height)
                 }
+            } else if (boundOrdinaryScroll) {
+                val target = boundedY(scrollY)
+                if (target != scrollY) scrollTo(scrollX, target)
             }
             true
         }
@@ -1241,20 +1269,38 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 body.canScrollVertically(-1)
         }
 
-        private fun collapseEdgeAvailable(): Boolean =
-            !canScrollVertically(-1) && !bodyCanScrollBack()
+        private fun canMainFold(): Boolean =
+            FloatingScrollBounds.canFold(hasOpenSubstack(), bodyCanScrollBack())
 
-        // A short, deliberate flick from the card outside its reading region
-        // may fold even when the outer list has been scrolled. Longer gestures
-        // remain ordinary list navigation. Keep the true DOWN origin separate
-        // from the edge-handoff origin so scrolling does not erase a flick.
-        private fun directCloseFlick(e: MotionEvent): Boolean =
-            startedOnCard && readingBody == null && !mediaTouch &&
-                FloatingCascadeTiming.directFoldFlick(e.rawY - startY, e.rawX - startX,
-                    pileSlop, slop, verticalMotion.velocityAt(e.eventTime),
-                    dp(FloatingCascadeTiming.PILE_RELEASE_DP).toFloat(),
-                    dp(48).toFloat(), dp(300).toFloat(),
-                    dp(FloatingCascadeTiming.PILE_FLICK_DISTANCE_DP).toFloat())
+        private fun collapseEdgeAvailable(): Boolean {
+            if (bodyCanScrollBack()) return false
+            val range = realScrollRange()
+            if (range != null) return scrollY <= range.first
+            // During a retained-geometry handoff do not mistake a temporary
+            // native edge for the real scroll edge of a side gesture.
+            return !sideScrollOrigin && !canScrollVertically(-1)
+        }
+
+        // Preserve the part of the same downward MOVE that remains after
+        // scrolling reaches its actual edge. No release-only flick shortcut.
+        private fun advanceSideBoundary(e: MotionEvent): Boolean {
+            val delta = e.rawY - lastSideY
+            lastSideY = e.rawY
+            if (!sideScrollOrigin || readingGesture || mediaTouch || groupSwipeTarget != null) return false
+            if (abs(e.rawY - startY) <= abs(e.rawX - startX) || abs(e.rawY - startY) <= pileSlop) return false
+            boundOrdinaryScroll = true
+            val range = realScrollRange() ?: return false
+            val current = scrollY.coerceIn(range.first, range.last)
+            if (current != scrollY) scrollTo(scrollX, current)
+            if (delta <= 0f || atTop || delta < current - range.first) return false
+            val excess = FloatingScrollBounds.excessDown(delta, current, range.first)
+            scrollTo(scrollX, range.first)
+            x = e.rawX
+            y = e.rawY - excess
+            downTime = e.eventTime
+            atTop = true
+            return true
+        }
 
         // Distance already used to scroll text/the list is not a collapse
         // gesture. Start a fresh displacement once both reach their top.
@@ -1359,6 +1405,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
 
         override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN && !liveDrag && !folding() && !innerDrag.active) {
+                boundOrdinaryScroll = false
+                sideScrollOrigin = false
+            }
             if (consumeDragTail) {
                 if (e.actionMasked == MotionEvent.ACTION_DOWN) consumeDragTail = false
                 else {
@@ -1517,6 +1567,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         !readingGesture && !mediaTouch
                     startX = e.rawX
                     startY = e.rawY
+                    sideScrollOrigin = card != null && !centerOfCard(card, e) && !readingGesture && !mediaTouch
+                    lastSideY = e.rawY
                     atTop = collapseEdgeAvailable()
                     collapseIntent.reset(0f, false)
                     gesture = 0
@@ -1536,13 +1588,11 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         abs(e.rawY - startY) > slop && abs(e.rawY - startY) > abs(e.rawX - startX)) {
                         deliberateListScroll = true
                     }
-                    // Header drags are an explicit fold affordance at any
-                    // scroll position. Ordinary reading/list drags retain the
-                    // edge handoff when there is still content to scroll.
+                    val crossed = advanceSideBoundary(e)
                     val edgeNow = collapseEdgeAvailable()
-                    if (!edgeNow || !atTop) resetCollapseOrigin(e)
+                    if (!crossed && (!edgeNow || !atTop)) resetCollapseOrigin(e)
                     atTop = edgeNow
-                    if (expanded() && edgeNow && !mediaTouch && groupSwipeTarget == null &&
+                    if (expanded() && canMainFold() && edgeNow && !mediaTouch && groupSwipeTarget == null &&
                         verticalIntent(e.rawY - y, e.rawX - x)) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
@@ -1555,18 +1605,20 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         if (collapseIntent.accepted && startLiveDrag(e, false)) return true
                     }
                 } else if (single && gesture == -1 && !mediaTouch) {
-                    if (updateCollapseIntent(e) && startLiveDrag(e, false)) return true
+                    if (canMainFold() && updateCollapseIntent(e) && startLiveDrag(e, false)) return true
                 }
                 MotionEvent.ACTION_UP -> {
                     if (gesture != 0) {
                         val action = gesture
                         gesture = 0
-                        if (action < 0 && updateCollapseIntent(e)) close()
+                        if (action < 0 && canMainFold() && updateCollapseIntent(e)) close()
                         return true
                     }
                     // A short, fast DOWN-to-UP gesture can skip an eligible
                     // MOVE entirely. Preserve media and internal reading taps.
-                    if (single && !mediaTouch && groupSwipeTarget == null &&
+                    if (single && !mediaTouch && groupSwipeTarget == null && sideScrollOrigin)
+                        advanceSideBoundary(e)
+                    if (single && canMainFold() && !mediaTouch && groupSwipeTarget == null &&
                         atTop && collapseEdgeAvailable() && releaseSwipe(e, false)) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
