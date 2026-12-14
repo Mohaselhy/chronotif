@@ -328,6 +328,14 @@ class FloatingCascadeTimingTest {
         org.junit.Assert.assertFalse(FloatingInnerGroupTiming.commit(15f, 100f, 32f, 12f, 650f))
     }
     @Test
+    fun clippedGroupMemberCannotFallIntoViewDuringCollapse() {
+        assertEquals(0f, FloatingInnerGroupTiming.clippedCloseOffset(140f, 20f, 20f), .001f)
+        assertEquals(-30f, FloatingInnerGroupTiming.clippedCloseOffset(140f, 20f, 50f), .001f)
+        assertEquals(-50f, FloatingInnerGroupTiming.clippedCloseOffset(-50f, 20f, 50f), .001f)
+        assertEquals(20f, FloatingInnerGroupTiming.clippedCloseOffset(140f, 20f, 0f), .001f)
+    }
+
+    @Test
     fun innerCollapseKeepsNaturalBottomAlignmentWithoutEmptyTail() {
         // Plenty of content below: keep the upper rows stationary.
         assertEquals(0f, FloatingInnerGroupTiming.closeBottomCorrection(200f, 1000, 600, 0), .001f)
