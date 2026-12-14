@@ -267,11 +267,20 @@ internal class FloatingInnerGroupDrag(
         if (drag !== d) return
         // Keep terminal transforms on the old expanded rows until the real
         // folded rows replace them. Never restore the expanded group first.
+        val pile = viewport.getChildAt(0) as? FloatingPileRows
+        val oldHeight = pile?.height ?: 0
+        val oldViewportHeight = viewport.height
+        val oldScroll = viewport.scrollY
+        val oldBottom = (top(viewport) + oldViewportHeight).toInt()
         stopClock(d)
         try {
             finish(d.id, commit)
         } finally {
             restoreRows(d)
+            if (d.closing && commit && d.drawn && pile != null && pile.parent === viewport) {
+                pile.retainInnerCloseViewport(oldHeight, oldViewportHeight, oldScroll,
+                    oldBottom, d.closeShrink)
+            }
         }
     }
 
