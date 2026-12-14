@@ -264,13 +264,28 @@ class FloatingCardAppearanceTest {
             }
             org.junit.Assert.assertEquals(colours.size, colours.toSet().size)
             org.junit.Assert.assertTrue(colours.all { FloatingCardAppearance.lightText(it) != lightForeground })
-            for (style in 1..4) {
+            for (style in 1..5) {
                 val rgb = FloatingCardAppearance.groupRgb(style, 3, base, lightForeground, 15, "app.example")!!
                 val surface = FloatingCardAppearance.surfaceColour(0x802F2F2F.toInt(), rgb)
                 org.junit.Assert.assertEquals(128, surface ushr 24)
             }
         }
         org.junit.Assert.assertNull(FloatingCardAppearance.groupRgb(0, 1, 0x2F2F2F, true, 15, "app.example"))
+    }
+    @org.junit.Test
+    fun vibrantGroupPaletteKeepsDistinctHuesAndReadableForeground() {
+        for (lightForeground in listOf(true, false)) {
+            val base = if (lightForeground) 0x2F2F2F else 0xF2F2F2
+            val colours = (0 until FloatingCardAppearance.GROUP_COLOUR_SLOTS).map { slot ->
+                FloatingCardAppearance.groupRgb(5, slot, base, lightForeground, 15, "app.example")!!
+            }
+            org.junit.Assert.assertEquals(colours.size, colours.toSet().size)
+            org.junit.Assert.assertTrue(colours.all { FloatingCardAppearance.lightText(it) != lightForeground })
+            org.junit.Assert.assertTrue(colours.all { rgb ->
+                val channels = listOf((rgb shr 16) and 255, (rgb shr 8) and 255, rgb and 255)
+                channels.maxOrNull()!! - channels.minOrNull()!! >= 45
+            })
+        }
     }
     @org.junit.Test
     fun centerCollapseZonesAndDownwardOpen() {

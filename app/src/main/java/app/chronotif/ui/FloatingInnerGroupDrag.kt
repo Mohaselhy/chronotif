@@ -24,7 +24,7 @@ internal class FloatingInnerGroupDrag(
     private data class Original(val top: Float, val alpha: Float, val z: Float)
     private data class MotionRow(val baselineAlpha: Float, val baselineZ: Float)
     private class Drag(val id: String, val anchor: Float, val old: Map<View, Original>,
-        val closing: Boolean) {
+        val closing: Boolean, val viewportTop: Float) {
         val touched = LinkedHashMap<View, MotionRow>()
         var distance = 0f
         var fraction = 0f
@@ -70,7 +70,7 @@ internal class FloatingInnerGroupDrag(
         val old = (0 until rows.childCount).map { rows.getChildAt(it) }
             .filter { it.isShown && it.height > 0 }
             .associateWith { Original(top(it), it.alpha, it.translationZ) }
-        val d = Drag(id, top(anchor), old, closing)
+        val d = Drag(id, top(anchor), old, closing, top(viewport) + viewport.paddingTop)
         drag = d
         observer = viewport.viewTreeObserver.also { it.addOnPreDrawListener(preDraw) }
         if (!open(id, closing)) {
@@ -195,10 +195,18 @@ internal class FloatingInnerGroupDrag(
                 isMember -> landing + viewport.dp((member++).coerceAtMost(2) * 2) - natural
                 else -> 0f
             }
-            child.translationY = shift * p + correction
-            child.alpha = if (isMember && !isFront) state.baselineAlpha * (1f - p)
+            val proposed = shift * p + correction
+            // The newest group member can already be above the visible list
+            // when a lower member is swiped. Do not pull that clipped card
+            // down across the clock as the viewport correction increases.
+            // The real folded face is reconciled at its final layout position.
+            val clippedMember = isMember && prior != null && prior.top < d.viewportTop
+            child.translationY = if (clippedMember && prior != null)
+                FloatingInnerGroupTiming.clippedCloseOffset(proposed, prior.top, natural)
+                else proposed
+            child.alpha = if (isMember && (!isFront || clippedMember)) state.baselineAlpha * (1f - p)
                 else state.baselineAlpha
-            child.translationZ = if (isFront && p > .01f)
+            child.translationZ = if (isFront && !clippedMember && p > .01f)
                 state.baselineZ + viewport.dp(2) else state.baselineZ
         }
     }
@@ -287,6 +295,11 @@ internal object FloatingInnerGroupTiming {
         val roomAboveReserve = (contentHeight - reserveExtent.coerceAtLeast(0)).coerceAtLeast(0).toFloat()
         return (removed - minOf(tail, roomAboveReserve)).coerceIn(0f, removed)
     }
+
+    // A row clipped at gesture start may move farther upward, but may not
+    // descend into the visible viewport as an intermediate expanded card.
+    fun clippedCloseOffset(proposed: Float, initialTop: Float, naturalTop: Float): Float =
+        minOf(proposed, initialTop - naturalTop)
 
     fun closeShrink(openHeight: Float, closedHeight: Float): Float =
         (openHeight - closedHeight).coerceAtLeast(0f)

@@ -847,6 +847,7 @@
     <string name="floating_group_colour_muted">Muted colours</string>
     <string name="floating_group_colour_pastel">Pastel colours</string>
     <string name="floating_group_colour_app">App-inspired colours</string>
+    <string name="floating_group_colour_vibrant">Vibrant colours</string>
     <string name="floating_notification_grouping">Notification grouping</string>
     <string name="floating_group_chronological">Chronological</string>
     <string name="floating_group_application">By application</string>

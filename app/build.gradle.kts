@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r24m-inner-collapse-bottom-anchor"
+                versionNameSuffix = "-custom-stage13x-r24n-top-collapse-vibrant"
             }
             isMinifyEnabled = true
             isShrinkResources = true

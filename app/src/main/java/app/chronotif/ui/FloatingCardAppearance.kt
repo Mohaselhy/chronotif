@@ -60,6 +60,11 @@ internal object FloatingCardAppearance {
     private val mutedLight = intArrayOf(0xB9CEC3, 0xBDC9DF, 0xCEBFD4, 0xD8C8B6,
         0xB9CDD0, 0xD7BDBF, 0xC8CEB5, 0xC4C4DF, 0xD0BED2, 0xD2CBB4, 0xB9D0CB, 0xD5C1B7)
 
+    private val vibrantDark = intArrayOf(0x12764D, 0x245BB2, 0x783CA0, 0xA14D1B,
+        0x087D88, 0xAE3454, 0x637D19, 0x4A46B3, 0x9A3687, 0x93711A, 0x137D69, 0xAA4531)
+    private val vibrantLight = intArrayOf(0x80DDB0, 0x98BDFF, 0xD4ABF4, 0xFFC18B,
+        0x84DDE7, 0xFFA8BE, 0xC8E68A, 0xB7B3FF, 0xF2A6DF, 0xF5D77E, 0x86E0CB, 0xFFAC99)
+
     fun groupSlot(id: String, occupied: Set<Int>): Int {
         val preferred = Math.floorMod(id.hashCode(), GROUP_COLOUR_SLOTS)
         return (0 until GROUP_COLOUR_SLOTS).map { (preferred + it) % GROUP_COLOUR_SLOTS }
@@ -71,7 +76,7 @@ internal object FloatingCardAppearance {
      * opacity is not touched. Original style leaves the prior surface intact. */
     fun groupRgb(style: Int, slot: Int, base: Int, lightForeground: Boolean,
         darkness: Int, packageName: String): Int? {
-        if (style !in 1..4) return null
+        if (style !in 1..5) return null
         val i = Math.floorMod(slot, GROUP_COLOUR_SLOTS)
         val family = if (lightForeground) mutedDark else mutedLight
         val target = when (style) {
@@ -93,7 +98,14 @@ internal object FloatingCardAppearance {
                 }
                 mixRgb(family[hue], family[i], 20)
             }
+            5 -> if (lightForeground) vibrantDark[i] else vibrantLight[i]
             else -> family[i]
+        }
+        // Vibrant mode deliberately bypasses the muted palette's dark
+        // luminance ceiling, while retaining the selected darkness and alpha.
+        if (style == 5) {
+            val vibrant = mixRgb(target, 0, darkness.coerceIn(0, 40) / 3)
+            return if (!lightForeground && !lightText(vibrant)) mixRgb(vibrant, 0xFFFFFF, 25) else vibrant
         }
         // Use the configured group surface as a secondary influence, not a
         // replacement for the palette; maintain contrast even on custom bases.
