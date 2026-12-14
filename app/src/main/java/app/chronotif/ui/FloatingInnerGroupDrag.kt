@@ -39,6 +39,7 @@ internal class FloatingInnerGroupDrag(
     private var drag: Drag? = null
     private var observer: ViewTreeObserver? = null
     private val location = IntArray(2)
+    private val openingOcclusion = FloatingOpeningOcclusion()
     val active get() = drag != null
     val settling get() = drag?.settling == true
     val distance get() = drag?.distance ?: 0f
@@ -152,6 +153,7 @@ internal class FloatingInnerGroupDrag(
             child.alpha = if (isMember && !face) state.baselineAlpha * p else state.baselineAlpha
             child.translationZ = if (face && p < .99f) state.baselineZ + viewport.dp(2) else state.baselineZ
         }
+        openingOcclusion.apply(rows)
     }
 
     /** Upward collapse uses a single progress clock: the secondary cards
@@ -241,6 +243,7 @@ internal class FloatingInnerGroupDrag(
     }
 
     private fun clear(d: Drag) {
+        openingOcclusion.clear()
         drag = null
         observer?.takeIf { it.isAlive }?.removeOnPreDrawListener(preDraw)
         observer = null

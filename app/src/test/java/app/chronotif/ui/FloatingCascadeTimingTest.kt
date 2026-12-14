@@ -328,6 +328,17 @@ class FloatingCascadeTimingTest {
         org.junit.Assert.assertFalse(FloatingInnerGroupTiming.commit(15f, 100f, 32f, 12f, 650f))
     }
     @Test
+    fun openingOcclusionKeepsOnlyUncoveredCardContent() {
+        assertEquals(70 to 100, FloatingOpeningClip.visibleSpan(40, 100, 0, 70))
+        assertEquals(0 to 30, FloatingOpeningClip.visibleSpan(0, 60, 30, 90))
+        assertEquals(60 to 60, FloatingOpeningClip.visibleSpan(20, 60, 0, 90))
+        assertEquals(80 to 140, FloatingOpeningClip.visibleSpan(80, 140, 0, 70))
+        assertEquals(10 to 60, FloatingOpeningClip.visibleSpan(10, 60, 30, 30))
+        // Complete disclosure restores the complete row when no overlap remains.
+        assertEquals(70 to 130, FloatingOpeningClip.visibleSpan(70, 130, 0, 70))
+    }
+
+    @Test
     fun clippedGroupMemberCannotFallIntoViewDuringCollapse() {
         assertEquals(0f, FloatingInnerGroupTiming.clippedCloseOffset(140f, 20f, 20f), .001f)
         assertEquals(-30f, FloatingInnerGroupTiming.clippedCloseOffset(140f, 20f, 50f), .001f)
