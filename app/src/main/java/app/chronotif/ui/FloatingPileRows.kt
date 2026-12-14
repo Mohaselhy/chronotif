@@ -224,10 +224,23 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     // Do not override a live pin or guarded geometry handoff. The ordinary
     // scroll path may clamp only after those owners release the rows.
     internal fun ordinaryScrollBounds(viewportHeight: Int): IntRange? {
-        if (viewportHeight <= 0 || naturalHeight <= 0 || height <= 0 ||
-            removalReflowHeld || atomicRemovalPending || mediaPinOwner != null ||
-            isLayoutRequested) return null
-        return FloatingScrollBounds.range(height, naturalHeight, viewportHeight)
+        if (viewportHeight <= 0 || height <= 0 ||
+            removalReflowHeld || atomicRemovalPending || mediaPinOwner != null) return null
+        // Read the last *laid-out* real row bounds. A pending measure is not
+        // a reason to allow native scrolling into the temporary blank reserve.
+        // Exclude only removal placeholders, not genuine media/section rows.
+        val actual = (0 until childCount).map { getChildAt(it) }
+            .filter { it.visibility == View.VISIBLE && it.height > 0 &&
+                !(it.tag as? String).orEmpty().startsWith("removal:") }
+        val first = actual.firstOrNull() ?: return null
+        val last = actual.last()
+        val firstMargin = (first.layoutParams as? LinearLayout.LayoutParams)?.topMargin ?: 0
+        val lastMargin = (last.layoutParams as? LinearLayout.LayoutParams)?.bottomMargin ?: 0
+        val nativeMaximum = (height - viewportHeight).coerceAtLeast(0)
+        val realEnd = (last.bottom + lastMargin + paddingBottom - viewportHeight)
+            .coerceIn(0, nativeMaximum)
+        val realStart = (first.top - firstMargin - paddingTop).coerceIn(0, realEnd)
+        return realStart..realEnd
     }
 
     private var topReserve = 0
