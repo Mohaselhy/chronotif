@@ -154,7 +154,7 @@ internal class FloatingInnerGroupDrag(
         }
     }
 
-    /** Upward collapse uses a single progress clock: the secondary cards
+    /** Group collapse uses a single progress clock: the secondary cards
      * converge on the folded face, and lower live rows rise simultaneously.
      * No repeated layout or notification snapshots during MOVE. */
     private fun applyClosing(d: Drag, group: List<View>, front: View?) {
@@ -294,12 +294,12 @@ internal class FloatingInnerGroupDrag(
 }
 
 internal object FloatingInnerGroupTiming {
-    // Center half is the explicit close affordance; the outer quarters scroll.
+    // Center 40% toggles groups; the outer 30% on each side scrolls.
     fun centerSwipe(localX: Float, width: Float): Boolean =
-        width > 0f && localX >= width * 0.25f && localX <= width * 0.75f
+        width > 0f && localX / width >= 0.30f && localX / width <= 0.70f
 
-    fun openDownDirection(dy: Float, dx: Float, slop: Float): Int =
-        if (dy >= slop && dy > abs(dx) * 1.5f) 1 else 0
+    fun openUpDirection(dy: Float, dx: Float, slop: Float): Int =
+        if (dy <= -slop && -dy > abs(dx) * 1.5f) -1 else 0
 
     // At the main collapse edge, a downward pull still belongs to the outer
     // pile. An upward pull opens the individual closed group.
@@ -310,7 +310,7 @@ internal object FloatingInnerGroupTiming {
     }
 
     fun closeDirection(dy: Float, dx: Float, slop: Float): Int =
-        if (dy <= -slop && -dy > abs(dx) * 1.5f) -1 else 0
+        if (dy >= slop && dy > abs(dx) * 1.5f) 1 else 0
 
     /** Account for scroll clamping, bottom gravity, and a pre-existing
      * dismissal top reserve without leaving empty space below the live rows. */

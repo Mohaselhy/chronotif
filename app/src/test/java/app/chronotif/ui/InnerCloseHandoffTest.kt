@@ -17,4 +17,16 @@ class InnerCloseHandoffTest {
         assertFalse(FloatingInnerGroupTiming.hiddenAboveClosingGroup(3, 3, 20f, 60, 100f))
         assertFalse(FloatingInnerGroupTiming.hiddenAboveClosingGroup(4, 3, 20f, 60, 100f))
     }
+    @Test fun centerGestureUsesFortyPercentAndReversedDirections() {
+        assertFalse(FloatingInnerGroupTiming.centerSwipe(29f, 100f))
+        assertTrue(FloatingInnerGroupTiming.centerSwipe(30f, 100f))
+        assertTrue(FloatingInnerGroupTiming.centerSwipe(70f, 100f))
+        assertFalse(FloatingInnerGroupTiming.centerSwipe(71f, 100f))
+        assertEquals(-1, FloatingInnerGroupTiming.openUpDirection(-40f, 3f, 8f))
+        assertEquals(0, FloatingInnerGroupTiming.openUpDirection(40f, 3f, 8f))
+        assertEquals(1, FloatingInnerGroupTiming.closeDirection(40f, 3f, 8f))
+        assertEquals(0, FloatingInnerGroupTiming.closeDirection(-40f, 3f, 8f))
+        assertEquals(0, FloatingInnerGroupTiming.openUpDirection(-40f, 40f, 8f))
+        assertEquals(0, FloatingInnerGroupTiming.closeDirection(40f, 40f, 8f))
+    }
 }

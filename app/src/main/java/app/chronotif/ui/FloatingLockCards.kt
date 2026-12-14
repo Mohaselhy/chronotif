@@ -995,7 +995,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 if (!expanded() || findReadingBody(this, e) != null || hitsMedia(e)) return false
                 val card = hitCard(this, e) ?: return false
                 if (card.groupToggle() == null || card.swipe.dismissing) return false
-                // Both inner-group gestures are restricted to the center half.
+                // Both inner-group gestures are restricted to the center 40%.
                 // The sides are reserved for ordinary scrolling even on folded groups.
                 if (!centerOfCard(card, e)) return false
                 val tag = (card.parent as? StackView)?.tag as? String
@@ -1042,9 +1042,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 val id = groupOpenId ?: return false
                 val card = target ?: return false
                 if (!valid()) return false
-                val direction = FloatingInnerGroupTiming.openDownDirection(down, dx,
+                val direction = FloatingInnerGroupTiming.openUpDirection(down, dx,
                     maxOf(slop, dp(8).toFloat()))
-                if (direction != 1) return false
+                if (direction != -1) return false
                 claim()
                 groupDirection = direction
                 if (!innerDrag.start(id, card)) {
@@ -1065,22 +1065,22 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         groupSwipeTarget = null
                         return false
                     }
-                    if (down > slop) {
+                    if (down < -slop) {
                         if (groupOpenId != null) return startOpening()
                         groupSwipeTarget = null
                         return false
                     }
-                    if (down < -slop && !groupCloseEnabled) {
+                    if (down > slop && !groupCloseEnabled) {
                         groupSwipeTarget = null
                         return false
                     }
                     if (groupCloseEnabled && FloatingInnerGroupTiming.closeDirection(down, dx,
-                            maxOf(slop, dp(12).toFloat())) == -1) {
+                            maxOf(slop, dp(12).toFloat())) == 1) {
                         claim()
                         val closeId = target?.groupCloseId
-                        groupDirection = -1
+                        groupDirection = 1
                         if (target != null && closeId != null && innerDrag.start(closeId, target, closing = true)) {
-                            innerDrag.update(-down)
+                            innerDrag.update(down)
                             removeCallbacks(recoverInnerDrag)
                             postDelayed(recoverInnerDrag, 5000L)
                         }
@@ -1093,8 +1093,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     val direction = if (groupDirection != 0) groupDirection
-                        else if (groupOpenId != null && FloatingInnerGroupTiming.openDownDirection(down, dx, slop) == 1) 1
-                        else if (groupCloseEnabled && FloatingInnerGroupTiming.closeDirection(down, dx, slop) == -1) -1
+                        else if (groupOpenId != null && FloatingInnerGroupTiming.openUpDirection(down, dx, slop) == -1) -1
+                        else if (groupCloseEnabled && FloatingInnerGroupTiming.closeDirection(down, dx, slop) == 1) 1
                         else 0
                     val distance = down * direction
                     val toggle = e.actionMasked == MotionEvent.ACTION_UP && valid() &&
@@ -1104,7 +1104,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     if (consumed) {
                         clearGesture()
                         if (toggle) {
-                            if (direction == 1) target?.tapOverride?.invoke()
+                            if (direction == -1) target?.tapOverride?.invoke()
                             else target?.groupToggle()?.invoke()
                         }
                     } else {
