@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r25l-top-card-main-fold"
+                versionNameSuffix = "-custom-stage13x-r25m-any-card-edge-fold"
             }
             isMinifyEnabled = true
             isShrinkResources = true
