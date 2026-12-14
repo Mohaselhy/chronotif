@@ -31,9 +31,6 @@ internal class FloatingStackTransition(private val view: View,
     private var compactFrontTag: Any? = null
     private var compactFrontBottomInset = 0
     private var compactFrontLowerGap = 0
-    private var closingStartHeight = 0
-    private var closingTargetHeight = 0
-    private var closingStartScroll = 0
     private var closingRows: ViewGroup? = null
     private data class FoldRow(val tag: Any?, val top: Float, val alpha: Float, val z: Float)
     private val foldRows = LinkedHashMap<View, FoldRow>()
@@ -156,8 +153,7 @@ internal class FloatingStackTransition(private val view: View,
             ?: frontRow((0 until rows.childCount).map { rows.getChildAt(it) }
                 .filter { it.visibility == View.VISIBLE && (it is CardView || it is StackView || FloatingRunningSection.isSectionRow(it.tag)) })
             ?: return
-        val targetScroll = if (session.opening) rows.top + front.top + compactFrontBottomInset - session.compact
-            else compactAnchorScroll(rows, front, session.compact)
+        val targetScroll = rows.top + front.top + compactFrontBottomInset - session.compact
         val desired = FloatingCascadeTiming.closingAnchorOffset(session.full,
             session.compact, viewportHeight, session.expandedScroll, targetScroll)
         val scroll = desired.toInt().coerceIn(0, (rows.bottom - viewportHeight).coerceAtLeast(0))
@@ -319,53 +315,17 @@ internal class FloatingStackTransition(private val view: View,
         foldProgress = 0f
     }
 
-    private fun compactAnchorScroll(rows: ViewGroup, front: View, compact: Int): Int {
-        val face = cardFace(front)
-        val top = rows.top + front.top
-        val faceBottom = top + (if (face === front) face.height else face.top + face.height)
-        return FloatingCascadeTiming.visibleCompactAnchor(top + compactFrontBottomInset - compact,
-            faceBottom, compact, compactFrontLowerGap)
-    }
-
-    // The collapsed badge occupies space ABOVE the front card, but the
-    // expanded list has no corresponding row. Align the live list continuously
-    // to the compact front position, including the signed scroll residual.
-    // A non-negative ScrollView offset alone cannot represent that geometry.
+    // Called from layout and pre-draw so the current gesture owns live row
+    // coordinates even if Android performs a native focus scroll in between.
     fun alignClosingRows(rows: ViewGroup, viewportHeight: Int) {
-        if (drag != null) {
-            alignDragRows(rows, viewportHeight)
-            return
-        }
-        if (collapseAnimator != null) { applyFoldRows(rows); return }
-        if (compactFrontBottomInset <= 0 ||
-            closingStartHeight <= closingTargetHeight || viewportHeight <= 0) return
-        val children = (0 until rows.childCount).map { rows.getChildAt(it) }
-        val front = children.firstOrNull { FloatingRunningSection.anchorMatches(compactFrontTag, it.tag) &&
-            it.visibility == View.VISIBLE }
-            ?: frontRow(children.filter { it.visibility == View.VISIBLE &&
-                (it is CardView || it is StackView || FloatingRunningSection.isSectionRow(it.tag)) }) ?: return
-        val targetScroll = compactAnchorScroll(rows, front, closingTargetHeight)
-        val desired = FloatingCascadeTiming.closingAnchorOffset(closingStartHeight,
-            closingTargetHeight, viewportHeight, closingStartScroll, targetScroll)
-        val scroll = desired.toInt().coerceIn(0, (rows.bottom - viewportHeight).coerceAtLeast(0))
-        view.scrollTo(0, scroll)
-        // Keep the entire live list together; the viewport clips at its existing
-        // safe bounds. Never move or enlarge the window into the sensor area.
-        val residual = view.scrollY - desired
-        if (closingRows !== rows) {
-            closingRows?.translationY = 0f
-            closingRows = rows
-        }
-        rows.translationY = residual
+        if (drag != null) alignDragRows(rows, viewportHeight)
+        else if (collapseAnimator != null) applyFoldRows(rows)
     }
 
     private fun clearClosingAlignment() {
         clearFoldRows()
         closingRows?.translationY = 0f
         closingRows = null
-        closingStartHeight = 0
-        closingTargetHeight = 0
-        closingStartScroll = 0
     }
 
     // A changed notification set can invalidate the old compact measurement.
@@ -391,11 +351,8 @@ internal class FloatingStackTransition(private val view: View,
                 if (current()) finished()
                 return
             }
-            // One clock drives both the viewport and its live list alignment.
-            // Keep the opening trajectory and configured animation duration.
-            closingStartHeight = start
-            closingTargetHeight = target
-            closingStartScroll = view.scrollY
+            // One clock drives live-row convergence. Keep the original
+            // configured duration; the viewport no longer contracts.
             captureFoldRows()
             val animation = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = Motion.ms(260L)
@@ -406,9 +363,8 @@ internal class FloatingStackTransition(private val view: View,
                 }
             }
             collapseAnimator = animation
-            // The former early handoff skipped the last pixels of travel.
-            // Keep the same clock and live anchor until the exact compact
-            // viewport has been laid out and presented; then swap layouts.
+            // The compact layout replaces the still-visible live preview
+            // synchronously when the single convergence clock finishes.
             fun commitCompact() {
                 if (generation != token || collapseAnimator !== animation) return
                 collapseAnimator = null
