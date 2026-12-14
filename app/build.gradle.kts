@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r25k-inner-close-immediate-handoff"
+                versionNameSuffix = "-custom-stage13x-r25l-top-card-main-fold"
             }
             isMinifyEnabled = true
             isShrinkResources = true
