@@ -776,9 +776,11 @@ class NotificationBehaviorTest {
         withPanelList { _, container ->
             var toggles = 0
             var opens = 0
+            var genericTaps = 0
             var actions = 0
             val callbacks = object : app.chronotif.ui.CardCallbacks {
-                override fun onTap(e: Entry, c: Content) { opens++ }
+                override fun onTap(e: Entry, c: Content) { genericTaps++ }
+                override fun onFloatingLongPress(e: Entry) { opens++ }
                 override fun onToggleExpand(e: Entry, id: String) { toggles++ }
                 override fun onAction(e: Entry, id: String, index: Int) { actions++ }
                 override fun onSendReply(e: Entry, id: String, index: Int, text: CharSequence) {}
@@ -826,6 +828,8 @@ class NotificationBehaviorTest {
             card.performClick()
             assertEquals(3, toggles)
             assertEquals(2, opens)
+            // No floating card interaction may use the ordinary launch callback.
+            assertEquals(0, genericTaps)
         }
     }
 

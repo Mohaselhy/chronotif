@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r24k-group-colours-main-collapse"
+                versionNameSuffix = "-custom-stage13x-r24l-tap-expand-long-press-open"
             }
             isMinifyEnabled = true
             isShrinkResources = true
