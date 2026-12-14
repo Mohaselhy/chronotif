@@ -762,6 +762,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private fun releaseSwipe(e: MotionEvent, opening: Boolean): Boolean {
             val vertical = if (opening) y - e.rawY else e.rawY - y
             val velocity = verticalMotion.velocityAt(e.eventTime) * if (opening) -1f else 1f
+            // A deliberate top-card fold needs real downward distance; a fast
+            // tiny flick must not bypass this threshold. Other swipes are unchanged.
+            if (!opening && topCardSideFold &&
+                !FloatingMainFoldGate.longEnough(vertical, pileSlop, dp(16).toFloat())) return false
             return FloatingCascadeTiming.releaseSwipe(vertical, e.rawX - x, pileSlop,
                 e.eventTime - downTime, dp(FloatingCascadeTiming.PILE_RELEASE_DP).toFloat(),
                 dp(FloatingCascadeTiming.PILE_FLICK_DP_PER_SEC).toFloat(),
@@ -1645,6 +1649,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
 internal object FloatingMainFoldGate {
     fun allows(openSubstack: Boolean, topCardSideOrigin: Boolean): Boolean =
         !openSubstack || topCardSideOrigin
+
+    fun longEnough(vertical: Float, slop: Float, requiredTravel: Float): Boolean =
+        vertical - slop >= requiredTravel
 }
 
 /** A full safe-height surface independent of compact/expanded/gesture state. */
