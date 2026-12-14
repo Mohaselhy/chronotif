@@ -36,6 +36,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private val wm = service.getSystemService(WindowManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private var panel: CardScroll? = null
+    private var stackWindow: FrameLayout? = null
     private var list: NotifList? = null
     private var ownUiClear = true
     private var observing = false
@@ -219,6 +220,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         if (rowsView?.childCount == 0) closePanel()
                         else {
                             v.requestLayout()
+                            stackWindow?.requestLayout()
                             finishMediaRoomRequest()
                         }
                     }
@@ -340,7 +342,17 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 p.flags = p.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
                 p.blurBehindRadius = service.dp(24) * Prefs.floatingLiveBlur / 100
             }
-            wm.addView(scroll, p)
+            // Keep the window surface independent of the live ScrollView's
+            // wrap-content measurements while the pile is expanded. Android can
+            // otherwise present a newly measured child before moving the bottom-
+            // gravity window, producing the short-pile up/down flash. The child
+            // still wraps, remains bottom aligned, and owns every gesture.
+            val root = StableStackWindow(context, g.bottom - g.top) { expanded || folding }.apply {
+                setBackgroundColor(Color.TRANSPARENT)
+                addView(scroll, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+            }
+            wm.addView(root, p)
+            stackWindow = root
             panel = scroll
             activeGeometry = g
             rowsView = rows
@@ -395,11 +407,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     folding = false
                     foldTarget = null
                     cards.suspendFloatingMotion(false)
+                    stackWindow?.requestLayout()
                 }
             })
         if (!started && panel === v) {
             folding = false
             cards.suspendFloatingMotion(false)
+            stackWindow?.requestLayout()
         }
         return started
     }
@@ -433,6 +447,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     folding = false
                     foldTarget = null
                     cards.suspendFloatingMotion(false)
+                    stackWindow?.requestLayout()
                     finishMediaRoomRequest()
                 }
             },
@@ -490,8 +505,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         foldTarget = null
         compactSignature = null
         val old = panel
+        val oldWindow = stackWindow
         // Do not expose an intermediate wrap-content layout while tearing
         // down the last card's reserve and animation state.
+        oldWindow?.visibility = View.INVISIBLE
         old?.visibility = View.INVISIBLE
         closeMediaPopup(false)
         list?.stopFloatingMotion()
@@ -499,8 +516,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         rowsView = null
         expanded = false
         panel = null
+        stackWindow = null
         activeGeometry = null
-        old?.let { runCatching { wm.removeViewImmediate(it) } }
+        oldWindow?.let { runCatching { wm.removeViewImmediate(it) } }
     }
     fun hideAll() = closePanel()
     fun destroy() {
@@ -1529,7 +1547,26 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             return if (gesture != 0) true else super.dispatchTouchEvent(e)
         }
     }
+    /** Stable bounded surface; only the child viewport changes during a gesture. */
+    private class StableStackWindow(ctx: Context, private val safeHeight: Int,
+        private val hold: () -> Boolean) : FrameLayout(ctx) {
+        override fun onMeasure(w: Int, h: Int) {
+            val cap = StableExpandedSurface.height(hold(), safeHeight,
+                View.MeasureSpec.getMode(h), View.MeasureSpec.getSize(h))
+            super.onMeasure(w, if (cap == null) h else
+                View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.EXACTLY))
+        }
+    }
     private companion object { val WAKE_TOKEN = Any() }
+}
+
+/** A full safe-height surface only during expanded/folding sessions. */
+internal object StableExpandedSurface {
+    fun height(hold: Boolean, safeHeight: Int, measureMode: Int, available: Int): Int? {
+        if (!hold || safeHeight <= 0) return null
+        return if (measureMode == View.MeasureSpec.UNSPECIFIED || available <= 0) safeHeight
+            else minOf(safeHeight, available)
+    }
 }
 
 /** Absolute bounds for the media-only window, independent of notification layout. */
