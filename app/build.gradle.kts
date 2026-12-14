@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r24u-inner-close-handoff"
+                versionNameSuffix = "-custom-stage13x-r24v-inner-close-window-anchor"
             }
             isMinifyEnabled = true
             isShrinkResources = true
