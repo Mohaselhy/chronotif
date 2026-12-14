@@ -891,7 +891,25 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             depthPressedCard = null
         }
 
+        // ScrollView may apply a native scroll correction after onLayout.
+        // During the main preview, the transition owns that alignment through
+        // drawing, not just measurement. Inner-group drags remain independent.
+        private val mainAlignmentDraw = ViewTreeObserver.OnPreDrawListener {
+            if (expanded() && folding() && collapseCap != null) {
+                (getChildAt(0) as? android.view.ViewGroup)?.let {
+                    transition.alignClosingRows(it, height)
+                }
+            }
+            true
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            viewTreeObserver.addOnPreDrawListener(mainAlignmentDraw)
+        }
+
         override fun onDetachedFromWindow() {
+            if (viewTreeObserver.isAlive) viewTreeObserver.removeOnPreDrawListener(mainAlignmentDraw)
             removeCallbacks(recoverInnerDrag)
             innerDrag.detach()
             liveDrag = false
