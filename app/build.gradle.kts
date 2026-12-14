@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r25j-native-scroll-reserve-cleanup"
+                versionNameSuffix = "-custom-stage13x-r25k-inner-close-immediate-handoff"
             }
             isMinifyEnabled = true
             isShrinkResources = true
