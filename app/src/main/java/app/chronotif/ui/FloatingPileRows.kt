@@ -45,6 +45,14 @@ internal object FloatingScrollBounds {
         return minOf(reserve, maximum)..maximum
     }
 
+    // First/last real laid-out edges (including their ordinary margins)
+    // are authoritative even if a pending measurement reports a stale extent.
+    fun laidOutRange(firstEdge: Int, lastEdge: Int, contentHeight: Int, viewportHeight: Int): IntRange {
+        val nativeMax = (contentHeight - viewportHeight).coerceAtLeast(0)
+        val end = (lastEdge - viewportHeight).coerceIn(0, nativeMax)
+        return firstEdge.coerceIn(0, end)..end
+    }
+
     // Downward finger travel first consumes the real distance to the
     // scrolling edge; only the excess may drive the outer collapse.
     fun excessDown(delta: Float, scroll: Int, minimum: Int): Float =
@@ -236,11 +244,8 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         val last = actual.last()
         val firstMargin = (first.layoutParams as? LinearLayout.LayoutParams)?.topMargin ?: 0
         val lastMargin = (last.layoutParams as? LinearLayout.LayoutParams)?.bottomMargin ?: 0
-        val nativeMaximum = (height - viewportHeight).coerceAtLeast(0)
-        val realEnd = (last.bottom + lastMargin + paddingBottom - viewportHeight)
-            .coerceIn(0, nativeMaximum)
-        val realStart = (first.top - firstMargin - paddingTop).coerceIn(0, realEnd)
-        return realStart..realEnd
+        return FloatingScrollBounds.laidOutRange(first.top - firstMargin - paddingTop,
+            last.bottom + lastMargin + paddingBottom, height, viewportHeight)
     }
 
     private var topReserve = 0
