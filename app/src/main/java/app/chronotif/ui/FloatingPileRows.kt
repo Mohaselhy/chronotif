@@ -35,6 +35,25 @@ internal object FloatingRemovalAnchor {
     }
 }
 
+/** Real rows are bottom aligned inside any temporary removal/inner-close reserve.
+ *  Only their natural extent counts as ordinary scrollable content.
+ */
+internal object FloatingScrollBounds {
+    fun range(contentHeight: Int, naturalHeight: Int, viewportHeight: Int): IntRange {
+        val maximum = (contentHeight - viewportHeight).coerceAtLeast(0)
+        val reserve = (contentHeight - naturalHeight).coerceAtLeast(0)
+        return minOf(reserve, maximum)..maximum
+    }
+
+    // Downward finger travel first consumes the real distance to the
+    // scrolling edge; only the excess may drive the outer collapse.
+    fun excessDown(delta: Float, scroll: Int, minimum: Int): Float =
+        (delta - (scroll - minimum).coerceAtLeast(0)).coerceAtLeast(0f)
+
+    fun canFold(openGroups: Boolean, bodyCanScrollBack: Boolean): Boolean =
+        !openGroups && !bodyCanScrollBack
+}
+
 /** Floating list container. Removal is anchored at its bottom, not its top. */
 internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private var compactFront: String? = null
@@ -202,6 +221,15 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         return FloatingInnerGroupTiming.closeBottomCorrection(shrink, height,
             viewport.height, viewport.scrollY, reserveExtent)
     }
+    // Do not override a live pin or guarded geometry handoff. The ordinary
+    // scroll path may clamp only after those owners release the rows.
+    internal fun ordinaryScrollBounds(viewportHeight: Int): IntRange? {
+        if (viewportHeight <= 0 || naturalHeight <= 0 || height <= 0 ||
+            removalReflowHeld || atomicRemovalPending || mediaPinOwner != null ||
+            isLayoutRequested) return null
+        return FloatingScrollBounds.range(height, naturalHeight, viewportHeight)
+    }
+
     private var topReserve = 0
     private var reserveExtent = 0
     private var savedBottom = 0
