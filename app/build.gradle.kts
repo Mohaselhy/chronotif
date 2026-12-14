@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r25e-main-collapse-handoff"
+                versionNameSuffix = "-custom-stage13x-r25f-live-row-collapse"
             }
             isMinifyEnabled = true
             isShrinkResources = true

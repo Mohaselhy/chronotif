@@ -160,6 +160,22 @@ class FloatingCascadeTimingTest {
         assertEquals(-98f, previous, .001f)
     }
 
+    @Test fun closingRowsConvergeWithoutCrossingBottomBoundary() {
+        val bottom = 800f
+        val target = FloatingCascadeTiming.foldFaceTop(100f, bottom, 100, 8)
+        assertEquals(692f, target, .001f)
+        for (step in 0..20) {
+            val p = step / 20f
+            val first = FloatingCascadeTiming.foldRowTop(200f, target, bottom, 100, p)
+            val second = FloatingCascadeTiming.foldRowTop(600f, target, bottom, 180, p)
+            assertTrue(first + 100 <= bottom)
+            assertTrue(second + 180 <= bottom)
+        }
+        assertEquals(692f, FloatingCascadeTiming.foldRowTop(200f, target, bottom, 100, 1f), .001f)
+        assertEquals(620f, FloatingCascadeTiming.foldRowTop(600f, target, bottom, 180, 1f), .001f)
+        assertEquals(200f, FloatingCascadeTiming.foldRowTop(200f, target, bottom, 100, 0f), .001f)
+    }
+
     @Test fun compactHandoffKeepsLiveFaceAboveBottom() {
         assertEquals(-22, FloatingCascadeTiming.visibleCompactAnchor(-22, 90, 120, 8))
         assertEquals(68, FloatingCascadeTiming.visibleCompactAnchor(-22, 180, 120, 8))

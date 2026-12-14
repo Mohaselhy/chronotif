@@ -816,7 +816,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             // original folded-notification height. The sensor/status bounds stay fixed.
             val cap = FloatingMediaViewport.cap(maxHeight, collapsedHeight, expanded(), openMedia, collapseCap)
             val available = View.MeasureSpec.getSize(h).takeIf { it > 0 } ?: maxHeight
-            super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(minOf(cap, available), View.MeasureSpec.AT_MOST))
+            val mode = if (collapseCap != null && transition.holdsClosingViewport())
+                View.MeasureSpec.EXACTLY else View.MeasureSpec.AT_MOST
+            super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(minOf(cap, available), mode))
         }
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)
@@ -1040,7 +1042,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 if (!expanded() || findReadingBody(this, e) != null || hitsMedia(e)) return false
                 val card = hitCard(this, e) ?: return false
                 if (card.groupToggle() == null || card.swipe.dismissing) return false
-                // Both inner-group gestures are restricted to the center 40%.
+                // Both inner-group gestures are restricted to the center 50%.
                 // The sides are reserved for ordinary scrolling even on folded groups.
                 if (!centerOfCard(card, e)) return false
                 val tag = (card.parent as? StackView)?.tag as? String
