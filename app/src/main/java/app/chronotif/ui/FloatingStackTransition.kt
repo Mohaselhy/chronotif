@@ -5,6 +5,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.view.View
+import android.graphics.Rect
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.animation.LinearInterpolator
@@ -20,6 +21,7 @@ internal class FloatingStackTransition(private val view: View,
     private val setCollapseCap: (Int?) -> Unit) {
     private var generation = 0
     private val location = IntArray(2)
+    private val openingOcclusion = FloatingOpeningOcclusion()
 
     private data class CascadeRow(val view: View, val offset: Float, val delay: Float, val anchor: Boolean)
     private var pendingDraw: ViewTreeObserver.OnPreDrawListener? = null
@@ -146,6 +148,7 @@ internal class FloatingStackTransition(private val view: View,
             closingRows = rows
         }
         rows.translationY = view.scrollY - desired
+        if (session.opening) openingOcclusion.apply(rows)
     }
 
     fun endDrag(advance: Boolean) {
@@ -258,6 +261,7 @@ internal class FloatingStackTransition(private val view: View,
     }
 
     private fun clearClosingAlignment() {
+        openingOcclusion.clear()
         closingRows?.translationY = 0f
         closingRows = null
         closingStartHeight = 0
@@ -497,6 +501,7 @@ internal class FloatingStackTransition(private val view: View,
                 media.translationY = mediaAnchor.translationY
                 media.alpha = 1f
             }
+            if (rows != null) openingOcclusion.apply(rows)
         }
         apply(0f)
         val animation = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -520,6 +525,7 @@ internal class FloatingStackTransition(private val view: View,
     }
 
     private fun resetRows() {
+        openingOcclusion.clear()
         for (row in movingRows) {
             row.view.translationY = 0f
             row.view.alpha = 1f
@@ -544,6 +550,74 @@ internal class FloatingStackTransition(private val view: View,
         resetRows()
         view.animate().withEndAction(null).cancel()
         view.alpha = 1f
+    }
+}
+
+/**
+ * Temporary per-row occlusion during opening only. Front rows own their
+ * overlapping pixels; revealed rows never paint a second title or icon
+ * through them, even with translucent materials. No background, opacity,
+ * layout or input changes. Restore each row's original clip at completion.
+ */
+internal class FloatingOpeningOcclusion {
+    private val originals = LinkedHashMap<View, Rect?>()
+    private val previous = ArrayList<Rect>()
+
+    fun apply(rows: ViewGroup) {
+        previous.clear()
+        val active = HashSet<View>()
+        for (i in 0 until rows.childCount) {
+            val row = rows.getChildAt(i)
+            if (row.visibility != View.VISIBLE || row.width <= 0 || row.height <= 0 ||
+                row.alpha <= 0f) continue
+            val x = row.left + row.translationX.toInt()
+            val y = row.top + row.translationY.toInt()
+            val original = if (originals.containsKey(row)) originals[row] else row.clipBounds
+            val base = original?.let { Rect(it) } ?: Rect(0, 0, row.width, row.height)
+            val bounds = Rect(base).apply { offset(x, y) }
+            var start = bounds.top
+            var end = bounds.bottom
+            for (cover in previous) {
+                if (cover.left >= bounds.right || cover.right <= bounds.left) continue
+                val next = FloatingOpeningClip.visibleSpan(start, end, cover.top, cover.bottom)
+                start = next.first
+                end = next.second
+                if (start == end) break
+            }
+            if (start != bounds.top || end != bounds.bottom) {
+                if (!originals.containsKey(row)) originals[row] = original?.let { Rect(it) }
+                active += row
+                val clip = Rect(base.left, start - y, base.right, end - y)
+                if (row.clipBounds != clip) row.clipBounds = clip
+            }
+            if (end > start) previous += Rect(bounds.left, start, bounds.right, end)
+        }
+        val iterator = originals.entries.iterator()
+        while (iterator.hasNext()) {
+            val (row, original) = iterator.next()
+            if (row !in active) {
+                row.clipBounds = original
+                iterator.remove()
+            }
+        }
+    }
+
+    fun clear() {
+        for ((row, clip) in originals) row.clipBounds = clip
+        originals.clear()
+        previous.clear()
+    }
+}
+
+internal object FloatingOpeningClip {
+    /** Keep a contiguous exposed part of a row, never the covered text. */
+    fun visibleSpan(top: Int, bottom: Int, coverTop: Int, coverBottom: Int): Pair<Int, Int> {
+        if (top >= bottom || coverTop >= coverBottom || coverBottom <= top || coverTop >= bottom)
+            return top to bottom
+        val upper = (coverTop - top).coerceAtLeast(0)
+        val lower = (bottom - coverBottom).coerceAtLeast(0)
+        return if (upper > lower) top to minOf(bottom, coverTop)
+        else maxOf(top, minOf(bottom, coverBottom)) to bottom
     }
 }
 
