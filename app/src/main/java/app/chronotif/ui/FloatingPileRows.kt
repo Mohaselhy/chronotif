@@ -19,6 +19,12 @@ internal object FloatingRemovalAnchor {
     fun canReleaseFittingInnerReserve(natural: Int, viewport: Int, canScrollForward: Boolean): Boolean =
         natural > 0 && viewport > 0 && natural <= viewport && !canScrollForward
 
+    // With a fixed window and no surviving row pins, a valid final layout
+    // is drawable immediately. Ordinary dismissal retains its stability wait.
+    fun innerHandoffReady(inner: Boolean, hasPins: Boolean, layoutReady: Boolean,
+        scrollMatches: Boolean, bottomMatches: Boolean): Boolean =
+        inner && !hasPins && layoutReady && scrollMatches && bottomMatches
+
     // getLocationOnScreen includes the view's current translation.
     fun pinOffset(targetTop: Int, visualTop: Int, translation: Float): Float =
         translation + (targetTop - visualTop)
@@ -372,7 +378,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         // scrolled above its bottom, consume the tail as the group shrinks.
         val target = (oldScroll + removed).coerceIn(0,
             (oldHeight + viewport.paddingTop + viewport.paddingBottom - oldViewportHeight).coerceAtLeast(0))
-        settleWindow(viewport, oldBottom, target)
+        settleWindow(viewport, oldBottom, target, innerHandoff = true)
     }
 
     // Geometry only: no card IDs, notification content or app names.
@@ -400,13 +406,15 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         val target = if (wrapsAtBottom) 0 else (scroll - topReserve).coerceAtLeast(0)
         viewport.getLocationOnScreen(location)
         val bottom = location[1] + viewport.height
+        val fromInnerClose = innerCloseReserve
         innerCloseReserve = false
         topReserve = 0
         reserveExtent = 0
-        settleWindow(viewport, bottom, target)
+        settleWindow(viewport, bottom, target, innerHandoff = fromInnerClose)
     }
 
-    private fun settleWindow(viewport: android.widget.ScrollView, bottom: Int, targetScroll: Int) {
+    private fun settleWindow(viewport: android.widget.ScrollView, bottom: Int, targetScroll: Int,
+        innerHandoff: Boolean = false) {
         clearGuard()
         var traversals = 0
         var lastHeight = -1
@@ -420,13 +428,20 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
             // The pin callback runs before this guard, but a scroll correction
             // above may have moved the children again in this very traversal.
             applyLowerPins()
-            val ready = !needsScroll && !viewport.isLayoutRequested && !isLayoutRequested &&
-                kotlin.math.abs(location[1] + viewport.height - bottom) <= 1 &&
-                lowerPinsSettled()
+            val layoutReady = !viewport.isLayoutRequested && !isLayoutRequested
+            val bottomMatches = kotlin.math.abs(location[1] + viewport.height - bottom) <= 1
+            val ready = !needsScroll && layoutReady && bottomMatches && lowerPinsSettled()
+            // After a large group closes, the real upper rows must be drawn
+            // in the first valid folded frame. Do not wait for a second
+            // identical frame if there are no pins to settle, including when
+            // the required scroll correction was applied synchronously above.
+            val immediate = FloatingRemovalAnchor.innerHandoffReady(innerHandoff,
+                lowerPins.isNotEmpty() || mediaPinOwner != null, layoutReady,
+                viewport.scrollY == target, bottomMatches)
             stable = if (ready && lastHeight == viewport.height) stable + 1 else 0
             lastHeight = viewport.height
             traversals++
-            if (isAttachedToWindow && stable < 1 && traversals < 12) {
+            if (isAttachedToWindow && !immediate && stable < 1 && traversals < 12) {
                 viewport.postInvalidateOnAnimation()
                 false
             } else {
@@ -437,9 +452,13 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
                 // R24L-style reserve cleanup, adapted to the newer bottom
                 // anchor and fixed surface. Never retain phantom scroll room
                 // after a fitting inner-close layout has safely settled.
-                if (ready && releaseSettledInnerReserve(viewport)) {
+                if ((ready || immediate) && releaseSettledInnerReserve(viewport)) {
                     viewport.postInvalidateOnAnimation()
-                    false
+                    // Current folded geometry was already validated. Draw it
+                    // now; the reserve cleanup will be checked on its own
+                    // next layout. Do not leave the old expanded frame on
+                    // screen during both handoffs.
+                    immediate
                 } else true
             }
         }
