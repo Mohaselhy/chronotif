@@ -6,6 +6,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InnerCloseHandoffTest {
+    @Test fun clippedFaceCrossfadesOnlyAtVisibleFinalLanding() {
+        assertTrue(FloatingInnerGroupTiming.canRevealFoldedFace(200f, 120, 100f, 700f))
+        assertFalse(FloatingInnerGroupTiming.canRevealFoldedFace(60f, 120, 100f, 700f))
+        assertFalse(FloatingInnerGroupTiming.canRevealFoldedFace(650f, 120, 100f, 700f))
+        assertEquals(0f, FloatingInnerGroupTiming.foldedFaceAlpha(0f), .001f)
+        assertEquals(0f, FloatingInnerGroupTiming.foldedFaceAlpha(.55f), .001f)
+        assertEquals(.5f, FloatingInnerGroupTiming.foldedFaceAlpha(.775f), .001f)
+        assertEquals(1f, FloatingInnerGroupTiming.foldedFaceAlpha(1f), .001f)
+    }
+
     @Test fun upperSurvivorsRevealDuringCollapseOnlyWhenFinalPositionIsVisible() {
         assertTrue(FloatingInnerGroupTiming.upperRowWillBeVisible(-120f, 60, 180f, 100f, 700f))
         assertFalse(FloatingInnerGroupTiming.upperRowWillBeVisible(-120f, 60, 80f, 100f, 700f))

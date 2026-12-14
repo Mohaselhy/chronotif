@@ -31,6 +31,7 @@ internal class FloatingInnerGroupDrag(
         var extent = 0f
         var closeShrink = 0f
         var closeLead = 0f
+        var closedFaceHeight = 0
         var settling = false
         var animator: ValueAnimator? = null
         var drawn = false
@@ -118,6 +119,7 @@ internal class FloatingInnerGroupDrag(
                 d.closeShrink = FloatingInnerGroupTiming.closeShrink(
                     group.sumOf { extent(it) }.toFloat(),
                     (collapsed + viewport.dp(8)).toFloat())
+                d.closedFaceHeight = collapsed
                 d.closeLead = header?.let { extent(it).toFloat() } ?: 0f
                 d.extent = d.closeShrink.coerceAtLeast(1f)
             }
@@ -214,16 +216,29 @@ internal class FloatingInnerGroupDrag(
             val revealUpper = hiddenAboveGroup && child !is MediaPlayerView &&
                 FloatingInnerGroupTiming.upperRowWillBeVisible(
                     natural, child.height, finalCorrection, d.viewportTop, viewportBottom)
-            child.translationY = if ((clippedMember || hiddenAboveGroup && !revealUpper) && prior != null)
-                FloatingInnerGroupTiming.clippedCloseOffset(proposed, prior.top, natural)
-                else proposed
+            // The newest member can start fully above the screen. The old
+            // clipped-member rule faded that face to zero too, leaving a hole
+            // until reconcile created the folded StackView. Reveal only this
+            // live face at its predicted folded landing, without a downward
+            // flight through the clock or revealing any other clipped member.
+            val faceLanding = landing + finalCorrection
+            val revealFace = isFront && clippedMember &&
+                FloatingInnerGroupTiming.canRevealFoldedFace(faceLanding, d.closedFaceHeight,
+                    d.viewportTop, viewportBottom)
+            child.translationY = when {
+                revealFace -> faceLanding - natural
+                (clippedMember || hiddenAboveGroup && !revealUpper) && prior != null ->
+                    FloatingInnerGroupTiming.clippedCloseOffset(proposed, prior.top, natural)
+                else -> proposed
+            }
             child.alpha = when {
+                revealFace -> state.baselineAlpha * FloatingInnerGroupTiming.foldedFaceAlpha(p)
                 isMember && (!isFront || clippedMember) -> state.baselineAlpha * (1f - p)
                 revealUpper -> state.baselineAlpha * FloatingInnerGroupTiming.upperRowReveal(
                     natural + proposed, child.height, d.viewportTop, viewport.dp(24).toFloat(), p)
                 else -> state.baselineAlpha
             }
-            child.translationZ = if (isFront && !clippedMember && p > .01f)
+            child.translationZ = if (isFront && (!clippedMember || revealFace) && p > .01f)
                 state.baselineZ + viewport.dp(2) else state.baselineZ
         }
     }
@@ -360,6 +375,16 @@ internal object FloatingInnerGroupTiming {
         val terminal = ((progress - .85f) / .15f).coerceIn(0f, 1f)
         return edgeAlpha + (1f - edgeAlpha) * terminal
     }
+
+    // Only fully visible folded landings receive an early face. The normal
+    // viewport guard remains authoritative for a face landing off screen.
+    fun canRevealFoldedFace(top: Float, height: Int, viewportTop: Float, viewportBottom: Float): Boolean =
+        height > 0 && top >= viewportTop && top + height <= viewportBottom
+
+    // Crossfade the folded face into its final position while the old group
+    // fades out. At cancellation the preview is entirely invisible.
+    fun foldedFaceAlpha(progress: Float): Float =
+        ((progress - .55f) / .45f).coerceIn(0f, 1f)
 
     fun closeShrink(openHeight: Float, closedHeight: Float): Float =
         (openHeight - closedHeight).coerceAtLeast(0f)
