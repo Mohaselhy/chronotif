@@ -340,6 +340,29 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         settleWindow(viewport, savedBottom, savedScroll)
     }
 
+    // Reuse the dismissal reserve for an inner group that has just folded.
+    // Called after the synchronous row replacement (which clears old gaps),
+    // but before its first layout. Keep the existing overlay surface extent:
+    // bottom-aligned real rows occupy the new natural content, not a snapshot.
+    internal fun retainInnerCloseViewport(oldHeight: Int, oldViewportHeight: Int,
+        oldScroll: Int, oldBottom: Int, shrink: Float) {
+        val viewport = parent as? android.widget.ScrollView ?: return
+        if (!isAttachedToWindow || childCount == 0 || oldHeight <= 0 ||
+            oldViewportHeight <= 0 || shrink <= 0f) return
+        clearGuard()
+        val removed = kotlin.math.round(shrink).toInt().coerceIn(0, oldHeight)
+        // When the folded content still fills the viewport, there is no
+        // window resize to avoid. Let the ordinary layout clamp its scroll.
+        if (oldHeight - removed >= oldViewportHeight) return
+        reserveExtent = oldHeight
+        topReserve = removed
+        // A bottom-aligned old list needs no additional scroll. If it was
+        // scrolled above its bottom, consume the tail as the group shrinks.
+        val target = (oldScroll + removed).coerceIn(0,
+            (oldHeight + viewport.paddingTop + viewport.paddingBottom - oldViewportHeight).coerceAtLeast(0))
+        settleWindow(viewport, oldBottom, target)
+    }
+
     /** Empty top reserve is consumed by natural scrolling, not a reverse animation. */
     fun releaseConsumedReserve() {
         if (heldHeight != 0 || topReserve == 0 || guard != null) return
