@@ -21,7 +21,7 @@ internal class FloatingInnerGroupDrag(
     private val groupRows: (String) -> List<View>,
     private val finish: (String, Boolean) -> Unit
 ) {
-    private data class Original(val top: Float, val alpha: Float, val z: Float)
+    private data class Original(val top: Float, val height: Int, val alpha: Float, val z: Float)
     private data class MotionRow(val baselineAlpha: Float, val baselineZ: Float)
     private class Drag(val id: String, val anchor: Float, val old: Map<View, Original>,
         val closing: Boolean, val viewportTop: Float) {
@@ -69,7 +69,7 @@ internal class FloatingInnerGroupDrag(
         val rows = viewport.getChildAt(0) as? FloatingPileRows ?: return false
         val old = (0 until rows.childCount).map { rows.getChildAt(it) }
             .filter { it.isShown && it.height > 0 }
-            .associateWith { Original(top(it), it.alpha, it.translationZ) }
+            .associateWith { Original(top(it), it.height, it.alpha, it.translationZ) }
         val d = Drag(id, top(anchor), old, closing, top(viewport) + viewport.paddingTop)
         drag = d
         observer = viewport.viewTreeObserver.also { it.addOnPreDrawListener(preDraw) }
@@ -201,7 +201,14 @@ internal class FloatingInnerGroupDrag(
             // down across the clock as the viewport correction increases.
             // The real folded face is reconciled at its final layout position.
             val clippedMember = isMember && prior != null && prior.top < d.viewportTop
-            child.translationY = if (clippedMember && prior != null)
+            // An unrelated row entirely above the collapsing group can also
+            // be dragged down by the bottom correction. Keep it outside the
+            // old viewport until the real folded layout takes ownership.
+            val hiddenAboveGroup = prior != null && !isMember &&
+                FloatingInnerGroupTiming.hiddenAboveClosingGroup(
+                    i, if (headerIndex >= 0) headerIndex else frontIndex,
+                    prior.top, prior.height, d.viewportTop)
+            child.translationY = if ((clippedMember || hiddenAboveGroup) && prior != null)
                 FloatingInnerGroupTiming.clippedCloseOffset(proposed, prior.top, natural)
                 else proposed
             child.alpha = if (isMember && (!isFront || clippedMember)) state.baselineAlpha * (1f - p)
@@ -240,11 +247,14 @@ internal class FloatingInnerGroupDrag(
         a.start()
     }
 
-    private fun clear(d: Drag) {
+    private fun stopClock(d: Drag) {
         drag = null
         observer?.takeIf { it.isAlive }?.removeOnPreDrawListener(preDraw)
         observer = null
         d.animator?.cancel()
+    }
+
+    private fun restoreRows(d: Drag) {
         for ((child, state) in d.touched) {
             child.translationY = 0f
             child.alpha = state.baselineAlpha
@@ -255,15 +265,22 @@ internal class FloatingInnerGroupDrag(
 
     private fun complete(d: Drag, commit: Boolean) {
         if (drag !== d) return
-        // The terminal transforms already account for the natural viewport
-        // shrink. Let the real list wrap and clamp its scroll on commit.
-        clear(d)
-        finish(d.id, commit)
+        // Keep terminal transforms on the old expanded rows until the real
+        // folded rows replace them. Never restore the expanded group first.
+        stopClock(d)
+        try {
+            finish(d.id, commit)
+        } finally {
+            restoreRows(d)
+        }
     }
 
     /** The owner tears down its list together with the viewport. */
     fun detach() {
-        drag?.let(::clear)
+        drag?.let { d ->
+            stopClock(d)
+            restoreRows(d)
+        }
     }
 }
 
@@ -295,6 +312,12 @@ internal object FloatingInnerGroupTiming {
         val roomAboveReserve = (contentHeight - reserveExtent.coerceAtLeast(0)).coerceAtLeast(0).toFloat()
         return (removed - minOf(tail, roomAboveReserve)).coerceIn(0f, removed)
     }
+
+    // Only a fully off-screen row above the group needs this extra guard;
+    // visible surrounding cards keep the original movement.
+    fun hiddenAboveClosingGroup(index: Int, groupStart: Int, initialTop: Float,
+        height: Int, viewportTop: Float): Boolean =
+        index < groupStart && height > 0 && initialTop + height <= viewportTop
 
     // A row clipped at gesture start may move farther upward, but may not
     // descend into the visible viewport as an intermediate expanded card.
