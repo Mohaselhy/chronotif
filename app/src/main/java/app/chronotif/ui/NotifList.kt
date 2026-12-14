@@ -1055,12 +1055,16 @@ class NotifList(
 
     // --- Card callbacks ---------------------------------------------------------------
 
+    override fun onFloatingLongPress(e: Entry) {
+        if (!floatingLock || source !== CardSource.Real || !LockPolicy.allowsFloatingCards(ctx)) return
+        val current = source.get(e.key) ?: return
+        host.requestNotificationUnlock(current)
+    }
+
     override fun onTap(e: Entry, c: Content) {
-        // Floating card content invokes this callback only for an explicit long press.
-        if (floatingLock) {
-            if (source === CardSource.Real) host.requestNotificationUnlock(e)
-            return
-        }
+        // A generic tap callback must never launch from the floating lockscreen.
+        // Only the explicit long-press callback above may request native unlock.
+        if (floatingLock) return
         if (e.n.contentIntent == null) {
             if (!c.redacted) onToggleExpand(e, e.key)
             return
