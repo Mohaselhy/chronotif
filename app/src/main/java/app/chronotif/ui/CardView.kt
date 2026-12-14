@@ -35,6 +35,8 @@ import app.chronotif.core.ActionButtonOrder
 /** [id] names the card: a notification's key, or one of a conversation's message cards. */
 interface CardCallbacks {
     fun onTap(e: Entry, c: Content)
+    /** Explicit floating-card long press; ordinary taps must never request app launch. */
+    fun onFloatingLongPress(e: Entry) {}
     fun onToggleExpand(e: Entry, id: String)
     fun onAction(e: Entry, id: String, index: Int)
     fun onSendReply(e: Entry, id: String, index: Int, text: CharSequence)
@@ -152,6 +154,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
             } else if (e != null) cb.onToggleExpand(e, id)
         }
 
+        if (inlineLockDetails) chevron.setOnLongClickListener { performLongClick() }
+
         val head = floatingHeader.apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -256,12 +260,15 @@ class CardView(context: Context, private val cb: CardCallbacks,
         if (inlineLockDetails) addView(actions, Ui.lp().apply { topMargin = dp(10) })
 
         setOnClickListener {
-            val tap = groupCloseOverride ?: tapOverride
-            val e = entry
-            when {
-                tap != null -> tap()
-                e != null && current != null && inlineLockDetails -> toggleFloatingCard()
-                e != null && current != null -> cb.onTap(e, current!!)
+            if (inlineLockDetails) {
+                toggleFloatingCard()
+            } else {
+                val tap = groupCloseOverride ?: tapOverride
+                val e = entry
+                when {
+                    tap != null -> tap()
+                    e != null && current != null -> cb.onTap(e, current!!)
+                }
             }
         }
         // Floating cards use an explicit long press to open the original notification.
@@ -289,8 +296,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
     /** Explicit long press; the host requires native authentication before opening. */
     private fun openFloatingNotification() {
         val e = entry ?: return
-        val c = current ?: return
-        cb.onTap(e, c)
+        if (current == null) return
+        cb.onFloatingLongPress(e)
     }
 
     /** Measure the collapsed group using the real card layout, once per
