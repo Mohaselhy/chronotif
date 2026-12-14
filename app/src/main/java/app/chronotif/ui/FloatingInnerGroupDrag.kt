@@ -171,6 +171,8 @@ internal class FloatingInnerGroupDrag(
         // offset when this group closes. Incorporate that movement now so
         // the terminal frame does not strand the live cards at the top.
         val correction = rows.groupCloseBottomCorrection(d.closeShrink * p)
+        val finalCorrection = rows.groupCloseBottomCorrection(d.closeShrink)
+        val viewportBottom = top(viewport) + viewport.height - viewport.paddingBottom
         var member = 0
         for (i in 0 until rows.childCount) {
             val child = rows.getChildAt(i)
@@ -201,18 +203,26 @@ internal class FloatingInnerGroupDrag(
             // down across the clock as the viewport correction increases.
             // The real folded face is reconciled at its final layout position.
             val clippedMember = isMember && prior != null && prior.top < d.viewportTop
-            // An unrelated row entirely above the collapsing group can also
-            // be dragged down by the bottom correction. Keep it outside the
-            // old viewport until the real folded layout takes ownership.
+            // Keep clipped collapsing members protected. For unrelated upper
+            // rows, reveal only real survivors whose final geometry belongs
+            // inside the viewport. Use the same collapse clock, with an edge
+            // fade, instead of holding every upper row invisible until commit.
             val hiddenAboveGroup = prior != null && !isMember &&
                 FloatingInnerGroupTiming.hiddenAboveClosingGroup(
                     i, if (headerIndex >= 0) headerIndex else frontIndex,
                     prior.top, prior.height, d.viewportTop)
-            child.translationY = if ((clippedMember || hiddenAboveGroup) && prior != null)
+            val revealUpper = hiddenAboveGroup && child !is MediaPlayerView &&
+                FloatingInnerGroupTiming.upperRowWillBeVisible(
+                    natural, child.height, finalCorrection, d.viewportTop, viewportBottom)
+            child.translationY = if ((clippedMember || hiddenAboveGroup && !revealUpper) && prior != null)
                 FloatingInnerGroupTiming.clippedCloseOffset(proposed, prior.top, natural)
                 else proposed
-            child.alpha = if (isMember && (!isFront || clippedMember)) state.baselineAlpha * (1f - p)
-                else state.baselineAlpha
+            child.alpha = when {
+                isMember && (!isFront || clippedMember) -> state.baselineAlpha * (1f - p)
+                revealUpper -> state.baselineAlpha * FloatingInnerGroupTiming.upperRowReveal(
+                    natural + proposed, child.height, d.viewportTop, viewport.dp(24).toFloat(), p)
+                else -> state.baselineAlpha
+            }
             child.translationZ = if (isFront && !clippedMember && p > .01f)
                 state.baselineZ + viewport.dp(2) else state.baselineZ
         }
@@ -332,6 +342,24 @@ internal object FloatingInnerGroupTiming {
     // descend into the visible viewport as an intermediate expanded card.
     fun clippedCloseOffset(proposed: Float, initialTop: Float, naturalTop: Float): Float =
         minOf(proposed, initialTop - naturalTop)
+
+    // Never bring a row through the viewport only to remove it again at
+    // commit. Only upper survivors intersecting the final viewport may reveal.
+    fun upperRowWillBeVisible(naturalTop: Float, height: Int, finalOffset: Float,
+        viewportTop: Float, viewportBottom: Float): Boolean =
+        height > 0 && naturalTop + finalOffset < viewportBottom &&
+            naturalTop + finalOffset + height > viewportTop
+
+    // Fade in at the actual clipped top boundary during the same progress
+    // clock. Reach the exact baseline alpha by the terminal frame.
+    fun upperRowReveal(top: Float, height: Int, viewportTop: Float,
+        fadeDepth: Float, progress: Float): Float {
+        val visible = top + height - viewportTop
+        if (visible <= 0f) return 0f
+        val edgeAlpha = (visible / fadeDepth.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        val terminal = ((progress - .85f) / .15f).coerceIn(0f, 1f)
+        return edgeAlpha + (1f - edgeAlpha) * terminal
+    }
 
     fun closeShrink(openHeight: Float, closedHeight: Float): Float =
         (openHeight - closedHeight).coerceAtLeast(0f)

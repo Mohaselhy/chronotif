@@ -688,7 +688,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var readingBody: CardDetailScroll? = null
         private var headerDrag = false
         private var startedOnCard = false
-        private var topCardSideFold = false
+        private var cardSideFold = false
         private var startX = 0f
         private var startY = 0f
         private var downTime = 0L
@@ -762,9 +762,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private fun releaseSwipe(e: MotionEvent, opening: Boolean): Boolean {
             val vertical = if (opening) y - e.rawY else e.rawY - y
             val velocity = verticalMotion.velocityAt(e.eventTime) * if (opening) -1f else 1f
-            // A deliberate top-card fold needs real downward distance; a fast
+            // A deliberate side-origin fold needs real downward distance; a fast
             // tiny flick must not bypass this threshold. Other swipes are unchanged.
-            if (!opening && topCardSideFold &&
+            if (!opening && cardSideFold &&
                 !FloatingMainFoldGate.longEnough(vertical, pileSlop, dp(16).toFloat())) return false
             return FloatingCascadeTiming.releaseSwipe(vertical, e.rawX - x, pileSlop,
                 e.eventTime - downTime, dp(FloatingCascadeTiming.PILE_RELEASE_DP).toFloat(),
@@ -1283,10 +1283,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             !canScrollVertically(-1) && !bodyCanScrollBack()
 
         // The existing edge test remains mandatory. Only a gesture that
-        // starts on the side of the first real card can override the open
+        // starts on the side of any real card can override the open
         // substack gate; central disclosure and ordinary scroll stay intact.
         private fun mainFoldAllowed(): Boolean =
-            FloatingMainFoldGate.allows(hasOpenSubstack(), topCardSideFold)
+            FloatingMainFoldGate.allows(hasOpenSubstack(), cardSideFold)
 
         // A short, deliberate flick from the card outside its reading region
         // may fold even when the outer list has been scrolled. Longer gestures
@@ -1415,7 +1415,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     return true
                 }
             }
-            if (e.actionMasked == MotionEvent.ACTION_DOWN && !liveDrag) topCardSideFold = false
+            if (e.actionMasked == MotionEvent.ACTION_DOWN && !liveDrag) cardSideFold = false
             recordVerticalMotion(e)
             if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_CANCEL ||
                 e.actionMasked == MotionEvent.ACTION_UP) deliberateListScroll = false
@@ -1561,8 +1561,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     val card = hitCard(this, e)
                     val runningLabel = hitsRunningLabel(e)
                     startedOnCard = card != null || runningLabel
-                    topCardSideFold = card != null && !card.swipe.dismissing &&
-                        isFirstCard(card) && !centerOfCard(card, e) && !mediaTouch
+                    cardSideFold = card != null && !card.swipe.dismissing &&
+                        !centerOfCard(card, e) && !mediaTouch
                     headerDrag = (runningLabel ||
                         card?.isFloatingHeaderTouch(e.rawX, e.rawY) == true) &&
                         !readingGesture && !mediaTouch
@@ -1644,11 +1644,11 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private companion object { val WAKE_TOKEN = Any() }
 }
 
-/** Open groups normally block main folding. The first card's side-origin
+/** Open groups normally block main folding. Any card's side-origin
  * gesture is the explicit exception; the caller must still reach the edge. */
 internal object FloatingMainFoldGate {
-    fun allows(openSubstack: Boolean, topCardSideOrigin: Boolean): Boolean =
-        !openSubstack || topCardSideOrigin
+    fun allows(openSubstack: Boolean, cardSideOrigin: Boolean): Boolean =
+        !openSubstack || cardSideOrigin
 
     fun longEnough(vertical: Float, slop: Float, requiredTravel: Float): Boolean =
         vertical - slop >= requiredTravel

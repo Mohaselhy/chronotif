@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
-    @Test fun topCardSideFoldAllowsOpenGroupsAndRequiresLongerTravel() {
+    @Test fun anyCardSideFoldAllowsOpenGroupsAndRequiresLongerTravel() {
         assertTrue(FloatingMainFoldGate.allows(true, true))
         assertFalse(FloatingMainFoldGate.allows(true, false))
         assertTrue(FloatingMainFoldGate.allows(false, false))
