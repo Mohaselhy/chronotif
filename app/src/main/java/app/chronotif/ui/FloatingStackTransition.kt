@@ -35,6 +35,12 @@ internal class FloatingStackTransition(private val view: View,
     private var closingTargetHeight = 0
     private var closingStartScroll = 0
     private var closingRows: ViewGroup? = null
+    private data class FoldRow(val tag: Any?, val top: Float, val alpha: Float, val z: Float)
+    private val foldRows = LinkedHashMap<View, FoldRow>()
+    private var foldFront: View? = null
+    private var foldProgress = 0f
+    private var foldScroll = 0
+    private var compactMediaBottomInset: Float? = null
     private class Drag(val opening: Boolean, val compact: Int, val maximum: Int,
         val expandedScroll: Int, val valid: () -> Boolean,
         val change: (Boolean) -> Unit, val finished: () -> Unit) {
@@ -50,6 +56,7 @@ internal class FloatingStackTransition(private val view: View,
     private var drag: Drag? = null
 
     fun requestedExpanded(): Boolean? = drag?.requestedExpanded
+    fun holdsClosingViewport(): Boolean = drag?.opening == false || collapseAnimator != null
 
     private fun rememberCompactAnchor() {
         compactHeight = view.height
@@ -62,6 +69,12 @@ internal class FloatingStackTransition(private val view: View,
             val face = cardFace(it)
             (screenY(view) + view.height - screenY(face) - face.height).toInt().coerceIn(0, view.height)
         } ?: 0
+        rememberCompactMedia()
+    }
+
+    private fun rememberCompactMedia() {
+        compactMediaBottomInset = visibleRows().firstOrNull { it is MediaPlayerView || it is FloatingActionPills }
+            ?.let { screenY(view) + view.height - screenY(it) - it.height }
     }
 
     // Use the real bounded viewport for both directions. Never snapshot cards or
@@ -77,6 +90,7 @@ internal class FloatingStackTransition(private val view: View,
         drag = session
         if (!opening) {
             session.full = view.height
+            captureFoldRows()
         } else {
             // Cap before exposing the expanded list so its first frame stays compact.
             setCollapseCap(session.compact)
@@ -108,7 +122,12 @@ internal class FloatingStackTransition(private val view: View,
 
     private fun setDragCap(session: Drag) {
         val fraction = if (session.opening) session.progress else 1f - session.progress
-        setCollapseCap(FloatingCascadeTiming.dragHeight(session.compact, session.full, fraction))
+        if (session.opening) setCollapseCap(FloatingCascadeTiming.dragHeight(session.compact, session.full, fraction))
+        else {
+            setCollapseCap(session.full)
+            foldProgress = session.progress
+            view.invalidate()
+        }
     }
 
     // The child is measured naturally by UnboundedHeightScrollView even while
@@ -116,6 +135,7 @@ internal class FloatingStackTransition(private val view: View,
     fun alignDragRows(rows: ViewGroup, viewportHeight: Int) {
         val session = drag ?: return
         if (!session.valid()) return
+        if (!session.opening) { applyFoldRows(rows); return }
         if (session.full <= 0) {
             session.full = minOf(session.maximum, rows.height + view.paddingTop + view.paddingBottom)
                 .coerceAtLeast(session.compact)
@@ -192,9 +212,9 @@ internal class FloatingStackTransition(private val view: View,
             session.progress = goal
             setDragCap(session)
             if (!finalExpanded) {
-                // Do not publish a frame of the contracted expanded list.
-                // Reconcile the real compact rows before the next draw.
-                beforeDraw(allowDraw = false) { complete() }
+                // The preview is still a visible live face at the endpoint.
+                // Swap it for the actual compact rows in this same UI turn.
+                complete()
             } else beforeDraw {
                 if (drag === session) view.postOnAnimation { complete() }
             }
@@ -231,6 +251,74 @@ internal class FloatingStackTransition(private val view: View,
 
     private fun cardFace(row: View): View = if (row is StackView) row.card else row
 
+    private fun captureFoldRows() {
+        val rows = (view as? ViewGroup)?.getChildAt(0) as? ViewGroup ?: return
+        foldScroll = view.scrollY
+        foldProgress = 0f
+        val visible = visibleRows()
+        foldFront = visible.firstOrNull { FloatingRunningSection.anchorMatches(compactFrontTag, it.tag) }
+            ?: frontRow(visible.filter { it is CardView || it is StackView || FloatingRunningSection.isSectionRow(it.tag) })
+            ?: visible.firstOrNull()
+        for (i in 0 until rows.childCount) {
+            val child = rows.getChildAt(i)
+            if (child.visibility != View.VISIBLE || child.height <= 0) continue
+            foldRows[child] = FoldRow(child.tag, screenY(child), child.alpha, child.translationZ)
+        }
+    }
+
+    // Closing is no longer a scroll or a shrinking child viewport. Converge
+    // live rows towards the real compact face and keep its bottom anchored.
+    // Never pull a previously clipped row down from above the viewport.
+    private fun applyFoldRows(rows: ViewGroup) {
+        val p = foldProgress.coerceIn(0f, 1f)
+        val bottom = screenY(view) + view.height
+        val top = screenY(view)
+        view.scrollTo(0, foldScroll.coerceIn(0, (rows.bottom - view.height).coerceAtLeast(0)))
+        val front = foldFront?.takeIf { it.parent === rows && it.tag == foldRows[it]?.tag && it.isShown }
+            ?: foldRows.keys.firstOrNull { it.parent === rows && it.isShown &&
+                (it is CardView || it is StackView || FloatingRunningSection.isSectionRow(it.tag)) &&
+                foldRows.getValue(it).top + it.height > top && foldRows.getValue(it).top < bottom }
+        val frontFace = front?.let(::cardFace)
+        val faceHeight = frontFace?.height ?: 0
+        val targetTop = FloatingCascadeTiming.foldFaceTop(top, bottom, faceHeight, compactFrontLowerGap)
+        for (i in 0 until rows.childCount) {
+            val child = rows.getChildAt(i)
+            if (child.visibility != View.VISIBLE || child.height <= 0) continue
+            val state = foldRows.getOrPut(child) { FoldRow(child.tag, screenY(child), child.alpha, child.translationZ) }
+            if (state.tag != child.tag) continue
+            val natural = screenY(child) - child.translationY
+            val media = child is MediaPlayerView || child is FloatingActionPills
+            val anchor = child === front
+            val visible = state.top < bottom && state.top + child.height > top
+            if (!visible && !anchor) {
+                child.alpha = state.alpha * (1f - p)
+                continue
+            }
+            val faceInset = if (anchor && frontFace !== child) frontFace?.top ?: 0 else 0
+            val target = when {
+                anchor -> targetTop - faceInset
+                media -> compactMediaBottomInset?.let { bottom - it - child.height }
+                    ?: (targetTop - view.dp(8) - child.height)
+                else -> minOf(targetTop, bottom - child.height)
+            }.coerceAtLeast(top)
+            val position = FloatingCascadeTiming.foldRowTop(state.top, target, bottom, child.height, p)
+            child.translationY = position - natural
+            child.alpha = if (anchor || media) state.alpha else state.alpha * (1f - p)
+            if (anchor) child.translationZ = state.z + view.dp(2) * p
+        }
+    }
+
+    private fun clearFoldRows() {
+        for ((child, state) in foldRows) if (child.tag == state.tag) {
+            child.translationY = 0f
+            child.alpha = state.alpha
+            child.translationZ = state.z
+        }
+        foldRows.clear()
+        foldFront = null
+        foldProgress = 0f
+    }
+
     private fun compactAnchorScroll(rows: ViewGroup, front: View, compact: Int): Int {
         val face = cardFace(front)
         val top = rows.top + front.top
@@ -248,7 +336,8 @@ internal class FloatingStackTransition(private val view: View,
             alignDragRows(rows, viewportHeight)
             return
         }
-        if (collapseAnimator == null || compactFrontBottomInset <= 0 ||
+        if (collapseAnimator != null) { applyFoldRows(rows); return }
+        if (compactFrontBottomInset <= 0 ||
             closingStartHeight <= closingTargetHeight || viewportHeight <= 0) return
         val children = (0 until rows.childCount).map { rows.getChildAt(it) }
         val front = children.firstOrNull { FloatingRunningSection.anchorMatches(compactFrontTag, it.tag) &&
@@ -271,6 +360,7 @@ internal class FloatingStackTransition(private val view: View,
     }
 
     private fun clearClosingAlignment() {
+        clearFoldRows()
         closingRows?.translationY = 0f
         closingRows = null
         closingStartHeight = 0
@@ -306,7 +396,7 @@ internal class FloatingStackTransition(private val view: View,
             closingStartHeight = start
             closingTargetHeight = target
             closingStartScroll = view.scrollY
-            var last = start
+            captureFoldRows()
             val animation = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = Motion.ms(260L)
                 val easing = DecelerateInterpolator(1.5f)
@@ -332,22 +422,15 @@ internal class FloatingStackTransition(private val view: View,
             animation.addUpdateListener {
                 if (collapseAnimator !== animation || generation != token || !view.isAttachedToWindow) return@addUpdateListener
                 if (!current()) return@addUpdateListener
-                val next = FloatingCascadeTiming.collapseHeight(start, target, it.animatedValue as Float)
-                if (next != last) {
-                    last = next
-                    setCollapseCap(next)
-                }
+                foldProgress = it.animatedValue as Float
+                view.invalidate()
             }
             animation.addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(a: Animator) {
                     if (generation != token || collapseAnimator !== animation) return
-                    setCollapseCap(target)
-                    // A layout request is asynchronous. Keep closingScrollY
-                    // active through the terminal measured frame. The next
-                    // frame can replace it with the real compact rows.
-                    beforeDraw(allowDraw = false) { commitCompact() }
-                    view.requestLayout()
-                    view.postDelayed({ commitCompact() }, 120L)
+                    // Keep the live face until compact reconciliation. No
+                    // terminal empty viewport and no delayed draw callback.
+                    commitCompact()
                 }
             })
             setCollapseCap(start)
@@ -366,6 +449,7 @@ internal class FloatingStackTransition(private val view: View,
                 val face = cardFace(it)
                 (screenY(view) + view.height - screenY(face) - face.height).toInt().coerceIn(0, view.height)
             } ?: 0
+            rememberCompactMedia()
             view.alpha = 1f
             change()
             if (!current()) return
@@ -646,6 +730,16 @@ internal object FloatingCascadeTiming {
     // never target a scroll offset that puts its bottom beyond the viewport.
     fun mainRelease(acceptedMove: Boolean, acceptedUp: Boolean, opening: Boolean): Boolean =
         acceptedUp || (!opening && acceptedMove)
+
+    fun foldFaceTop(top: Float, bottom: Float, height: Int, lowerGap: Int): Float =
+        (bottom - height - lowerGap.coerceAtLeast(0)).coerceAtLeast(top)
+
+    fun foldRowTop(start: Float, target: Float, bottom: Float, height: Int, progress: Float): Float {
+        val p = progress.coerceIn(0f, 1f)
+        // A partially clipped row starts where it was, then moves inward.
+        val safeTarget = minOf(target, bottom - height)
+        return start + (safeTarget - start) * p
+    }
 
     fun visibleCompactAnchor(desired: Int, faceBottom: Int, compact: Int, lowerGap: Int): Int =
         maxOf(desired, faceBottom + lowerGap.coerceAtLeast(0) - compact)
