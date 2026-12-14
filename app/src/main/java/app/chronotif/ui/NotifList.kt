@@ -943,7 +943,9 @@ class NotifList(
             }
             v.card.swipeAllowed = { stack.any { if (syncLockDismiss()) it.e.clearable else it.canClear } }
             v.card.onSwiped = { clearSwiped(stack) }
-            val msg = top.msgs?.single()
+            // App grouping may contain a conversation with multiple messages.
+            // Its newest visible message is the folded preview, not a singleton.
+            val msg = appStackPreviewMessage(top.msgs)
             if (msg != null) {
                 v.card.bind(top.e, top.c.forMessage(msg), style, false, -1, today, id = "$stackId#top", at = msg.time)
             } else {
@@ -1769,3 +1771,6 @@ internal object FloatingGroupDisclosure {
         return if (only.startsWith("as:") || only.startsWith("cs:")) only.substring(3) else null
     }
 }
+
+/** Conversation pieces are ordered oldest first, as in conversation(). */
+internal fun <T> appStackPreviewMessage(messages: List<T>?): T? = messages?.lastOrNull()
