@@ -1432,7 +1432,7 @@ class NotifList(
         finishListener = null
     }
 
-    private fun clearRemovalGaps() {
+    private fun clearRemovalGaps(preserveInnerCloseReserve: Boolean = false) {
         removalEpoch++
         clearRemovalFinish()
         val old = removalAnimator
@@ -1440,7 +1440,7 @@ class NotifList(
         animatedGapIds = emptySet()
         removalGaps.clear()
         old?.cancel()
-        (container as? FloatingPileRows)?.cancelRemovalReflow()
+        (container as? FloatingPileRows)?.cancelRemovalReflow(preserveInnerCloseReserve)
     }
 
     private fun gapRow(g: RemovalGap) = Row(g.id, {
@@ -1528,7 +1528,8 @@ class NotifList(
     private fun withRemovalGaps(rows: List<Row>): List<Row> {
         if (!floatingLock || floatingCollapsed || floatingMotionSuspended ||
             !container.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled() || rows.isEmpty()) {
-            clearRemovalGaps()
+            clearRemovalGaps(preserveInnerCloseReserve = floatingLock && !floatingCollapsed &&
+                container.isAttachedToWindow && rows.isNotEmpty())
             return rows
         }
         val old = (0 until container.childCount).map { container.getChildAt(it) }
@@ -1537,7 +1538,7 @@ class NotifList(
         // Only animate pure removal with unchanged survivor order. New arrivals,
         // regrouping and arbitrary rearrangement use the normal immediate layout.
         if (oldIds.filter { it in wanted } != rows.map { it.id }) {
-            clearRemovalGaps()
+            clearRemovalGaps(preserveInnerCloseReserve = true)
             return rows
         }
         fun nextSurvivor(index: Int): String? {
