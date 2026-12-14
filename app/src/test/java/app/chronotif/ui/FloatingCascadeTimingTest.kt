@@ -6,6 +6,34 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
+    @Test fun retainedSpaceDoesNotCreateScrollForFittingCards() {
+        assertEquals(0..0, FloatingScrollBounds.range(300, 300, 600))
+        assertEquals(200..200, FloatingScrollBounds.range(800, 300, 600))
+        assertEquals(100..100, FloatingScrollBounds.range(700, 600, 600))
+        assertEquals(0..0, FloatingScrollBounds.range(500, 300, 600))
+    }
+
+    @Test fun overflowingRowsKeepOnlyRealScrollDistance() {
+        assertEquals(0..300, FloatingScrollBounds.range(900, 900, 600))
+        assertEquals(200..500, FloatingScrollBounds.range(1100, 900, 600))
+        assertEquals(200..500, FloatingScrollBounds.range(1100, 900, 600))
+    }
+
+    @Test fun mainFoldUsesOnlyDownwardTravelBeyondRealEdge() {
+        assertEquals(0f, FloatingScrollBounds.excessDown(30f, 300, 200), .001f)
+        assertEquals(0f, FloatingScrollBounds.excessDown(100f, 300, 200), .001f)
+        assertEquals(20f, FloatingScrollBounds.excessDown(120f, 300, 200), .001f)
+        assertEquals(12f, FloatingScrollBounds.excessDown(12f, 200, 200), .001f)
+        assertEquals(0f, FloatingScrollBounds.excessDown(-20f, 200, 200), .001f)
+    }
+
+    @Test fun openSubstackOrActiveReadingBlocksMainFold() {
+        assertFalse(FloatingScrollBounds.canFold(true, false))
+        assertFalse(FloatingScrollBounds.canFold(true, true))
+        assertFalse(FloatingScrollBounds.canFold(false, true))
+        assertTrue(FloatingScrollBounds.canFold(false, false))
+    }
+
     @Test
     fun reversedMainCollapseDoesNotCommitUntilRenewedDownwardIntent() {
         val intent = FloatingCollapseIntent()
