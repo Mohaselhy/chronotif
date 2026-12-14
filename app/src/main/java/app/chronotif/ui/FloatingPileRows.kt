@@ -45,6 +45,14 @@ internal object FloatingScrollBounds {
         return minOf(reserve, maximum)..maximum
     }
 
+    // First/last real laid-out edges (including their ordinary margins)
+    // are authoritative even if a pending measurement reports a stale extent.
+    fun laidOutRange(firstEdge: Int, lastEdge: Int, contentHeight: Int, viewportHeight: Int): IntRange {
+        val nativeMax = (contentHeight - viewportHeight).coerceAtLeast(0)
+        val end = (lastEdge - viewportHeight).coerceIn(0, nativeMax)
+        return firstEdge.coerceIn(0, end)..end
+    }
+
     // Downward finger travel first consumes the real distance to the
     // scrolling edge; only the excess may drive the outer collapse.
     fun excessDown(delta: Float, scroll: Int, minimum: Int): Float =
@@ -224,10 +232,20 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     // Do not override a live pin or guarded geometry handoff. The ordinary
     // scroll path may clamp only after those owners release the rows.
     internal fun ordinaryScrollBounds(viewportHeight: Int): IntRange? {
-        if (viewportHeight <= 0 || naturalHeight <= 0 || height <= 0 ||
-            removalReflowHeld || atomicRemovalPending || mediaPinOwner != null ||
-            isLayoutRequested) return null
-        return FloatingScrollBounds.range(height, naturalHeight, viewportHeight)
+        if (viewportHeight <= 0 || height <= 0 ||
+            removalReflowHeld || atomicRemovalPending || mediaPinOwner != null) return null
+        // Read the last *laid-out* real row bounds. A pending measure is not
+        // a reason to allow native scrolling into the temporary blank reserve.
+        // Exclude only removal placeholders, not genuine media/section rows.
+        val actual = (0 until childCount).map { getChildAt(it) }
+            .filter { it.visibility == View.VISIBLE && it.height > 0 &&
+                !(it.tag as? String).orEmpty().startsWith("removal-gap:") }
+        val first = actual.firstOrNull() ?: return null
+        val last = actual.last()
+        val firstMargin = (first.layoutParams as? LinearLayout.LayoutParams)?.topMargin ?: 0
+        val lastMargin = (last.layoutParams as? LinearLayout.LayoutParams)?.bottomMargin ?: 0
+        return FloatingScrollBounds.laidOutRange(first.top - firstMargin - paddingTop,
+            last.bottom + lastMargin + paddingBottom, height, viewportHeight)
     }
 
     private var topReserve = 0
