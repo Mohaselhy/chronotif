@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r24n-top-collapse-vibrant"
+                versionNameSuffix = "-custom-stage13x-r24r-app-stack-crash"
             }
             isMinifyEnabled = true
             isShrinkResources = true
