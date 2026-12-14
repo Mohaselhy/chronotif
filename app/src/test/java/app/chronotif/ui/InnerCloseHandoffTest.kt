@@ -6,6 +6,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InnerCloseHandoffTest {
+    @Test fun upperSurvivorsRevealDuringCollapseOnlyWhenFinalPositionIsVisible() {
+        assertTrue(FloatingInnerGroupTiming.upperRowWillBeVisible(-120f, 60, 180f, 100f, 700f))
+        assertFalse(FloatingInnerGroupTiming.upperRowWillBeVisible(-120f, 60, 80f, 100f, 700f))
+        assertFalse(FloatingInnerGroupTiming.upperRowWillBeVisible(-120f, 60, 900f, 100f, 700f))
+        assertEquals(0f, FloatingInnerGroupTiming.upperRowReveal(30f, 60, 100f, 24f, .5f), .001f)
+        assertEquals(.5f, FloatingInnerGroupTiming.upperRowReveal(52f, 60, 100f, 24f, .5f), .001f)
+        assertEquals(1f, FloatingInnerGroupTiming.upperRowReveal(52f, 60, 100f, 24f, 1f), .001f)
+    }
+
     @Test fun innerCloseCanDrawImmediatelyOnlyWithValidatedGeometry() {
         assertTrue(FloatingRemovalAnchor.innerHandoffReady(true, false, true, true, true))
         assertFalse(FloatingRemovalAnchor.innerHandoffReady(false, false, true, true, true))
