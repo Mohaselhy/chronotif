@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r25d-fixed-surface-lifetime"
+                versionNameSuffix = "-custom-stage13x-r25e-main-collapse-handoff"
             }
             isMinifyEnabled = true
             isShrinkResources = true
