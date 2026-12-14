@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r24y-original-directions-wide-scroll"
+                versionNameSuffix = "-custom-stage13x-r25c-stable-expanded-surface"
             }
             isMinifyEnabled = true
             isShrinkResources = true
