@@ -39,6 +39,51 @@ internal class FloatingInnerGroupDrag(
     private var drag: Drag? = null
     private var observer: ViewTreeObserver? = null
     private val location = IntArray(2)
+    private var closeFrameObserver: ViewTreeObserver? = null
+    private var closeFrameGuard: ViewTreeObserver.OnPreDrawListener? = null
+
+    private fun clearCloseFrameGuard() {
+        closeFrameGuard?.let { listener ->
+            closeFrameObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(listener)
+        }
+        closeFrameGuard = null
+        closeFrameObserver = null
+    }
+
+    // The bottom-gravity overlay can be measured at its new height before
+    // WindowManager moves its surface to the matching screen position.
+    // Retain the previously submitted frame until both agree, rather than
+    // drawing the whole folded list at a temporary position above its anchor.
+    private fun guardCloseFrame(expectedBottom: Float) {
+        clearCloseFrameGuard()
+        if (!viewport.isAttachedToWindow) return
+        val tree = viewport.viewTreeObserver
+        if (!tree.isAlive) return
+        var frames = 0
+        var stable = 0
+        var lastHeight = -1
+        val listener = ViewTreeObserver.OnPreDrawListener {
+            val rows = viewport.getChildAt(0) as? FloatingPileRows
+            val ready = abs(top(viewport) + viewport.height - expectedBottom) <= 1f &&
+                !viewport.isLayoutRequested && rows?.isLayoutRequested == false &&
+                lastHeight == viewport.height
+            stable = if (ready) stable + 1 else 0
+            lastHeight = viewport.height
+            frames++
+            if (!viewport.isAttachedToWindow || drag != null || rows == null ||
+                stable >= 2 || frames >= 12) {
+                clearCloseFrameGuard()
+                true
+            } else {
+                viewport.postInvalidateOnAnimation()
+                false
+            }
+        }
+        closeFrameObserver = tree
+        closeFrameGuard = listener
+        tree.addOnPreDrawListener(listener)
+        viewport.postInvalidateOnAnimation()
+    }
     val active get() = drag != null
     val settling get() = drag?.settling == true
     val distance get() = drag?.distance ?: 0f
@@ -66,6 +111,7 @@ internal class FloatingInnerGroupDrag(
 
     fun start(id: String, anchor: CardView, closing: Boolean = false): Boolean {
         if (active || !viewport.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) return false
+        clearCloseFrameGuard()
         val rows = viewport.getChildAt(0) as? FloatingPileRows ?: return false
         val old = (0 until rows.childCount).map { rows.getChildAt(it) }
             .filter { it.isShown && it.height > 0 }
@@ -267,7 +313,9 @@ internal class FloatingInnerGroupDrag(
         if (drag !== d) return
         // Keep terminal transforms on the old expanded rows until the real
         // folded rows replace them. Never restore the expanded group first.
+        val expectedBottom = top(viewport) + viewport.height
         stopClock(d)
+        if (d.closing && commit && d.drawn) guardCloseFrame(expectedBottom)
         try {
             finish(d.id, commit)
         } finally {
@@ -277,6 +325,7 @@ internal class FloatingInnerGroupDrag(
 
     /** The owner tears down its list together with the viewport. */
     fun detach() {
+        clearCloseFrameGuard()
         drag?.let { d ->
             stopClock(d)
             restoreRows(d)
