@@ -239,7 +239,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         // Exclude only removal placeholders, not genuine media/section rows.
         val actual = (0 until childCount).map { getChildAt(it) }
             .filter { it.visibility == View.VISIBLE && it.height > 0 &&
-                !(it.tag as? String).orEmpty().startsWith("removal:") }
+                !(it.tag as? String).orEmpty().startsWith("removal-gap:") }
         val first = actual.firstOrNull() ?: return null
         val last = actual.last()
         val firstMargin = (first.layoutParams as? LinearLayout.LayoutParams)?.topMargin ?: 0
