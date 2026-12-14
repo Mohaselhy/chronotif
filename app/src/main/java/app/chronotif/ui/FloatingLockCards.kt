@@ -331,8 +331,11 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         try {
             cards.render()
             if (rows.childCount == 0) return
-            val p = params(g.width, -2, 0, "Chronotif floating notification stack")
-            // Wrap content; the stack grows upward, never through the reserved sensor area.
+            // The outer surface must be fixed from creation, including compact
+            // mode. Resizing it at main-swipe claim or completion can expose
+            // a new buffer at the previous bottom-gravity surface origin.
+            val p = params(g.width, g.bottom - g.top, 0, "Chronotif floating notification stack")
+            // Only the child viewport grows upward inside the safe surface.
             p.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             p.y = g.screenHeight - g.bottom
             // Public Android compositor blur: no screen capture, no new window.
@@ -343,11 +346,11 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 p.blurBehindRadius = service.dp(24) * Prefs.floatingLiveBlur / 100
             }
             // Keep the window surface independent of the live ScrollView's
-            // wrap-content measurements while the pile is expanded. Android can
+            // wrap-content measurements throughout the entire pile lifetime. Android can
             // otherwise present a newly measured child before moving the bottom-
             // gravity window, producing the short-pile up/down flash. The child
             // still wraps, remains bottom aligned, and owns every gesture.
-            val root = StableStackWindow(context, g.bottom - g.top) { expanded || folding }.apply {
+            val root = StableStackWindow(context, g.bottom - g.top).apply {
                 setBackgroundColor(Color.TRANSPARENT)
                 addView(scroll, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
             }
@@ -1547,11 +1550,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             return if (gesture != 0) true else super.dispatchTouchEvent(e)
         }
     }
-    /** Stable bounded surface; only the child viewport changes during a gesture. */
-    private class StableStackWindow(ctx: Context, private val safeHeight: Int,
-        private val hold: () -> Boolean) : FrameLayout(ctx) {
+    /** Stable bounded surface; only the child viewport changes size. */
+    private class StableStackWindow(ctx: Context, private val safeHeight: Int) : FrameLayout(ctx) {
         override fun onMeasure(w: Int, h: Int) {
-            val cap = StableExpandedSurface.height(hold(), safeHeight,
+            val cap = StableExpandedSurface.height(safeHeight,
                 View.MeasureSpec.getMode(h), View.MeasureSpec.getSize(h))
             super.onMeasure(w, if (cap == null) h else
                 View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.EXACTLY))
@@ -1560,10 +1562,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private companion object { val WAKE_TOKEN = Any() }
 }
 
-/** A full safe-height surface only during expanded/folding sessions. */
+/** A full safe-height surface independent of compact/expanded/gesture state. */
 internal object StableExpandedSurface {
-    fun height(hold: Boolean, safeHeight: Int, measureMode: Int, available: Int): Int? {
-        if (!hold || safeHeight <= 0) return null
+    fun height(safeHeight: Int, measureMode: Int, available: Int): Int? {
+        if (safeHeight <= 0) return null
         return if (measureMode == View.MeasureSpec.UNSPECIFIED || available <= 0) safeHeight
             else minOf(safeHeight, available)
     }
