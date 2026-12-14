@@ -1373,8 +1373,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 when (e.actionMasked) {
                     MotionEvent.ACTION_MOVE -> updateLiveDrag(e)
                     MotionEvent.ACTION_UP -> {
+                        // A release sample alone must not undo a collapse that
+                        // was already accepted on MOVE. Genuine reversal on
+                        // MOVE still updates collapseIntent and cancels it.
+                        val acceptedMove = acceptedDrag
                         updateLiveDrag(e)
-                        finishLiveDrag(acceptedDrag)
+                        finishLiveDrag(FloatingCascadeTiming.mainRelease(acceptedMove, acceptedDrag, dragOpening))
                     }
                     MotionEvent.ACTION_CANCEL -> {
                         // A claimed, accepted swipe may lose its stream while
