@@ -308,7 +308,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             { id, closing -> allowed() && expanded && !folding && mediaPopup == null &&
                 list?.beginFloatingGroupDrag(id, closing) == true },
             { id -> list?.floatingGroupDragRows(id).orEmpty() },
-            { id, commit -> list?.finishFloatingGroupDrag(id, commit) }).apply {
+            { id, commit -> list?.finishFloatingGroupDrag(id, commit) },
+            { list?.canUseSideFoldFlick() == true }).apply {
             setBackgroundColor(Color.TRANSPARENT)
             if (shadowGutter > 0) clipToPadding = false
             isVerticalScrollBarEnabled = false
@@ -639,7 +640,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private val beginInteractive: (Boolean) -> Boolean,
         beginGroup: (String, Boolean) -> Boolean,
         groupRows: (String) -> List<View>,
-        finishGroup: (String, Boolean) -> Unit) : UnboundedHeightScrollView(ctx) {
+        finishGroup: (String, Boolean) -> Unit,
+        private val canUseSideFoldFlick: () -> Boolean) : UnboundedHeightScrollView(ctx) {
         private val innerDrag = FloatingInnerGroupDrag(this, beginGroup, groupRows, finishGroup)
         private var groupOpenId: String? = null
         private var groupCloseEnabled = false
@@ -683,6 +685,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var readingBody: CardDetailScroll? = null
         private var headerDrag = false
         private var startedOnCard = false
+        private var sideFoldArmed = false
         private var startX = 0f
         private var startY = 0f
         private var downTime = 0L
@@ -1249,7 +1252,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // remain ordinary list navigation. Keep the true DOWN origin separate
         // from the edge-handoff origin so scrolling does not erase a flick.
         private fun directCloseFlick(e: MotionEvent): Boolean =
-            startedOnCard && readingBody == null && !mediaTouch &&
+            sideFoldArmed && canUseSideFoldFlick() && startedOnCard &&
+                readingBody == null && !mediaTouch && groupSwipeTarget == null &&
                 FloatingCascadeTiming.directFoldFlick(e.rawY - startY, e.rawX - startX,
                     pileSlop, slop, verticalMotion.velocityAt(e.eventTime),
                     dp(FloatingCascadeTiming.PILE_RELEASE_DP).toFloat(),
@@ -1512,6 +1516,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     val card = hitCard(this, e)
                     val runningLabel = hitsRunningLabel(e)
                     startedOnCard = card != null || runningLabel
+                    // Arm only the original side of a real notification card.
+                    // A group or reading control retains its own gesture path.
+                    sideFoldArmed = card != null && !centerOfCard(card, e) &&
+                        !readingGesture && !mediaTouch && canUseSideFoldFlick()
                     headerDrag = (runningLabel ||
                         card?.isFloatingHeaderTouch(e.rawX, e.rawY) == true) &&
                         !readingGesture && !mediaTouch
@@ -1561,13 +1569,15 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     if (gesture != 0) {
                         val action = gesture
                         gesture = 0
-                        if (action < 0 && updateCollapseIntent(e)) close()
+                        if (action < 0 && (updateCollapseIntent(e) ||
+                                (single && directCloseFlick(e)))) close()
                         return true
                     }
                     // A short, fast DOWN-to-UP gesture can skip an eligible
                     // MOVE entirely. Preserve media and internal reading taps.
                     if (single && !mediaTouch && groupSwipeTarget == null &&
-                        atTop && collapseEdgeAvailable() && releaseSwipe(e, false)) {
+                        ((atTop && collapseEdgeAvailable() && releaseSwipe(e, false)) ||
+                            directCloseFlick(e))) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
                         super.dispatchTouchEvent(cancel)
