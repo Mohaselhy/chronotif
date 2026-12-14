@@ -319,7 +319,6 @@ class NotifList(
      * Back to how a newly built list starts: cards collapsed, no reply box and Running folded. A panel kept between opens calls this so each open starts the same.
      */
     fun resetUi() {
-        (container as? FloatingPileRows)?.clearGroupCloseReserve()
         expanded.clear()
         openStacks.clear()
         replying = null

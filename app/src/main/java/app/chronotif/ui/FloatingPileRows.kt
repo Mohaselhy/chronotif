@@ -194,30 +194,13 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
 
     private var heldHeight = 0
     private var naturalHeight = 0
-    // A group collapse is deliberately top-anchored, unlike dismissing a
-    // single notification. Keep only empty tail room inside the old viewport,
-    // never a snapshot or a larger overlay.
-    private var groupHoldExtent = 0
-    private var groupTailReserve = 0
-
-    internal fun preserveGroupCloseViewport() {
-        val viewport = parent as? android.widget.ScrollView ?: return
-        groupHoldExtent = maxOf(groupHoldExtent,
-            minOf(height, viewport.height + viewport.scrollY))
-        requestLayout()
-    }
-
-    internal fun clearGroupCloseReserve() {
-        if (groupHoldExtent == 0 && groupTailReserve == 0) return
-        groupHoldExtent = 0
-        groupTailReserve = 0
-        requestLayout()
-    }
-
-    internal fun releaseGroupCloseReserveIfConsumed() {
-        val viewport = parent as? android.widget.ScrollView ?: return
-        if (groupTailReserve > 0 && viewport.scrollY + viewport.height <= height - groupTailReserve)
-            clearGroupCloseReserve()
+    // Inner-group closing uses the natural content extent, not persistent
+    // empty tail space. Predict the correction from bottom gravity and any
+    // existing dismissal reserve while the live rows follow the finger.
+    internal fun groupCloseBottomCorrection(shrink: Float): Float {
+        val viewport = parent as? android.widget.ScrollView ?: return 0f
+        return FloatingInnerGroupTiming.closeBottomCorrection(shrink, height,
+            viewport.height, viewport.scrollY, reserveExtent)
     }
     private var topReserve = 0
     private var reserveExtent = 0
@@ -305,10 +288,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        val rawHeight = measuredHeight
-        if (rawHeight >= groupHoldExtent) groupHoldExtent = 0
-        groupTailReserve = (groupHoldExtent - rawHeight).coerceAtLeast(0)
-        naturalHeight = rawHeight + groupTailReserve
+        naturalHeight = measuredHeight
         // Measure all real rows naturally. Reserve only empty space above them;
         // do not remeasure or stretch the real card heights to fill the hold.
         val target = maxOf(naturalHeight, if (heldHeight > 0) heldHeight else reserveExtent)
@@ -326,7 +306,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         // Explicit bottom-to-top layout. A shrinking removal spacer moves only
         // rows ABOVE the gap downward; rows below it keep their coordinates.
         // The measured height and ScrollView window remain stable during exit.
-        var bottom = height - paddingBottom - groupTailReserve
+        var bottom = height - paddingBottom
         for (i in childCount - 1 downTo 0) {
             val child = getChildAt(i)
             if (child.visibility == View.GONE) continue
@@ -432,7 +412,6 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
 
     override fun onDetachedFromWindow() {
         clearMediaPins()
-        clearGroupCloseReserve()
         cancelRemovalReflow()
         super.onDetachedFromWindow()
     }

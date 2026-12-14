@@ -816,7 +816,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 postOnAnimation {
                     if (isAttachedToWindow && expanded() && !folding() && !innerDrag.active) {
                         (getChildAt(0) as? FloatingPileRows)?.releaseConsumedReserve()
-                        (getChildAt(0) as? FloatingPileRows)?.releaseGroupCloseReserveIfConsumed()
                     }
                 }
             }

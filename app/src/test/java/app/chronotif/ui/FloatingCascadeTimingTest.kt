@@ -327,6 +327,22 @@ class FloatingCascadeTimingTest {
         org.junit.Assert.assertTrue(FloatingInnerGroupTiming.commit(15f, 700f, 32f, 12f, 650f))
         org.junit.Assert.assertFalse(FloatingInnerGroupTiming.commit(15f, 100f, 32f, 12f, 650f))
     }
+    @Test
+    fun innerCollapseKeepsNaturalBottomAlignmentWithoutEmptyTail() {
+        // Plenty of content below: keep the upper rows stationary.
+        assertEquals(0f, FloatingInnerGroupTiming.closeBottomCorrection(200f, 1000, 600, 0), .001f)
+        // Near the bottom of a long list: account for the clamped scroll.
+        assertEquals(150f, FloatingInnerGroupTiming.closeBottomCorrection(200f, 1000, 600, 350), .001f)
+        // A fitting list must return to the bottom of the safe viewport.
+        assertEquals(200f, FloatingInnerGroupTiming.closeBottomCorrection(200f, 500, 500, 0), .001f)
+        // A list that becomes shorter than the viewport must wrap naturally.
+        assertEquals(250f, FloatingInnerGroupTiming.closeBottomCorrection(350f, 700, 600, 0), .001f)
+        // Existing dismissal reserve remains independent.
+        assertEquals(150f, FloatingInnerGroupTiming.closeBottomCorrection(150f, 800, 600, 0, 800), .001f)
+        // Reversal returns the correction to zero, with no persistent reserve.
+        assertEquals(0f, FloatingInnerGroupTiming.closeBottomCorrection(0f, 500, 500, 0), .001f)
+    }
+
     @org.junit.Test
     fun innerGroupClosingSettlesOrCancelsWithoutChangingOpening() {
         org.junit.Assert.assertTrue(FloatingInnerGroupTiming.keepOpen(false, true))
