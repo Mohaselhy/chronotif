@@ -162,6 +162,8 @@ class NotifList(
         if (fingerGroup == id) fingerGroupIds.mapNotNull { views[it]?.takeIf { row -> row.parent === container } }
         else emptyList()
 
+    private var atomicInnerClose = false
+
     internal fun finishFloatingGroupDrag(id: String, commit: Boolean) {
         if (fingerGroup != id) return
         val closing = fingerGroupClosing
@@ -172,7 +174,14 @@ class NotifList(
             // Already open: completed opening or cancelled closing.
         } else {
             openStacks -= id
-            render()
+            // Complete the folded-list handoff in this UI pass, rather than
+            // displaying a partially reconciled set of rows on the next frame.
+            atomicInnerClose = closing && commit
+            try {
+                render()
+            } finally {
+                atomicInnerClose = false
+            }
         }
         suspendFloatingMotion(false)
         if (commit) source.noticed(if (closing) CardSource.Noticed.STACK_CLOSED
@@ -1640,7 +1649,7 @@ class NotifList(
         for (i in from until rows.size) {
             val r = rows[i]
             var v = views[r.id]
-            if (removalGaps.isEmpty() &&
+            if (!atomicInnerClose && removalGaps.isEmpty() &&
                 (container as? FloatingPileRows)?.atomicRemovalPending != true &&
                 i >= FIRST_SCREEN_ROWS && i > from && SystemClock.uptimeMillis() - start >= FRAME_BUDGET_MS) {
                 resume = Runnable {
