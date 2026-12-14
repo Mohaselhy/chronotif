@@ -6,6 +6,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
+    @Test fun actualRowBoundsIgnoreLeadingAndTrailingBlankSpace() {
+        assertEquals(300..300, FloatingScrollBounds.laidOutRange(600, 900, 900, 600))
+        assertEquals(100..400, FloatingScrollBounds.laidOutRange(100, 1000, 1200, 600))
+        assertEquals(0..0, FloatingScrollBounds.laidOutRange(0, 350, 350, 600))
+        assertEquals(800..800, FloatingScrollBounds.laidOutRange(900, 1400, 1400, 600))
+    }
+
     @Test fun retainedSpaceDoesNotCreateScrollForFittingCards() {
         assertEquals(0..0, FloatingScrollBounds.range(300, 300, 600))
         assertEquals(200..200, FloatingScrollBounds.range(800, 300, 600))
