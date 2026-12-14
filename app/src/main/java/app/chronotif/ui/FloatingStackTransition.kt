@@ -136,7 +136,8 @@ internal class FloatingStackTransition(private val view: View,
             ?: frontRow((0 until rows.childCount).map { rows.getChildAt(it) }
                 .filter { it.visibility == View.VISIBLE && (it is CardView || it is StackView || FloatingRunningSection.isSectionRow(it.tag)) })
             ?: return
-        val targetScroll = compactAnchorScroll(rows, front, session.compact)
+        val targetScroll = if (session.opening) rows.top + front.top + compactFrontBottomInset - session.compact
+            else compactAnchorScroll(rows, front, session.compact)
         val desired = FloatingCascadeTiming.closingAnchorOffset(session.full,
             session.compact, viewportHeight, session.expandedScroll, targetScroll)
         val scroll = desired.toInt().coerceIn(0, (rows.bottom - viewportHeight).coerceAtLeast(0))
@@ -194,7 +195,9 @@ internal class FloatingStackTransition(private val view: View,
                 // Do not publish a frame of the contracted expanded list.
                 // Reconcile the real compact rows before the next draw.
                 beforeDraw(allowDraw = false) { complete() }
-            } else beforeDraw { complete() }
+            } else beforeDraw {
+                if (drag === session) view.postOnAnimation { complete() }
+            }
             view.requestLayout()
             // Idempotent fallback if the final layout produces no pre-draw.
             view.postDelayed({ complete() }, 120L)
@@ -641,6 +644,9 @@ internal object FloatingCascadeTiming {
     // card farther down than a scroll offset of zero in the expanded list.
     // Even if the live expanded face is taller than the old compact face,
     // never target a scroll offset that puts its bottom beyond the viewport.
+    fun mainRelease(acceptedMove: Boolean, acceptedUp: Boolean, opening: Boolean): Boolean =
+        acceptedUp || (!opening && acceptedMove)
+
     fun visibleCompactAnchor(desired: Int, faceBottom: Int, compact: Int, lowerGap: Int): Int =
         maxOf(desired, faceBottom + lowerGap.coerceAtLeast(0) - compact)
 
