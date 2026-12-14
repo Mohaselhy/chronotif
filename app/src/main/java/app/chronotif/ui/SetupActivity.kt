@@ -1081,7 +1081,7 @@ class SetupActivity : Activity() {
                 tiles(R.string.floating_group_colour_style, listOf(
                     R.string.floating_group_colour_original, R.string.floating_group_colour_neutral,
                     R.string.floating_group_colour_muted, R.string.floating_group_colour_pastel,
-                    R.string.floating_group_colour_app).map { getString(it) to null },
+                    R.string.floating_group_colour_app, R.string.floating_group_colour_vibrant).map { getString(it) to null },
                     columns = 2, selected = Prefs.floatingGroupColourStyle,
                     note = getString(R.string.floating_group_colour_style_desc)) {
                     Prefs.floatingGroupColourStyle = it
@@ -2407,7 +2407,7 @@ class SetupActivity : Activity() {
             R.string.floating_group_colour_style -> getString(listOf(
                 R.string.floating_group_colour_original, R.string.floating_group_colour_neutral,
                 R.string.floating_group_colour_muted, R.string.floating_group_colour_pastel,
-                R.string.floating_group_colour_app)[Prefs.floatingGroupColourStyle])
+                R.string.floating_group_colour_app, R.string.floating_group_colour_vibrant)[Prefs.floatingGroupColourStyle])
             R.string.floating_card_shape -> getString(floatingShapeLabels()[Prefs.floatingCardShape])
             R.string.floating_samsung_variant -> getString(if (Prefs.floatingSamsungLight) R.string.floating_samsung_variant_light else R.string.floating_samsung_variant_dark)
             R.string.floating_samsung_stack_colour -> floatingColourLabel(Prefs.floatingSamsungStackColour)
