@@ -6,6 +6,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InnerCloseHandoffTest {
+    @Test fun innerCloseCanDrawImmediatelyOnlyWithValidatedGeometry() {
+        assertTrue(FloatingRemovalAnchor.innerHandoffReady(true, false, true, true, true))
+        assertFalse(FloatingRemovalAnchor.innerHandoffReady(false, false, true, true, true))
+        assertFalse(FloatingRemovalAnchor.innerHandoffReady(true, true, true, true, true))
+        assertFalse(FloatingRemovalAnchor.innerHandoffReady(true, false, false, true, true))
+        assertFalse(FloatingRemovalAnchor.innerHandoffReady(true, false, true, false, true))
+        assertFalse(FloatingRemovalAnchor.innerHandoffReady(true, false, true, true, false))
+    }
+
     @Test fun surfaceKeepsFixedHeightAcrossCompactAndExpandedTransitions() {
         val atMost = android.view.View.MeasureSpec.AT_MOST
         val unspecified = android.view.View.MeasureSpec.UNSPECIFIED
