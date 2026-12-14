@@ -620,6 +620,24 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         groupRows: (String) -> List<View>,
         finishGroup: (String, Boolean) -> Unit) : UnboundedHeightScrollView(ctx) {
         private val innerDrag = FloatingInnerGroupDrag(this, beginGroup, groupRows, finishGroup)
+        // R21M already aligns the final dismissal frame. Apply a bounded
+        // check at the common root as well, when wrap-content height changes.
+        // Never change visibility, clip bounds, alpha or touch regions.
+        private val frameAlignment = FloatingWindowFrameAlignment()
+        private val frameLocation = IntArray(2)
+        private var frameObserver: ViewTreeObserver? = null
+        private val frameDraw = ViewTreeObserver.OnPreDrawListener {
+            getLocationOnScreen(frameLocation)
+            val ready = frameAlignment.shouldDraw(height, frameLocation[1] + height)
+            if (!ready) postInvalidateOnAnimation()
+            ready
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            frameAlignment.reset()
+            frameObserver = viewTreeObserver.also { it.addOnPreDrawListener(frameDraw) }
+        }
         private var groupOpenId: String? = null
         private var groupCloseEnabled = false
         private var groupDirection = 0
@@ -865,6 +883,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
 
         override fun onDetachedFromWindow() {
+            frameObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(frameDraw)
+            frameObserver = null
+            frameAlignment.reset()
             removeCallbacks(recoverInnerDrag)
             innerDrag.detach()
             liveDrag = false
@@ -1538,5 +1559,42 @@ internal object MediaPopupGeometry {
         if (height <= 0 || anchorBottom > safeBottom || anchorBottom <= safeTop ||
                 height > anchorBottom - safeTop) return null
         return anchorBottom - height
+    }
+}
+
+/**
+ * A bottom-gravity overlay has a fixed screen bottom throughout a size change.
+ * If Android reports the new measured height before relocating its window,
+ * defer that inconsistent frame once. Always allow the following traversal
+ * even if the compositor has not caught up; never stall a live gesture or
+ * leave the list blank. A new retry is allowed only after realignment.
+ */
+internal class FloatingWindowFrameAlignment {
+    private var anchorBottom: Int? = null
+    private var drawnHeight = 0
+    private var retryUsed = false
+
+    fun shouldDraw(height: Int, screenBottom: Int): Boolean {
+        if (height <= 0) return true
+        val anchor = anchorBottom
+        if (anchor == null) {
+            anchorBottom = screenBottom
+            drawnHeight = height
+            return true
+        }
+        val aligned = kotlin.math.abs(screenBottom - anchor) <= 1
+        if (aligned) retryUsed = false
+        if (height != drawnHeight && !aligned && !retryUsed) {
+            retryUsed = true
+            return false
+        }
+        drawnHeight = height
+        return true
+    }
+
+    fun reset() {
+        anchorBottom = null
+        drawnHeight = 0
+        retryUsed = false
     }
 }
