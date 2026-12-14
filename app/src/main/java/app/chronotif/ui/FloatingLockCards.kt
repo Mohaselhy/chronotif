@@ -313,6 +313,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(rows, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         }
+        // A refresh-rate preference, not a new animation or drawing layer.
+        // Android retains control of the actual display rate and redraw schedule.
+        // The container votes only through normal frame activity.
+        if (android.os.Build.VERSION.SDK_INT >= 35) {
+            scroll.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH)
+            rows.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH)
+        }
         // Give each expanded card the safe window height less its row gap and padding.
         val cardBudget = (g.bottom - g.top - rows.paddingTop - rows.paddingBottom - service.dp(8)).coerceAtLeast(1)
         val cards = NotifList(this, rows, onLock = true, floatingLock = true,
