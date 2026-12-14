@@ -24,7 +24,8 @@ internal class FloatingInnerGroupDrag(
     private data class Original(val top: Float, val height: Int, val alpha: Float, val z: Float)
     private data class MotionRow(val baselineAlpha: Float, val baselineZ: Float)
     private class Drag(val id: String, val anchor: Float, val old: Map<View, Original>,
-        val closing: Boolean, val viewportTop: Float) {
+        val closing: Boolean, val viewportTop: Float, val viewportBottom: Float) {
+        var openingLayoutWaits = 0
         val touched = LinkedHashMap<View, MotionRow>()
         var distance = 0f
         var fraction = 0f
@@ -56,6 +57,15 @@ internal class FloatingInnerGroupDrag(
                 // Content may disappear or change privacy while the gesture
                 // is active. Never retain a stale notification snapshot.
                 complete(d, false)
+            } else if (!d.closing && !d.drawn && d.openingLayoutWaits < 6 &&
+                (abs(top(viewport) + viewport.height - d.viewportBottom) > 1f ||
+                    viewport.isLayoutRequested || viewport.getChildAt(0)?.isLayoutRequested == true)) {
+                // The new row measurements may arrive before WindowManager
+                // has moved the bottom-gravity surface to its final origin.
+                // Do not publish a frame using those mixed coordinate spaces.
+                d.openingLayoutWaits++
+                viewport.postInvalidateOnAnimation()
+                return@OnPreDrawListener false
             } else {
                 apply(d, group)
                 d.drawn = true
@@ -70,7 +80,9 @@ internal class FloatingInnerGroupDrag(
         val old = (0 until rows.childCount).map { rows.getChildAt(it) }
             .filter { it.isShown && it.height > 0 }
             .associateWith { Original(top(it), it.height, it.alpha, it.translationZ) }
-        val d = Drag(id, top(anchor), old, closing, top(viewport) + viewport.paddingTop)
+        val viewportTop = top(viewport)
+        val d = Drag(id, top(anchor), old, closing, viewportTop + viewport.paddingTop,
+            viewportTop + viewport.height)
         drag = d
         observer = viewport.viewTreeObserver.also { it.addOnPreDrawListener(preDraw) }
         if (!open(id, closing)) {
@@ -88,6 +100,12 @@ internal class FloatingInnerGroupDrag(
         viewport.invalidate()
     }
 
+    // Relative child coordinates and the original bottom anchor belong to
+    // the same geometry even while the window origin reported by Android lags.
+    private fun openingNaturalTop(d: Drag, child: View): Float =
+        FloatingInnerGroupTiming.anchoredOpeningTop(d.viewportBottom, viewport.height,
+            top(child) - top(viewport) - child.translationY)
+
     private fun apply(d: Drag, group: List<View>) {
         val rows = viewport.getChildAt(0) as? FloatingPileRows ?: return
         val front = group.firstOrNull { it is CardView || it is StackView }
@@ -98,7 +116,8 @@ internal class FloatingInnerGroupDrag(
         // complete disclosure, bounded for very long groups.
         if (!d.drawn) {
             val travel = group.filter { it.height > 0 }.maxOfOrNull {
-                abs(top(it) - it.translationY - d.anchor)
+                val natural = if (d.closing) top(it) - it.translationY else openingNaturalTop(d, it)
+                abs(natural - d.anchor)
             } ?: 0f
             d.extent = travel.coerceIn(viewport.dp(72).toFloat(), viewport.dp(220).toFloat())
             if (d.closing && front != null) {
@@ -130,13 +149,14 @@ internal class FloatingInnerGroupDrag(
         val p = d.fraction.coerceIn(0f, 1f)
         var member = 0
         for (child in positions) {
-            // The media capsule/window must not be translated or faded by
-            // group gestures. Its playback and independent geometry stay live.
-            if (child is MediaPlayerView || !child.isShown || child.height <= 0) continue
+            // A separate media popup cannot start an inner drag. The live
+            // in-list pill follows the same opening anchor as other survivors;
+            // never fade it or alter playback.
+            if (!child.isShown || child.height <= 0) continue
             val prior = d.old[child]
             val isMember = child in groupSet
             if (!isMember && prior == null) continue
-            val natural = top(child) - child.translationY
+            val natural = openingNaturalTop(d, child)
             val face = child === front
             val header = isMember && child.tag == "sh:${d.id}"
             val start = when {
@@ -147,7 +167,7 @@ internal class FloatingInnerGroupDrag(
             val state = d.touched.getOrPut(child) {
                 MotionRow(prior?.alpha ?: child.alpha, prior?.z ?: child.translationZ)
             }
-            val offset = (start - natural).coerceIn(-viewport.height.toFloat(), viewport.height.toFloat())
+            val offset = start - natural
             child.translationY = offset * (1f - p)
             child.alpha = if (isMember && !face) state.baselineAlpha * p else state.baselineAlpha
             child.translationZ = if (face && p < .99f) state.baselineZ + viewport.dp(2) else state.baselineZ
@@ -297,6 +317,9 @@ internal object FloatingInnerGroupTiming {
     // Center 40% toggles groups; the outer 30% on each side scrolls.
     fun centerSwipe(localX: Float, width: Float): Boolean =
         width > 0f && localX / width >= 0.30f && localX / width <= 0.70f
+
+    fun anchoredOpeningTop(bottom: Float, viewportHeight: Int, relativeTop: Float): Float =
+        bottom - viewportHeight + relativeTop
 
     fun openDownDirection(dy: Float, dx: Float, slop: Float): Int =
         if (dy >= slop && dy > abs(dx) * 1.5f) 1 else 0

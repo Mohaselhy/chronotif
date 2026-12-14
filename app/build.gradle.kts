@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r24y-original-directions-wide-scroll"
+                versionNameSuffix = "-custom-stage13x-r25b-inner-open-anchor"
             }
             isMinifyEnabled = true
             isShrinkResources = true
