@@ -160,6 +160,19 @@ class FloatingCascadeTimingTest {
         assertEquals(-98f, previous, .001f)
     }
 
+    @Test fun compactHandoffKeepsLiveFaceAboveBottom() {
+        assertEquals(-22, FloatingCascadeTiming.visibleCompactAnchor(-22, 90, 120, 8))
+        assertEquals(68, FloatingCascadeTiming.visibleCompactAnchor(-22, 180, 120, 8))
+        assertEquals(100, FloatingCascadeTiming.visibleCompactAnchor(100, 180, 120, 8))
+    }
+
+    @Test fun acceptedClosingMoveSurvivesReleaseButOpeningIsUnchanged() {
+        assertTrue(FloatingCascadeTiming.mainRelease(true, false, false))
+        assertTrue(FloatingCascadeTiming.mainRelease(false, true, false))
+        assertFalse(FloatingCascadeTiming.mainRelease(false, false, false))
+        assertFalse(FloatingCascadeTiming.mainRelease(true, false, true))
+    }
+
     @Test fun closingAnchorHandlesPositiveScrollAndAlreadyScrolledList() {
         assertEquals(40f, FloatingCascadeTiming.closingAnchorOffset(500, 180, 500, 40, 100), .001f)
         assertEquals(70f, FloatingCascadeTiming.closingAnchorOffset(500, 180, 340, 40, 100), .001f)
