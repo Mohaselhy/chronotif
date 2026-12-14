@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r25f-live-row-collapse"
+                versionNameSuffix = "-custom-stage13x-r25j-native-scroll-reserve-cleanup"
             }
             isMinifyEnabled = true
             isShrinkResources = true

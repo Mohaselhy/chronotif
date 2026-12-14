@@ -308,7 +308,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             { id, closing -> allowed() && expanded && !folding && mediaPopup == null &&
                 list?.beginFloatingGroupDrag(id, closing) == true },
             { id -> list?.floatingGroupDragRows(id).orEmpty() },
-            { id, commit -> list?.finishFloatingGroupDrag(id, commit) }).apply {
+            { id, commit -> list?.finishFloatingGroupDrag(id, commit) },
+            { list?.hasOpenFloatingSubstack() != false }).apply {
             setBackgroundColor(Color.TRANSPARENT)
             if (shadowGutter > 0) clipToPadding = false
             isVerticalScrollBarEnabled = false
@@ -639,7 +640,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private val beginInteractive: (Boolean) -> Boolean,
         beginGroup: (String, Boolean) -> Boolean,
         groupRows: (String) -> List<View>,
-        finishGroup: (String, Boolean) -> Unit) : UnboundedHeightScrollView(ctx) {
+        finishGroup: (String, Boolean) -> Unit,
+        private val hasOpenSubstack: () -> Boolean) : UnboundedHeightScrollView(ctx) {
         private val innerDrag = FloatingInnerGroupDrag(this, beginGroup, groupRows, finishGroup)
         private var groupOpenId: String? = null
         private var groupCloseEnabled = false
@@ -666,6 +668,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var heldFoldedCard: CardView? = null
         private var heldFoldedIdentity: Pair<String, Any?>? = null
         private var deliberateListScroll = false
+        private var geometryTraceUntil = 0L
+        private var lastGeometryTrace = 0L
+        private val traceLocation = IntArray(2)
         private var groupSwipeTarget: CardView? = null
         private var groupSwipeIdentity: Pair<String, Any?>? = null
         private var groupSwipeClaimed = false
@@ -765,6 +770,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // Use the already proven Stage 13T release predicate before resizing.
         // An accepted MOVE is retained if the changing window interrupts input.
         private fun startLiveDrag(e: MotionEvent, opening: Boolean): Boolean {
+            if (!opening && hasOpenSubstack()) return false
             if (!releaseSwipe(e, opening)) return false
             if (!beginInteractive(opening)) return false
             liveDrag = true
@@ -896,12 +902,39 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // ScrollView may apply a native scroll correction after onLayout.
         // During the main preview, the transition owns that alignment through
         // drawing, not just measurement. Inner-group drags remain independent.
+        // Temporary, geometry-only diagnostics: never log notification contents,
+        // package names, card tags, or precise touch coordinates.
+        private fun traceScrollGeometry() {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now > geometryTraceUntil || now - lastGeometryTrace < 100L) return
+            lastGeometryTrace = now
+            val pile = getChildAt(0) as? FloatingPileRows ?: return
+            getLocationOnScreen(traceLocation)
+            val top = traceLocation[1]
+            val root = parent as? View
+            root?.getLocationOnScreen(traceLocation)
+            val rootBottom = if (root == null) top + height else traceLocation[1] + root.height
+            var first = Int.MAX_VALUE
+            var last = Int.MIN_VALUE
+            for (i in 0 until pile.childCount) {
+                val row = pile.getChildAt(i)
+                if (row.visibility != View.VISIBLE || row.height <= 0 || row.alpha <= .01f) continue
+                row.getLocationOnScreen(traceLocation)
+                first = minOf(first, traceLocation[1])
+                last = maxOf(last, traceLocation[1] + row.height)
+            }
+            android.util.Log.i("ChronotifScroll", "expanded=${expanded()} folding=${folding()} inner=${innerDrag.active} groups=${hasOpenSubstack()} " +
+                "gesture=$gesture live=$liveDrag scroll=$scrollY viewport=$top..${top + height} rootBottom=$rootBottom " +
+                "rowsHeight=${pile.height} rowsTranslation=${pile.translationY} realRows=$first..$last ${pile.scrollGeometry()}")
+        }
+
         private val mainAlignmentDraw = ViewTreeObserver.OnPreDrawListener {
             if (expanded() && folding() && collapseCap != null) {
                 (getChildAt(0) as? android.view.ViewGroup)?.let {
                     transition.alignClosingRows(it, height)
                 }
             }
+            traceScrollGeometry()
             true
         }
 
@@ -1359,6 +1392,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
 
         override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_MOVE ||
+                e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
+                geometryTraceUntil = android.os.SystemClock.uptimeMillis() + 700L
+            }
             if (consumeDragTail) {
                 if (e.actionMasked == MotionEvent.ACTION_DOWN) consumeDragTail = false
                 else {
@@ -1542,7 +1579,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     val edgeNow = collapseEdgeAvailable()
                     if (!edgeNow || !atTop) resetCollapseOrigin(e)
                     atTop = edgeNow
-                    if (expanded() && edgeNow && !mediaTouch && groupSwipeTarget == null &&
+                    if (expanded() && !hasOpenSubstack() && edgeNow && !mediaTouch && groupSwipeTarget == null &&
                         verticalIntent(e.rawY - y, e.rawX - x)) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
@@ -1555,18 +1592,18 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         if (collapseIntent.accepted && startLiveDrag(e, false)) return true
                     }
                 } else if (single && gesture == -1 && !mediaTouch) {
-                    if (updateCollapseIntent(e) && startLiveDrag(e, false)) return true
+                    if (!hasOpenSubstack() && updateCollapseIntent(e) && startLiveDrag(e, false)) return true
                 }
                 MotionEvent.ACTION_UP -> {
                     if (gesture != 0) {
                         val action = gesture
                         gesture = 0
-                        if (action < 0 && updateCollapseIntent(e)) close()
+                        if (action < 0 && !hasOpenSubstack() && updateCollapseIntent(e)) close()
                         return true
                     }
                     // A short, fast DOWN-to-UP gesture can skip an eligible
                     // MOVE entirely. Preserve media and internal reading taps.
-                    if (single && !mediaTouch && groupSwipeTarget == null &&
+                    if (single && !hasOpenSubstack() && !mediaTouch && groupSwipeTarget == null &&
                         atTop && collapseEdgeAvailable() && releaseSwipe(e, false)) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
