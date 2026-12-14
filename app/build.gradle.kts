@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r25h-bounded-scroll-handoff"
+                versionNameSuffix = "-custom-stage13x-r25i-explicit-side-scroll"
             }
             isMinifyEnabled = true
             isShrinkResources = true
