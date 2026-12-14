@@ -688,6 +688,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var readingBody: CardDetailScroll? = null
         private var headerDrag = false
         private var startedOnCard = false
+        private var topCardSideFold = false
         private var startX = 0f
         private var startY = 0f
         private var downTime = 0L
@@ -770,7 +771,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // Use the already proven Stage 13T release predicate before resizing.
         // An accepted MOVE is retained if the changing window interrupts input.
         private fun startLiveDrag(e: MotionEvent, opening: Boolean): Boolean {
-            if (!opening && hasOpenSubstack()) return false
+            if (!opening && !mainFoldAllowed()) return false
             if (!releaseSwipe(e, opening)) return false
             if (!beginInteractive(opening)) return false
             liveDrag = true
@@ -1277,6 +1278,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private fun collapseEdgeAvailable(): Boolean =
             !canScrollVertically(-1) && !bodyCanScrollBack()
 
+        // The existing edge test remains mandatory. Only a gesture that
+        // starts on the side of the first real card can override the open
+        // substack gate; central disclosure and ordinary scroll stay intact.
+        private fun mainFoldAllowed(): Boolean =
+            FloatingMainFoldGate.allows(hasOpenSubstack(), topCardSideFold)
+
         // A short, deliberate flick from the card outside its reading region
         // may fold even when the outer list has been scrolled. Longer gestures
         // remain ordinary list navigation. Keep the true DOWN origin separate
@@ -1404,6 +1411,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     return true
                 }
             }
+            if (e.actionMasked == MotionEvent.ACTION_DOWN && !liveDrag) topCardSideFold = false
             recordVerticalMotion(e)
             if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_CANCEL ||
                 e.actionMasked == MotionEvent.ACTION_UP) deliberateListScroll = false
@@ -1549,6 +1557,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     val card = hitCard(this, e)
                     val runningLabel = hitsRunningLabel(e)
                     startedOnCard = card != null || runningLabel
+                    topCardSideFold = card != null && !card.swipe.dismissing &&
+                        isFirstCard(card) && !centerOfCard(card, e) && !mediaTouch
                     headerDrag = (runningLabel ||
                         card?.isFloatingHeaderTouch(e.rawX, e.rawY) == true) &&
                         !readingGesture && !mediaTouch
@@ -1579,7 +1589,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     val edgeNow = collapseEdgeAvailable()
                     if (!edgeNow || !atTop) resetCollapseOrigin(e)
                     atTop = edgeNow
-                    if (expanded() && !hasOpenSubstack() && edgeNow && !mediaTouch && groupSwipeTarget == null &&
+                    if (expanded() && mainFoldAllowed() && edgeNow && !mediaTouch && groupSwipeTarget == null &&
                         verticalIntent(e.rawY - y, e.rawX - x)) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
@@ -1592,18 +1602,18 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         if (collapseIntent.accepted && startLiveDrag(e, false)) return true
                     }
                 } else if (single && gesture == -1 && !mediaTouch) {
-                    if (!hasOpenSubstack() && updateCollapseIntent(e) && startLiveDrag(e, false)) return true
+                    if (mainFoldAllowed() && updateCollapseIntent(e) && startLiveDrag(e, false)) return true
                 }
                 MotionEvent.ACTION_UP -> {
                     if (gesture != 0) {
                         val action = gesture
                         gesture = 0
-                        if (action < 0 && !hasOpenSubstack() && updateCollapseIntent(e)) close()
+                        if (action < 0 && mainFoldAllowed() && updateCollapseIntent(e)) close()
                         return true
                     }
                     // A short, fast DOWN-to-UP gesture can skip an eligible
                     // MOVE entirely. Preserve media and internal reading taps.
-                    if (single && !hasOpenSubstack() && !mediaTouch && groupSwipeTarget == null &&
+                    if (single && mainFoldAllowed() && !mediaTouch && groupSwipeTarget == null &&
                         atTop && collapseEdgeAvailable() && releaseSwipe(e, false)) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
@@ -1628,6 +1638,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
     }
     private companion object { val WAKE_TOKEN = Any() }
+}
+
+/** Open groups normally block main folding. The first card's side-origin
+ * gesture is the explicit exception; the caller must still reach the edge. */
+internal object FloatingMainFoldGate {
+    fun allows(openSubstack: Boolean, topCardSideOrigin: Boolean): Boolean =
+        !openSubstack || topCardSideOrigin
 }
 
 /** A full safe-height surface independent of compact/expanded/gesture state. */
