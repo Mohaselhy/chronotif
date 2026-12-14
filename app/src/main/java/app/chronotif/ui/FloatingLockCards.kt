@@ -710,7 +710,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         fun recoverLostRelease(now: Long) {
             if (liveDrag && FloatingFoldRecovery.lostRelease(now - lastDragEvent)) {
                 consumeDragTail = true
-                finishLiveDrag(dragOpening && acceptedDrag)
+                finishLiveDrag(acceptedDrag)
             }
         }
 
@@ -740,7 +740,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     // Convert batched local coordinates to the screen origin
                     // for this event; the viewport itself can move mid-drag.
                     val offset = e.rawY - e.y
-                    for (i in 0 until e.historySize)
+                    // The child viewport moves within its fixed parent during a
+                    // live fold. Historical local points may belong to another
+                    // viewport origin; only the current raw point is authoritative.
+                    if (!liveDrag) for (i in 0 until e.historySize)
                         verticalMotion.sample(e.getHistoricalY(0, i) + offset, e.getHistoricalEventTime(i))
                     verticalMotion.sample(e.rawY, e.eventTime)
                 }
@@ -821,7 +824,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             // front notification and count at the bottom visible, rather than cropping them.
             if (!expanded()) {
                 val child = getChildAt(0)
-                if (child != null) scrollTo(0, maxOf(0, child.height - height))
+                if (child != null) {
+                    child.translationY = 0f
+                    scrollTo(0, maxOf(0, child.height - height))
+                }
             } else if (collapseCap != null) {
                 // Only while the existing closing animator contracts the viewport.
                 // Align the live list to the compact front using the actual
@@ -885,7 +891,25 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             depthPressedCard = null
         }
 
+        // ScrollView may apply a native scroll correction after onLayout.
+        // During the main preview, the transition owns that alignment through
+        // drawing, not just measurement. Inner-group drags remain independent.
+        private val mainAlignmentDraw = ViewTreeObserver.OnPreDrawListener {
+            if (expanded() && folding() && collapseCap != null) {
+                (getChildAt(0) as? android.view.ViewGroup)?.let {
+                    transition.alignClosingRows(it, height)
+                }
+            }
+            true
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            viewTreeObserver.addOnPreDrawListener(mainAlignmentDraw)
+        }
+
         override fun onDetachedFromWindow() {
+            if (viewTreeObserver.isAlive) viewTreeObserver.removeOnPreDrawListener(mainAlignmentDraw)
             removeCallbacks(recoverInnerDrag)
             innerDrag.detach()
             liveDrag = false
@@ -1349,13 +1373,18 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 when (e.actionMasked) {
                     MotionEvent.ACTION_MOVE -> updateLiveDrag(e)
                     MotionEvent.ACTION_UP -> {
+                        // A release sample alone must not undo a collapse that
+                        // was already accepted on MOVE. Genuine reversal on
+                        // MOVE still updates collapseIntent and cancels it.
+                        val acceptedMove = acceptedDrag
                         updateLiveDrag(e)
-                        finishLiveDrag(acceptedDrag)
+                        finishLiveDrag(FloatingCascadeTiming.mainRelease(acceptedMove, acceptedDrag, dragOpening))
                     }
                     MotionEvent.ACTION_CANCEL -> {
-                        // A cancelled closing stream is not an intentional release.
-                        // Keep the expanded pile rather than committing mid-finger.
-                        finishLiveDrag(dragOpening && acceptedDrag)
+                        // A claimed, accepted swipe may lose its stream while
+                        // the child contracts. Keep that accepted endpoint;
+                        // explicit reversal and multi-touch still cancel.
+                        finishLiveDrag(acceptedDrag)
                     }
                     MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
                         consumeDragTail = true

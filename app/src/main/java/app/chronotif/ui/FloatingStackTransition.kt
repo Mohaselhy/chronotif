@@ -136,7 +136,8 @@ internal class FloatingStackTransition(private val view: View,
             ?: frontRow((0 until rows.childCount).map { rows.getChildAt(it) }
                 .filter { it.visibility == View.VISIBLE && (it is CardView || it is StackView || FloatingRunningSection.isSectionRow(it.tag)) })
             ?: return
-        val targetScroll = rows.top + front.top + compactFrontBottomInset - session.compact
+        val targetScroll = if (session.opening) rows.top + front.top + compactFrontBottomInset - session.compact
+            else compactAnchorScroll(rows, front, session.compact)
         val desired = FloatingCascadeTiming.closingAnchorOffset(session.full,
             session.compact, viewportHeight, session.expandedScroll, targetScroll)
         val scroll = desired.toInt().coerceIn(0, (rows.bottom - viewportHeight).coerceAtLeast(0))
@@ -190,7 +191,11 @@ internal class FloatingStackTransition(private val view: View,
             if (drag !== session) return
             session.progress = goal
             setDragCap(session)
-            beforeDraw {
+            if (!finalExpanded) {
+                // Do not publish a frame of the contracted expanded list.
+                // Reconcile the real compact rows before the next draw.
+                beforeDraw(allowDraw = false) { complete() }
+            } else beforeDraw {
                 if (drag === session) view.postOnAnimation { complete() }
             }
             view.requestLayout()
@@ -226,6 +231,14 @@ internal class FloatingStackTransition(private val view: View,
 
     private fun cardFace(row: View): View = if (row is StackView) row.card else row
 
+    private fun compactAnchorScroll(rows: ViewGroup, front: View, compact: Int): Int {
+        val face = cardFace(front)
+        val top = rows.top + front.top
+        val faceBottom = top + (if (face === front) face.height else face.top + face.height)
+        return FloatingCascadeTiming.visibleCompactAnchor(top + compactFrontBottomInset - compact,
+            faceBottom, compact, compactFrontLowerGap)
+    }
+
     // The collapsed badge occupies space ABOVE the front card, but the
     // expanded list has no corresponding row. Align the live list continuously
     // to the compact front position, including the signed scroll residual.
@@ -242,7 +255,7 @@ internal class FloatingStackTransition(private val view: View,
             it.visibility == View.VISIBLE }
             ?: frontRow(children.filter { it.visibility == View.VISIBLE &&
                 (it is CardView || it is StackView || FloatingRunningSection.isSectionRow(it.tag)) }) ?: return
-        val targetScroll = rows.top + front.top + compactFrontBottomInset - closingTargetHeight
+        val targetScroll = compactAnchorScroll(rows, front, closingTargetHeight)
         val desired = FloatingCascadeTiming.closingAnchorOffset(closingStartHeight,
             closingTargetHeight, viewportHeight, closingStartScroll, targetScroll)
         val scroll = desired.toInt().coerceIn(0, (rows.bottom - viewportHeight).coerceAtLeast(0))
@@ -332,11 +345,7 @@ internal class FloatingStackTransition(private val view: View,
                     // A layout request is asynchronous. Keep closingScrollY
                     // active through the terminal measured frame. The next
                     // frame can replace it with the real compact rows.
-                    beforeDraw {
-                        if (current() && collapseAnimator === animation) {
-                            view.postOnAnimation { commitCompact() }
-                        } else commitCompact()
-                    }
+                    beforeDraw(allowDraw = false) { commitCompact() }
                     view.requestLayout()
                     view.postDelayed({ commitCompact() }, 120L)
                 }
@@ -426,13 +435,14 @@ internal class FloatingStackTransition(private val view: View,
     private fun frontRow(rows: List<View>): View? =
         rows.firstOrNull { it is CardView || it is StackView } ?: rows.firstOrNull()
 
-    private fun beforeDraw(action: () -> Unit) {
+    private fun beforeDraw(allowDraw: Boolean = true, action: () -> Unit) {
         clearDraw()
         val observer = view.viewTreeObserver
         val listener = ViewTreeObserver.OnPreDrawListener {
             clearDraw()
             action()
-            true
+            if (!allowDraw) view.postInvalidateOnAnimation()
+            allowDraw
         }
         pendingDraw = listener
         pendingObserver = observer
@@ -632,6 +642,14 @@ internal object FloatingCascadeTiming {
     // Interpolate the signed content offset on the actual measured viewport.
     // Negative values are meaningful: the compact-only badge can place the
     // card farther down than a scroll offset of zero in the expanded list.
+    // Even if the live expanded face is taller than the old compact face,
+    // never target a scroll offset that puts its bottom beyond the viewport.
+    fun mainRelease(acceptedMove: Boolean, acceptedUp: Boolean, opening: Boolean): Boolean =
+        acceptedUp || (!opening && acceptedMove)
+
+    fun visibleCompactAnchor(desired: Int, faceBottom: Int, compact: Int, lowerGap: Int): Int =
+        maxOf(desired, faceBottom + lowerGap.coerceAtLeast(0) - compact)
+
     fun closingAnchorOffset(start: Int, target: Int, viewport: Int,
         startScroll: Int, targetScroll: Int): Float {
         val distance = (start - target).coerceAtLeast(1)
