@@ -167,6 +167,10 @@ internal class FloatingInnerGroupDrag(
         val headerIndex = header?.let { rows.indexOfChild(it) } ?: -1
         val frontIndex = rows.indexOfChild(face)
         val landing = top(face) - face.translationY - d.closeLead
+        // The normal wrap-content viewport will shrink or clamp its scroll
+        // offset when this group closes. Incorporate that movement now so
+        // the terminal frame does not strand the live cards at the top.
+        val correction = rows.groupCloseBottomCorrection(d.closeShrink * p)
         var member = 0
         for (i in 0 until rows.childCount) {
             val child = rows.getChildAt(i)
@@ -176,7 +180,7 @@ internal class FloatingInnerGroupDrag(
             // If a leading group header precedes the media row, remove that
             // header's space from the pill and spacer as well, preserving gap.
             val between = headerIndex >= 0 && i > headerIndex && i < frontIndex && !isMember
-            if (!isMember && !below && !between) continue
+            if (!isMember && !below && !between && correction == 0f && child !in d.touched) continue
             val prior = d.old[child]
             if (!isMember && prior == null) continue
             val state = d.touched.getOrPut(child) {
@@ -188,9 +192,10 @@ internal class FloatingInnerGroupDrag(
                 below -> -d.closeShrink
                 between -> -d.closeLead
                 child === header -> -child.height.toFloat()
-                else -> landing + viewport.dp((member++).coerceAtMost(2) * 2) - natural
+                isMember -> landing + viewport.dp((member++).coerceAtMost(2) * 2) - natural
+                else -> 0f
             }
-            child.translationY = shift * p
+            child.translationY = shift * p + correction
             child.alpha = if (isMember && !isFront) state.baselineAlpha * (1f - p)
                 else state.baselineAlpha
             child.translationZ = if (isFront && p > .01f)
@@ -242,12 +247,8 @@ internal class FloatingInnerGroupDrag(
 
     private fun complete(d: Drag, commit: Boolean) {
         if (drag !== d) return
-        if (d.closing && commit) {
-            // Keep the old visible viewport/scroll anchor through the single
-            // layout commit. Otherwise bottom gravity would make lower rows
-            // fall back down after the upward gesture.
-            (viewport.getChildAt(0) as? FloatingPileRows)?.preserveGroupCloseViewport()
-        }
+        // The terminal transforms already account for the natural viewport
+        // shrink. Let the real list wrap and clamp its scroll on commit.
         clear(d)
         finish(d.id, commit)
     }
@@ -276,6 +277,16 @@ internal object FloatingInnerGroupTiming {
 
     fun closeDirection(dy: Float, dx: Float, slop: Float): Int =
         if (dy <= -slop && -dy > abs(dx) * 1.5f) -1 else 0
+
+    /** Account for scroll clamping, bottom gravity, and a pre-existing
+     * dismissal top reserve without leaving empty space below the live rows. */
+    fun closeBottomCorrection(shrink: Float, contentHeight: Int, viewportHeight: Int,
+        scroll: Int, reserveExtent: Int = 0): Float {
+        val removed = shrink.coerceAtLeast(0f)
+        val tail = (contentHeight - viewportHeight - scroll).coerceAtLeast(0).toFloat()
+        val roomAboveReserve = (contentHeight - reserveExtent.coerceAtLeast(0)).coerceAtLeast(0).toFloat()
+        return (removed - minOf(tail, roomAboveReserve)).coerceIn(0f, removed)
+    }
 
     fun closeShrink(openHeight: Float, closedHeight: Float): Float =
         (openHeight - closedHeight).coerceAtLeast(0f)
