@@ -130,6 +130,11 @@ class NotifList(
         }
     }
 
+    // Only actual rendered open groups matter here; openStacks can also
+    // contain stale IDs. Do not shortcut reading/reply interactions.
+    internal fun canUseSideFoldFlick(): Boolean = floatingLock && !floatingCollapsed &&
+        openGroupRows.isEmpty() && fingerGroup == null && replying == null && expanded.isEmpty()
+
     internal fun beginFloatingGroupDrag(id: String, closing: Boolean = false): Boolean {
         val pile = container as? FloatingPileRows ?: return false
         if (!floatingLock || floatingCollapsed || floatingMotionSuspended || fingerGroup != null ||
