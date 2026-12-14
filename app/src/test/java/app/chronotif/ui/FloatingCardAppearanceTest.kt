@@ -288,18 +288,23 @@ class FloatingCardAppearanceTest {
         }
     }
     @org.junit.Test
-    fun centerCollapseZonesAndDownwardOpen() {
+    fun centerGroupZonesAndUpwardOpenDownwardClose() {
         for (width in listOf(100f, 360f, 720f)) {
-            org.junit.Assert.assertFalse(FloatingInnerGroupTiming.centerSwipe(width * 0.2f, width))
-            org.junit.Assert.assertTrue(FloatingInnerGroupTiming.centerSwipe(width * 0.25f, width))
+            org.junit.Assert.assertFalse(FloatingInnerGroupTiming.centerSwipe(width * 0.25f, width))
+            org.junit.Assert.assertFalse(FloatingInnerGroupTiming.centerSwipe(width * 0.29f, width))
+            org.junit.Assert.assertTrue(FloatingInnerGroupTiming.centerSwipe(width * 0.31f, width))
             org.junit.Assert.assertTrue(FloatingInnerGroupTiming.centerSwipe(width * 0.5f, width))
-            org.junit.Assert.assertTrue(FloatingInnerGroupTiming.centerSwipe(width * 0.75f, width))
-            org.junit.Assert.assertFalse(FloatingInnerGroupTiming.centerSwipe(width * 0.8f, width))
+            org.junit.Assert.assertTrue(FloatingInnerGroupTiming.centerSwipe(width * 0.69f, width))
+            org.junit.Assert.assertFalse(FloatingInnerGroupTiming.centerSwipe(width * 0.71f, width))
+            org.junit.Assert.assertFalse(FloatingInnerGroupTiming.centerSwipe(width * 0.75f, width))
         }
         org.junit.Assert.assertFalse(FloatingInnerGroupTiming.centerSwipe(0f, 0f))
-        org.junit.Assert.assertEquals(1, FloatingInnerGroupTiming.openDownDirection(32f, 3f, 12f))
-        org.junit.Assert.assertEquals(0, FloatingInnerGroupTiming.openDownDirection(-32f, 3f, 12f))
-        org.junit.Assert.assertEquals(0, FloatingInnerGroupTiming.openDownDirection(32f, 30f, 12f))
+        org.junit.Assert.assertEquals(-1, FloatingInnerGroupTiming.openUpDirection(-32f, 3f, 12f))
+        org.junit.Assert.assertEquals(0, FloatingInnerGroupTiming.openUpDirection(32f, 3f, 12f))
+        org.junit.Assert.assertEquals(0, FloatingInnerGroupTiming.openUpDirection(-32f, 30f, 12f))
+        org.junit.Assert.assertEquals(1, FloatingInnerGroupTiming.closeDirection(32f, 3f, 12f))
+        org.junit.Assert.assertEquals(0, FloatingInnerGroupTiming.closeDirection(-32f, 3f, 12f))
+        org.junit.Assert.assertEquals(0, FloatingInnerGroupTiming.closeDirection(32f, 30f, 12f))
     }
     @org.junit.Test
     fun everyOpenGroupCardCanOwnClosingSwipe() {
