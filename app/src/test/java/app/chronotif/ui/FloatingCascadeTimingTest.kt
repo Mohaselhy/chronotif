@@ -6,6 +6,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
+    @Test fun fittingInnerReserveReleasesOnlyAtSettledBottom() {
+        assertTrue(FloatingRemovalAnchor.canReleaseFittingInnerReserve(300, 600, false))
+        assertTrue(FloatingRemovalAnchor.canReleaseFittingInnerReserve(600, 600, false))
+        assertFalse(FloatingRemovalAnchor.canReleaseFittingInnerReserve(601, 600, false))
+        assertFalse(FloatingRemovalAnchor.canReleaseFittingInnerReserve(300, 600, true))
+        assertFalse(FloatingRemovalAnchor.canReleaseFittingInnerReserve(0, 600, false))
+    }
+
     @Test
     fun reversedMainCollapseDoesNotCommitUntilRenewedDownwardIntent() {
         val intent = FloatingCollapseIntent()
