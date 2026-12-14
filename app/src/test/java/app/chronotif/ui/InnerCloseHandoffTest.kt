@@ -6,13 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InnerCloseHandoffTest {
-    @Test fun expandedSurfaceKeepsFixedHeightAcrossContentChanges() {
+    @Test fun surfaceKeepsFixedHeightAcrossCompactAndExpandedTransitions() {
         val atMost = android.view.View.MeasureSpec.AT_MOST
         val unspecified = android.view.View.MeasureSpec.UNSPECIFIED
-        assertEquals(720, StableExpandedSurface.height(true, 720, atMost, 1000))
-        assertEquals(720, StableExpandedSurface.height(true, 720, unspecified, 0))
-        assertEquals(600, StableExpandedSurface.height(true, 720, atMost, 600))
-        org.junit.Assert.assertNull(StableExpandedSurface.height(false, 720, atMost, 1000))
+        assertEquals(720, StableExpandedSurface.height(720, atMost, 1000))
+        assertEquals(720, StableExpandedSurface.height(720, unspecified, 0))
+        assertEquals(600, StableExpandedSurface.height(720, atMost, 600))
+        assertEquals(720, StableExpandedSurface.height(720, android.view.View.MeasureSpec.EXACTLY, 720))
     }
 
     @Test fun fullyClippedUpperRowCannotFallDuringInnerClose() {

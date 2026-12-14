@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r25c-stable-expanded-surface"
+                versionNameSuffix = "-custom-stage13x-r25d-fixed-surface-lifetime"
             }
             isMinifyEnabled = true
             isShrinkResources = true
