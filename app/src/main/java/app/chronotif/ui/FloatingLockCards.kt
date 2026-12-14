@@ -645,6 +645,35 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var heldFoldedCard: CardView? = null
         private var heldFoldedIdentity: Pair<String, Any?>? = null
         private var deliberateListScroll = false
+        // A resting finger must not move the outer list through an automatic
+        // focus/rectangle scroll. Release this guard before real swipe routing.
+        private var stationaryCardTouch = false
+        private var stationaryTouchX = 0f
+        private var stationaryTouchY = 0f
+        private var stationaryScrollY = 0
+
+        override fun scrollTo(x: Int, y: Int) {
+            super.scrollTo(x, if (stationaryCardTouch) stationaryScrollY else y)
+        }
+
+        private fun trackStationaryCardTouch(e: MotionEvent) {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    stationaryCardTouch = expanded() && !folding() && !innerDrag.active &&
+                        hitCard(this, e) != null && findReadingBody(this, e) == null && !hitsMedia(e)
+                    stationaryTouchX = e.rawX
+                    stationaryTouchY = e.rawY
+                    stationaryScrollY = scrollY
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (maxOf(abs(e.rawX - stationaryTouchX), abs(e.rawY - stationaryTouchY)) > pileSlop)
+                        stationaryCardTouch = false
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL,
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP ->
+                    stationaryCardTouch = false
+            }
+        }
         private var groupSwipeTarget: CardView? = null
         private var groupSwipeIdentity: Pair<String, Any?>? = null
         private var groupSwipeClaimed = false
@@ -814,7 +843,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             super.onScrollChanged(l, t, oldl, oldt)
             if (expanded() && t != oldt && deliberateListScroll) {
                 postOnAnimation {
-                    if (isAttachedToWindow && expanded() && !folding() && !innerDrag.active) {
+                    if (isAttachedToWindow && expanded() && !folding() && !innerDrag.active &&
+                        deliberateListScroll && !stationaryCardTouch) {
                         (getChildAt(0) as? FloatingPileRows)?.releaseConsumedReserve()
                     }
                 }
@@ -1312,6 +1342,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
 
         override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+            trackStationaryCardTouch(e)
             if (consumeDragTail) {
                 if (e.actionMasked == MotionEvent.ACTION_DOWN) consumeDragTail = false
                 else {
