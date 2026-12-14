@@ -130,6 +130,10 @@ class NotifList(
         }
     }
 
+    // Rendered open app/conversation groups only; a standalone card is not a substack.
+    internal fun hasOpenFloatingSubstack(): Boolean =
+        openGroupRows.isNotEmpty() || fingerGroup != null || replying != null
+
     internal fun beginFloatingGroupDrag(id: String, closing: Boolean = false): Boolean {
         val pile = container as? FloatingPileRows ?: return false
         if (!floatingLock || floatingCollapsed || floatingMotionSuspended || fingerGroup != null ||
