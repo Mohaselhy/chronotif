@@ -202,6 +202,10 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         return FloatingInnerGroupTiming.closeBottomCorrection(shrink, height,
             viewport.height, viewport.scrollY, reserveExtent)
     }
+    // Keep the inner-close hold separate in purpose from a dismissal hold.
+    // Once its bottom-aligned short list is settled, the fixed outer surface
+    // no longer needs the old artificial extent for ordinary scrolling.
+    private var innerCloseReserve = false
     private var topReserve = 0
     private var reserveExtent = 0
     private var savedBottom = 0
@@ -281,6 +285,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         viewport.getLocationOnScreen(location)
         savedBottom = location[1] + viewport.height
         savedScroll = viewport.scrollY
+        innerCloseReserve = false
         heldHeight = height
         pinLowerRows(below)
         requestLayout()
@@ -295,7 +300,10 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         if (heldHeight == 0) {
             // New real rows consume the reserve instead of increasing the window.
             topReserve = (target - naturalHeight).coerceAtLeast(0)
-            if (topReserve == 0) reserveExtent = 0
+            if (topReserve == 0) {
+                reserveExtent = 0
+                innerCloseReserve = false
+            }
         }
         if (target != measuredHeight) setMeasuredDimension(measuredWidth, target)
     }
@@ -354,6 +362,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         // When the folded content still fills the viewport, there is no
         // window resize to avoid. Let the ordinary layout clamp its scroll.
         if (oldHeight - removed >= oldViewportHeight) return
+        innerCloseReserve = true
         reserveExtent = oldHeight
         topReserve = removed
         // A bottom-aligned old list needs no additional scroll. If it was
@@ -361,6 +370,20 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         val target = (oldScroll + removed).coerceIn(0,
             (oldHeight + viewport.paddingTop + viewport.paddingBottom - oldViewportHeight).coerceAtLeast(0))
         settleWindow(viewport, oldBottom, target)
+    }
+
+    // Geometry only: no card IDs, notification content or app names.
+    internal fun scrollGeometry(): String =
+        "natural=$naturalHeight reserve=$topReserve innerReserve=$innerCloseReserve held=$heldHeight guard=${guard != null}"
+
+    private fun releaseSettledInnerReserve(viewport: android.widget.ScrollView): Boolean {
+        if (!innerCloseReserve || topReserve == 0 || heldHeight != 0 || guard != null ||
+            mediaPinOwner != null || naturalHeight > viewport.height || viewport.canScrollVertically(1)) return false
+        // Both old and new short lists share the same screen bottom. At the
+        // native bottom edge, shrinking the child and dropping the offset
+        // changes neither the visible row bottoms nor their relative spacing.
+        releaseConsumedReserve()
+        return !innerCloseReserve
     }
 
     /** Empty top reserve is consumed by natural scrolling, not a reverse animation. */
@@ -373,6 +396,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         val target = if (wrapsAtBottom) 0 else (scroll - topReserve).coerceAtLeast(0)
         viewport.getLocationOnScreen(location)
         val bottom = location[1] + viewport.height
+        innerCloseReserve = false
         topReserve = 0
         reserveExtent = 0
         settleWindow(viewport, bottom, target)
@@ -406,7 +430,13 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
                 // keep interactive rows translated indefinitely.
                 clearLowerPins()
                 clearGuard()
-                true
+                // R24L-style reserve cleanup, adapted to the newer bottom
+                // anchor and fixed surface. Never retain phantom scroll room
+                // after a fitting inner-close layout has safely settled.
+                if (ready && releaseSettledInnerReserve(viewport)) {
+                    viewport.postInvalidateOnAnimation()
+                    false
+                } else true
             }
         }
         guard = listener
@@ -418,6 +448,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     fun cancelRemovalReflow() {
         val relayout = heldHeight != 0 || topReserve != 0
         heldHeight = 0
+        innerCloseReserve = false
         topReserve = 0
         reserveExtent = 0
         clearLowerPins()
