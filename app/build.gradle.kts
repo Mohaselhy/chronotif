@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r24r-app-stack-crash"
+                versionNameSuffix = "-custom-stage13x-r24s-motion-refresh"
             }
             isMinifyEnabled = true
             isShrinkResources = true
