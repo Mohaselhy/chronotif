@@ -204,6 +204,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     }
     private var topReserve = 0
     private var reserveExtent = 0
+    private var innerCloseReserve = false
     private var savedBottom = 0
     private var savedScroll = 0
     private val location = IntArray(2)
@@ -271,6 +272,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
 
     fun beginRemovalReflow(below: List<View>) {
         clearMediaPins()
+        innerCloseReserve = false
         if (heldHeight > 0) {
             pinLowerRows(below)
             return
@@ -295,7 +297,10 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         if (heldHeight == 0) {
             // New real rows consume the reserve instead of increasing the window.
             topReserve = (target - naturalHeight).coerceAtLeast(0)
-            if (topReserve == 0) reserveExtent = 0
+            if (topReserve == 0) {
+                reserveExtent = 0
+                innerCloseReserve = false
+            }
         }
         if (target != measuredHeight) setMeasuredDimension(measuredWidth, target)
     }
@@ -355,6 +360,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         // window resize to avoid. Let the ordinary layout clamp its scroll.
         if (oldHeight - removed >= oldViewportHeight) return
         reserveExtent = oldHeight
+        innerCloseReserve = true
         topReserve = removed
         // A bottom-aligned old list needs no additional scroll. If it was
         // scrolled above its bottom, consume the tail as the group shrinks.
@@ -369,12 +375,16 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         val viewport = parent as? android.widget.ScrollView ?: return
         val scroll = viewport.scrollY
         val wrapsAtBottom = naturalHeight <= viewport.height && !viewport.canScrollVertically(1)
+        // A short expanded pile has no actual content to scroll. Keep its
+        // inner-close reserve until the main pile folds or new rows consume it.
+        if (innerCloseReserve && naturalHeight <= viewport.height) return
         if (scroll < topReserve && !wrapsAtBottom) return
         val target = if (wrapsAtBottom) 0 else (scroll - topReserve).coerceAtLeast(0)
         viewport.getLocationOnScreen(location)
         val bottom = location[1] + viewport.height
         topReserve = 0
         reserveExtent = 0
+        innerCloseReserve = false
         settleWindow(viewport, bottom, target)
     }
 
@@ -415,7 +425,12 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         viewport.requestLayout()
     }
 
-    fun cancelRemovalReflow() {
+    fun cancelRemovalReflow(preserveInnerCloseReserve: Boolean = false) {
+        // Ordinary expanded-list reconciliation must not remove the empty
+        // upper space holding the short pile at its current window height.
+        // There is no stale notification content in this reserve.
+        if (preserveInnerCloseReserve && innerCloseReserve && heldHeight == 0) return
+        innerCloseReserve = false
         val relayout = heldHeight != 0 || topReserve != 0
         heldHeight = 0
         topReserve = 0
