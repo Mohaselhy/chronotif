@@ -995,7 +995,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 if (!expanded() || findReadingBody(this, e) != null || hitsMedia(e)) return false
                 val card = hitCard(this, e) ?: return false
                 if (card.groupToggle() == null || card.swipe.dismissing) return false
-                // Both inner-group gestures are restricted to the center half.
+                // Both inner-group gestures are restricted to the center 40%.
                 // The sides are reserved for ordinary scrolling even on folded groups.
                 if (!centerOfCard(card, e)) return false
                 val tag = (card.parent as? StackView)?.tag as? String
