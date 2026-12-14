@@ -16,6 +16,9 @@ import android.util.TypedValue
 internal object FloatingRemovalAnchor {
     data class Handoff(val topReserve: Int, val scroll: Int)
 
+    fun canReleaseFittingInnerReserve(natural: Int, viewport: Int, canScrollForward: Boolean): Boolean =
+        natural > 0 && viewport > 0 && natural <= viewport && !canScrollForward
+
     // getLocationOnScreen includes the view's current translation.
     fun pinOffset(targetTop: Int, visualTop: Int, translation: Float): Float =
         translation + (targetTop - visualTop)
@@ -378,7 +381,8 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
 
     private fun releaseSettledInnerReserve(viewport: android.widget.ScrollView): Boolean {
         if (!innerCloseReserve || topReserve == 0 || heldHeight != 0 || guard != null ||
-            mediaPinOwner != null || naturalHeight > viewport.height || viewport.canScrollVertically(1)) return false
+            mediaPinOwner != null || !FloatingRemovalAnchor.canReleaseFittingInnerReserve(
+                naturalHeight, viewport.height, viewport.canScrollVertically(1))) return false
         // Both old and new short lists share the same screen bottom. At the
         // native bottom edge, shrinking the child and dropping the offset
         // changes neither the visible row bottoms nor their relative spacing.
