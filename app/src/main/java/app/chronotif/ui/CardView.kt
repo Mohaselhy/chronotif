@@ -752,10 +752,11 @@ class CardView(context: Context, private val cb: CardCallbacks,
         if (!inlineLockDetails) setOnTouchListener(swipe)
     }
 
-    /** A short tap never requests unlock. Preserve existing group-tap priority. */
+    /** A short tap opens a folded group or toggles only this notification's details.
+     * Group collapse remains on its dedicated swipe and header callbacks. */
     private fun toggleFloatingCard() {
         val e = entry ?: return
-        val group = groupCloseOverride ?: tapOverride
+        val group = tapOverride
         if (group != null) group()
         else if (current?.redacted == false) cb.onToggleExpand(e, id)
     }
