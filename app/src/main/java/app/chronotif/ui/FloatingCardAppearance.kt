@@ -215,6 +215,12 @@ internal object FloatingCardAppearance {
     fun shadowAlpha(depth: Int, surfaceAlpha: Int): Float =
         depth.coerceIn(0, 12) / 12f * surfaceAlpha.coerceIn(0, 255) / 255f
 
+    /** A closing card already has compact children, but its outer height is still
+     * animated. Center those children within the compact layout, not the temporary
+     * extra height: otherwise the body drops ahead of the moving card edge. */
+    fun morphContentLayoutHeight(actual: Int, compact: Int, closing: Boolean): Int =
+        if (closing && compact > 0) minOf(actual, compact) else actual
+
     /** Interpolate physical height without overshoot or leaving the safe viewport. */
     fun morphHeight(start: Int, target: Int, cap: Int, fraction: Float): Int {
         val limit = cap.coerceAtLeast(1)
