@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r25y-pile-extension-media-up"
+                versionNameSuffix = "-custom-stage13x-r25z-header-safe-content"
             }
             isMinifyEnabled = true
             isShrinkResources = true
