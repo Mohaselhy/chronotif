@@ -128,7 +128,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
             mainFoldFullHeight, mainFoldCompactHeight, progress)
         // Resize only the live drawing bounds. Keep measured height and
         // child positions unchanged; the existing fold clock owns movement.
-        if (height != next) setBottom(top + next)
+        if (height != next) setBottom(getTop() + next)
         actions.alpha = mainFoldActionAlpha * FloatingCascadeTiming.foldActionAlpha(progress)
         invalidate()
     }
@@ -139,7 +139,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         mainFoldFullHeight = 0
         mainFoldCompactHeight = 0
         actions.alpha = mainFoldActionAlpha
-        if (height != full) setBottom(top + full)
+        if (height != full) setBottom(getTop() + full)
         invalidate()
     }
     private var appliedRadius = -1f
