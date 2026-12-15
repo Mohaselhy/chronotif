@@ -89,6 +89,59 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var style: Style? = null
     private var cardExpanded = false
     private val heightMorph = FloatingHeightMorph(this)
+    private var boundNewSince = Long.MAX_VALUE
+    private var mainFoldFullHeight = 0
+    private var mainFoldCompactHeight = 0
+    private var mainFoldActionAlpha = 1f
+
+    /** Main-pile convergence owns the live front face, without changing the
+     * list's measured extent or reflowing its expanded children. */
+    internal val mainFoldTargetHeight: Int
+        get() = if (mainFoldFullHeight > 0) mainFoldCompactHeight else height
+
+    internal fun prepareMainFoldHeight() {
+        if (!inlineLockDetails || !cardExpanded || mainFoldFullHeight > 0 ||
+            width <= 0 || height <= 0 || replyIndex >= 0) return
+        val e = entry ?: return
+        val c = current ?: return
+        if (c.redacted) return
+        val s = style ?: return
+        // Measure the exact compact face once, using the current live content.
+        // No bitmap, new window or retained notification drawing.
+        val compact = CardView(context, cb, inlineLockDetails = true,
+            expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { false })
+        compact.groupedStackFace = groupedStackFace
+        compact.applyGroupColourSlot(groupColourSlot)
+        compact.bind(e, c, s, false, -1, Ui.Today(), boundNewSince, id, at)
+        compact.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val target = compact.measuredHeight
+        if (target <= 0 || target >= height) return
+        mainFoldFullHeight = height
+        mainFoldCompactHeight = target
+        mainFoldActionAlpha = actions.alpha
+    }
+
+    internal fun applyMainFoldHeight(progress: Float) {
+        if (mainFoldFullHeight <= 0) return
+        val next = FloatingCascadeTiming.foldFaceHeight(
+            mainFoldFullHeight, mainFoldCompactHeight, progress)
+        // Resize only the live drawing bounds. Keep measured height and
+        // child positions unchanged; the existing fold clock owns movement.
+        if (height != next) setBottom(top + next)
+        actions.alpha = mainFoldActionAlpha * FloatingCascadeTiming.foldActionAlpha(progress)
+        invalidate()
+    }
+
+    internal fun clearMainFoldHeight() {
+        if (mainFoldFullHeight <= 0) return
+        val full = measuredHeight.takeIf { it > 0 } ?: mainFoldFullHeight
+        mainFoldFullHeight = 0
+        mainFoldCompactHeight = 0
+        actions.alpha = mainFoldActionAlpha
+        if (height != full) setBottom(top + full)
+        invalidate()
+    }
     private var appliedRadius = -1f
     private var appliedColour = 0
     // Set only by an inner StackView with actual exposed rear layers.
@@ -408,6 +461,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     override fun onDetachedFromWindow() {
         viewTreeObserver.removeOnPreDrawListener(refractionPositionListener)
         if (inlineLockDetails) {
+            clearMainFoldHeight()
             heightMorph.cancel()
             depthEffect?.reset()
         }
@@ -459,7 +513,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
-        if (!inlineLockDetails || !heightMorph.running) {
+        if (!inlineLockDetails || (!heightMorph.running && mainFoldFullHeight <= 0)) {
             super.dispatchDraw(canvas)
             drawSamsungRim(canvas)
             return
@@ -488,6 +542,9 @@ class CardView(context: Context, private val cb: CardCallbacks,
         e: Entry, c: Content, style: Style, expanded: Boolean, replyIndex: Int, today: Ui.Today,
         newSince: Long = Long.MAX_VALUE, id: String = e.key, at: Long = e.alertTime,
     ) {
+        // Rebinds (including privacy changes) always replace the live face.
+        clearMainFoldHeight()
+        boundNewSince = newSince
         val keyChanged = this.id != id
         if (inlineLockDetails) {
             if (!allowHeightMorph() || keyChanged || current?.redacted != c.redacted || c.redacted) heightMorph.cancel()
