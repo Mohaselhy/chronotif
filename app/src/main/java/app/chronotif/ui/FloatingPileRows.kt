@@ -191,11 +191,21 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
                 else -> null
             }
             if (row != null && card != null && card.width > 0 && card.pileRadius > 0f) {
-                val x = row.left + row.translationX + (if (row === card) 0 else card.left)
-                val y = row.top + row.translationY + (if (row === card) 0 else card.top)
-                compactRear.draw(canvas, card, x, y,
-                    y + card.height + compactExtension, FloatingCardAppearance.pileLayers(compactCount),
-                    motionAlpha = card.alpha)
+                // Draw in the same local coordinate system as the live face.
+                // StackView's nested card owns the dismissal translation, tilt
+                // and alpha; a standalone CardView owns the row transform itself.
+                val saved = canvas.save()
+                canvas.translate(row.left.toFloat(), row.top.toFloat())
+                canvas.concat(row.matrix)
+                if (row !== card) {
+                    canvas.translate(card.left.toFloat(), card.top.toFloat())
+                    canvas.concat(card.matrix)
+                }
+                compactRear.draw(canvas, card, 0f, 0f,
+                    (card.height + compactExtension).toFloat(),
+                    FloatingCardAppearance.pileLayers(compactCount),
+                    motionAlpha = if (row === card) card.alpha else row.alpha * card.alpha)
+                canvas.restoreToCount(saved)
             }
         }
         super.dispatchDraw(canvas)

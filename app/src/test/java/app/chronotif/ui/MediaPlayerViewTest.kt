@@ -40,6 +40,16 @@ class MediaPlayerViewTest {
     }
 
     @Test
+    fun upwardMediaPillSwipeRejectsDownAndSidewaysTravel() {
+        assertTrue(MediaRefinements.upwardSwipe(0f, -32f, 32f))
+        assertTrue(MediaRefinements.upwardSwipe(10f, -40f, 32f))
+        assertFalse(MediaRefinements.upwardSwipe(0f, -31f, 32f))
+        assertFalse(MediaRefinements.upwardSwipe(0f, 64f, 32f))
+        assertFalse(MediaRefinements.upwardSwipe(80f, -40f, 32f))
+        assertFalse(MediaRefinements.upwardSwipe(30f, -32f, 32f))
+    }
+
+    @Test
     fun floatingMediaStartsSlimAndExpandsOnlyWithSpace() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         var available = 0

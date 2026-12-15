@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r25x-tapped-group-collapse"
+                versionNameSuffix = "-custom-stage13x-r25y-pile-extension-media-up"
             }
             isMinifyEnabled = true
             isShrinkResources = true

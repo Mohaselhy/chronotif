@@ -702,6 +702,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var mediaDownY = 0f
         private var mediaDownClaimed = false
         private var mediaSideClaimed = false
+        private var mediaUpTarget: MediaPlayerView? = null
+        private var mediaUpX = 0f
+        private var mediaUpY = 0f
+        private var mediaUpClaimed = false
         private var readingGesture = false
         private var readingBody: CardDetailScroll? = null
         private var headerDrag = false
@@ -1345,6 +1349,83 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             return super.performClick()
         }
 
+        /** Claim only an upward gesture that began on the normal media pill.
+         * Existing horizontal capsule swipes and the expanded-player down
+         * gesture retain their original routes. */
+        private fun routeMediaUpSwipe(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    mediaUpClaimed = false
+                    mediaUpTarget = null
+                    val rows = getChildAt(0) as? LinearLayout ?: return false
+                    for (i in 0 until rows.childCount) {
+                        val player = rows.getChildAt(i) as? MediaPlayerView ?: continue
+                        if (player.canStartMediaUpSwipe(e)) {
+                            mediaUpTarget = player
+                            mediaUpX = e.rawX
+                            mediaUpY = e.rawY
+                            break
+                        }
+                    }
+                    return false
+                }
+                MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                    val player = mediaUpTarget ?: run {
+                        val claimed = mediaUpClaimed
+                        if (e.actionMasked == MotionEvent.ACTION_UP) mediaUpClaimed = false
+                        return claimed
+                    }
+                    val dx = e.rawX - mediaUpX
+                    val dy = e.rawY - mediaUpY
+                    val up = e.actionMasked == MotionEvent.ACTION_UP
+                    // Lock out a horizontal or downward start before the
+                    // pill's original action overlay can claim the stream.
+                    if (!mediaUpClaimed && ((abs(dx) > slop && abs(dx) >= abs(dy)) ||
+                            (dy > slop && dy >= abs(dx)))) {
+                        mediaUpTarget = null
+                        return false
+                    }
+                    if (!mediaUpClaimed && player.isAttachedToWindow &&
+                        !player.floatingMediaExpanded &&
+                        MediaRefinements.upwardSwipe(dx, dy,
+                            maxOf(slop, dp(MediaRefinements.MEDIA_UP_CLAIM_DP).toFloat()))) {
+                        val cancel = MotionEvent.obtain(e)
+                        cancel.action = MotionEvent.ACTION_CANCEL
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        mediaUpClaimed = true
+                        collapsedTouch = false
+                        single = false
+                        mediaCancelled = true
+                        clearDepthPress()
+                        cancelSwipe()
+                    }
+                    if (mediaUpClaimed) {
+                        if (up) {
+                            mediaUpTarget = null
+                            mediaUpClaimed = false
+                            if (player.isAttachedToWindow &&
+                                LockPolicy.allowsFloatingCards(context) &&
+                                MediaRefinements.upwardSwipe(dx, dy,
+                                    maxOf(slop, dp(MediaRefinements.MEDIA_UP_COMMIT_DP).toFloat())))
+                                player.expandFromMediaSwipe()
+                        }
+                        return true
+                    }
+                    if (up) mediaUpTarget = null
+                }
+                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
+                    val claimed = mediaUpClaimed
+                    mediaUpTarget = null
+                    // If the child already lost its stream, consume the tail.
+                    mediaUpClaimed = claimed && e.actionMasked != MotionEvent.ACTION_CANCEL
+                    return claimed
+                }
+            }
+            if (e.actionMasked == MotionEvent.ACTION_UP) mediaUpClaimed = false
+            return mediaUpClaimed
+        }
+
         private fun routeMediaDownSwipe(e: MotionEvent): Boolean {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -1468,6 +1549,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             }
             if (routeInnerDrag(e)) return true
             if (folding()) return true
+            if (routeMediaUpSwipe(e)) return true
             if (routeMediaDownSwipe(e)) return true
             // A folded card is the opener: intercept only its bounded window, not the keyguard.
             if (e.actionMasked == MotionEvent.ACTION_DOWN) {

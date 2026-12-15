@@ -263,6 +263,12 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     fun hitsPill(x: Float, y: Float): Boolean =
         hit(viewFor(mode), x, y) || (incoming != null && hit(viewFor(origin), x, y))
 
+    /** Only the ordinary active-media face accepts vertical expansion.
+     * Never steal a gesture from the Video or Clear all overlay. */
+    fun hitsExpandableMediaPill(x: Float, y: Float): Boolean =
+        media != null && !expandedMedia && mode == Mode.NORMAL && incoming == null &&
+            !committing && settling == null && hit(face, x, y)
+
     private fun cancelChild(e: MotionEvent) {
         val cancel = MotionEvent.obtain(e)
         cancel.action = MotionEvent.ACTION_CANCEL

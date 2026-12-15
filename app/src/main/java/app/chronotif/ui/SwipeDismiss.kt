@@ -154,6 +154,7 @@ class SwipeDismiss(
             v.translationX = 0f
             v.alpha = 1f
             if (floatingMotion) v.rotationY = 0f
+            onMotionFrame?.invoke()
         }
         dragging = false
         resisting = false
