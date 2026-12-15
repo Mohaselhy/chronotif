@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r26b-unified-closing-text"
+                versionNameSuffix = "-custom-stage13x-r26c-body-horizontal-handoff"
             }
             isMinifyEnabled = true
             isShrinkResources = true
