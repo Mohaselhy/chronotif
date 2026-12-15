@@ -260,6 +260,9 @@ internal class FloatingStackTransition(private val view: View,
             if (child.visibility != View.VISIBLE || child.height <= 0) continue
             foldRows[child] = FoldRow(child.tag, screenY(child), child.alpha, child.translationZ)
         }
+        // Only the surviving expanded standalone face changes height. Other
+        // cards, media, and group layers keep their approved convergence.
+        (foldFront as? CardView)?.prepareMainFoldHeight()
     }
 
     // Closing is no longer a scroll or a shrinking child viewport. Converge
@@ -275,7 +278,12 @@ internal class FloatingStackTransition(private val view: View,
                 (it is CardView || it is StackView || FloatingRunningSection.isSectionRow(it.tag)) &&
                 foldRows.getValue(it).top + it.height > top && foldRows.getValue(it).top < bottom }
         val frontFace = front?.let(::cardFace)
-        val faceHeight = frontFace?.height ?: 0
+        val resizingFace = (front as? CardView)?.takeIf { it === foldFront }
+        // Derive the destination from the compact face, but clamp each
+        // interpolated position with the height actually drawn this frame.
+        // The bottom edge and the downward movement now share one progress.
+        val faceHeight = resizingFace?.mainFoldTargetHeight ?: frontFace?.height ?: 0
+        resizingFace?.applyMainFoldHeight(p)
         val targetTop = FloatingCascadeTiming.foldFaceTop(top, bottom, faceHeight, compactFrontLowerGap)
         for (i in 0 until rows.childCount) {
             val child = rows.getChildAt(i)
@@ -305,6 +313,7 @@ internal class FloatingStackTransition(private val view: View,
     }
 
     private fun clearFoldRows() {
+        (foldFront as? CardView)?.clearMainFoldHeight()
         for ((child, state) in foldRows) if (child.tag == state.tag) {
             child.translationY = 0f
             child.alpha = state.alpha
@@ -686,6 +695,11 @@ internal object FloatingCascadeTiming {
     // never target a scroll offset that puts its bottom beyond the viewport.
     fun mainRelease(acceptedMove: Boolean, acceptedUp: Boolean, opening: Boolean): Boolean =
         acceptedUp || (!opening && acceptedMove)
+
+    fun foldFaceHeight(expanded: Int, compact: Int, progress: Float): Int =
+        FloatingCardAppearance.morphHeight(expanded, compact, expanded.coerceAtLeast(1), progress)
+
+    fun foldActionAlpha(progress: Float): Float = 1f - progress.coerceIn(0f, 1f)
 
     fun foldFaceTop(top: Float, bottom: Float, height: Int, lowerGap: Int): Float =
         (bottom - height - lowerGap.coerceAtLeast(0)).coerceAtLeast(top)
