@@ -16,12 +16,15 @@ internal class FloatingHeightMorph(private val view: View,
     private var limit = 0
     private var lastHeight = 0
     private var animator: ValueAnimator? = null
+    private var generation = 0
+    private var finishBeforeLayout = false
     val running: Boolean get() = from != null
 
-    fun begin(): Boolean {
+    fun begin(finishBeforeLayout: Boolean = false): Boolean {
         cancel()
         if (!view.isAttachedToWindow || !view.isLaidOut || view.height <= 0 ||
             !ValueAnimator.areAnimatorsEnabled()) return false
+        this.finishBeforeLayout = finishBeforeLayout
         from = view.height
         fraction = 0f
         view.requestLayout()
@@ -54,7 +57,7 @@ internal class FloatingHeightMorph(private val view: View,
             }
             a.addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
-                    if (animator === a) complete()
+                    if (animator === a) complete(immediate = finishBeforeLayout)
                 }
             })
             view.postOnAnimation {
@@ -67,17 +70,23 @@ internal class FloatingHeightMorph(private val view: View,
         return lastHeight
     }
 
-    private fun complete() {
+    private fun complete(immediate: Boolean = false) {
         cancel()
+        val token = generation
+        // At the terminal animator frame swap content before the next layout.
+        // If completion is discovered inside onMeasure, defer the callback.
+        if (immediate && view.isAttachedToWindow) finished()
         view.postOnAnimation {
-            if (!running && view.isAttachedToWindow) {
+            if (token == generation && !running && view.isAttachedToWindow) {
+                if (!immediate) finished()
                 view.requestLayout()
-                finished()
             }
         }
     }
 
     fun cancel() {
+        generation++
+        finishBeforeLayout = false
         val old = animator
         animator = null
         from = null

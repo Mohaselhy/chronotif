@@ -88,7 +88,23 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var at = 0L
     private var style: Style? = null
     private var cardExpanded = false
-    private val heightMorph = FloatingHeightMorph(this)
+    private var pendingCompactBind: (() -> Unit)? = null
+    private var compactCloseHeight = 0
+    private val heightMorph = FloatingHeightMorph(this, finished = { finishCompactClose() })
+
+    private fun finishCompactClose() {
+        val applyCompact = pendingCompactBind ?: return
+        pendingCompactBind = null
+        compactCloseHeight = 0
+        applyCompact()
+        requestLayout()
+    }
+
+    private fun discardCompactClose() {
+        pendingCompactBind = null
+        compactCloseHeight = 0
+        heightMorph.cancel()
+    }
     private var appliedRadius = -1f
     private var appliedColour = 0
     // Set only by an inner StackView with actual exposed rear layers.
@@ -343,7 +359,11 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
     internal fun setDepthPressed(pressed: Boolean) { depthEffect?.pressed(pressed) }
     internal fun cancelHeightMorph() {
-        if (heightMorph.running) { heightMorph.cancel(); requestLayout() }
+        if (heightMorph.running || pendingCompactBind != null) {
+            heightMorph.cancel()
+            finishCompactClose()
+            requestLayout()
+        }
     }
 
     private fun cardFont(base: Float): Float =
@@ -409,6 +429,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         viewTreeObserver.removeOnPreDrawListener(refractionPositionListener)
         if (inlineLockDetails) {
             heightMorph.cancel()
+            finishCompactClose()
             depthEffect?.reset()
         }
         super.onDetachedFromWindow()
@@ -453,13 +474,20 @@ class CardView(context: Context, private val cb: CardCallbacks,
                 maxOf(natural, expandedCardMaxHeight, height)
                 else View.MeasureSpec.getSize(heightMeasureSpec)
             if (mode != View.MeasureSpec.EXACTLY)
-                setMeasuredDimension(measuredWidth, heightMorph.height(natural, cap))
-            else heightMorph.cancel()
+                setMeasuredDimension(measuredWidth, heightMorph.height(
+                    if (pendingCompactBind != null) compactCloseHeight else natural, cap))
+            else {
+                heightMorph.cancel()
+                val pending = pendingCompactBind
+                if (pending != null) post {
+                    if (pendingCompactBind === pending) finishCompactClose()
+                }
+            }
         }
     }
 
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
-        if (!inlineLockDetails || !heightMorph.running) {
+        if (!inlineLockDetails || (!heightMorph.running && pendingCompactBind == null)) {
             super.dispatchDraw(canvas)
             drawSamsungRim(canvas)
             return
@@ -489,10 +517,49 @@ class CardView(context: Context, private val cb: CardCallbacks,
         newSince: Long = Long.MAX_VALUE, id: String = e.key, at: Long = e.alertTime,
     ) {
         val keyChanged = this.id != id
+        // A later bind (including any privacy, ranking or content change) always
+        // wins over a pending visual close. Never replay an old binding.
+        val interrupted = pendingCompactBind != null
+        if (interrupted) discardCompactClose()
+        val morphAllowed = inlineLockDetails && allowHeightMorph() && !keyChanged &&
+            current?.redacted == false && !c.redacted
+        if (!interrupted && morphAllowed && cardExpanded && !expanded &&
+            !heightMorph.running && entry === e && this.replyIndex < 0 &&
+            details.visibility == VISIBLE && (detailBody.visibility == VISIBLE || lines.visibility == VISIBLE) &&
+            width > 0 && height > 0 && isAttachedToWindow && isLaidOut &&
+            android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            // Measure the final compact layout offscreen, without a bitmap or
+            // retained drawing. The existing expanded children remain live
+            // and are progressively clipped by the same shrinking card edge.
+            val preview = CardView(context, cb, inlineLockDetails = true,
+                expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { false })
+            preview.groupedStackFace = groupedStackFace
+            preview.applyGroupColourSlot(groupColourSlot)
+            preview.bind(e, c, style, false, replyIndex, today, newSince, id, at)
+            preview.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            val target = preview.measuredHeight
+            if (FloatingCardAppearance.liveCloseHeight(height, target) &&
+                heightMorph.begin(finishBeforeLayout = true)) {
+                compactCloseHeight = target
+                pendingCompactBind = {
+                    bindContent(e, c, style, false, replyIndex, today, newSince, id, at)
+                }
+                return
+            }
+        }
         if (inlineLockDetails) {
-            if (!allowHeightMorph() || keyChanged || current?.redacted != c.redacted || c.redacted) heightMorph.cancel()
+            if (!morphAllowed || interrupted) heightMorph.cancel()
             else if (cardExpanded != expanded) heightMorph.begin()
         }
+        bindContent(e, c, style, expanded, replyIndex, today, newSince, id, at)
+    }
+
+    private fun bindContent(
+        e: Entry, c: Content, style: Style, expanded: Boolean, replyIndex: Int, today: Ui.Today,
+        newSince: Long, id: String, at: Long,
+    ) {
+        val keyChanged = this.id != id
         entry = e
         this.id = id
         this.at = at
