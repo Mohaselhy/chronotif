@@ -163,6 +163,23 @@ class CardView(context: Context, private val cb: CardCallbacks,
         return y
     }
 
+    /** Physical leading edge of a laid-out line, not the view's left edge.
+     * Arabic and other RTL paragraphs anchor to their right edge even when
+     * the surrounding card uses an LTR layout. */
+    private fun localBodyLeadingX(view: android.widget.TextView, rtl: Boolean): Float? {
+        val layout = view.layout ?: return null
+        if (layout.lineCount == 0 || view.width <= 0) return null
+        var x = view.compoundPaddingLeft.toFloat() +
+            if (rtl) layout.getLineRight(0) else layout.getLineLeft(0)
+        var child: View = view
+        while (child !== this) {
+            val parent = child.parent as? View ?: return null
+            x += child.left + child.translationX - parent.scrollX
+            child = parent
+        }
+        return x
+    }
+
     private inner class ClosingTextMotion(compact: CardView) {
         private val label = ClosingTextPart(app)
         private val header = ClosingTextPart(floatingHeader)
@@ -188,6 +205,22 @@ class CardView(context: Context, private val cb: CardCallbacks,
         private val bodyEndHeight = compactPreview?.height ?: 0
         private val timeDelta = compact.time.top - time.top
         private val arrowDelta = compact.chevron.top - chevron.top
+        private val originalBodyX = detailBody.translationX
+        // Only match a real expanded body to its compact text preview. Do
+        // not shift pictures, inbox rows, progress indicators or buttons.
+        private val bodyXDelta = if (hasBody && detailBody.visibility == VISIBLE &&
+            compact.body.visibility == VISIBLE) {
+            val expandedLayout = detailBody.layout
+            val compactLayout = compact.body.layout
+            if (expandedLayout != null && compactLayout != null &&
+                expandedLayout.lineCount > 0 && compactLayout.lineCount > 0 &&
+                expandedLayout.getParagraphDirection(0) == compactLayout.getParagraphDirection(0)) {
+                val rtl = expandedLayout.getParagraphDirection(0) < 0
+                val start = localBodyLeadingX(detailBody, rtl)
+                val end = compact.localBodyLeadingX(compact.body, rtl)
+                if (start != null && end != null) end - start else 0f
+            } else 0f
+        } else 0f
 
         fun apply(progress: Float) {
             val p = progress.coerceIn(0f, 1f)
@@ -207,6 +240,11 @@ class CardView(context: Context, private val cb: CardCallbacks,
                 label.clipHeight(kotlin.math.round(minOf(labelHeight * (1f - p), gap)).toInt())
             }
             if (hasBody) {
+                // Use the existing closing fraction, with the physical
+                // paragraph edge captured from the final compact layout.
+                // No horizontal offset is applied during any opening.
+                detailBody.translationX = originalBodyX +
+                    FloatingCardAppearance.closingTextPosition(0f, bodyXDelta, p)
                 val bodyY = FloatingCardAppearance.closingBodyTop(
                     bodyStart, bodyEnd, y + visibleHeader, p)
                 // Move the entire details container, not its scroll offset.
@@ -226,6 +264,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
             arrow.restore()
             detailRow.restore()
             detailClip.restore()
+            detailBody.translationX = originalBodyX
         }
     }
 
