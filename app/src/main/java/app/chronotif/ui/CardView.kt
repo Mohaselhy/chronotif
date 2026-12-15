@@ -91,10 +91,12 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var at = 0L
     private var style: Style? = null
     private var cardExpanded = false
-    private val heightMorph = FloatingHeightMorph(this, revealFrame = { fraction, travel ->
-        if (fraction == null) resetIndividualContentMotion()
-        else applyIndividualContentMotion(fraction, travel)
-    })
+    private val heightMorph = FloatingHeightMorph(this).apply {
+        revealFrame = { fraction, travel ->
+            if (fraction == null) resetIndividualContentMotion()
+            else applyIndividualContentMotion(fraction, travel)
+        }
+    }
 
     // Only the individual height clocks own these child properties. The
     // header stays readable and the text retains its real size/scroll state.
