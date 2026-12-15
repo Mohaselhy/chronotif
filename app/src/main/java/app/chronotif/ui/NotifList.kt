@@ -226,6 +226,26 @@ class NotifList(
         if (anchor == null || anchor.parent !== container ||
             !host.animateTappedGroupClose(id, anchor)) fallback()
     }
+    /** Header/Show less and the release-only fallback use the same existing
+     * group convergence as a front-card tap, when the live group is ready.
+     * Ordinary panels and active replies retain their original close path. */
+    private fun closeGroupWithLiveMotion(id: String, fallback: () -> Unit) {
+        if (floatingLock && !floatingCollapsed) {
+            val anchor = openGroupRows[id].orEmpty().asSequence()
+                .mapNotNull { views[it]?.takeIf { row -> row.parent === container && row.isShown } }
+                .mapNotNull { row ->
+                    when (row) {
+                        is CardView -> row
+                        is StackView -> row.card
+                        else -> null
+                    }
+                }
+                .firstOrNull { it.height > 0 && it.isAttachedToWindow }
+            if (anchor != null && host.animateTappedGroupClose(id, anchor)) return
+        }
+        fallback()
+    }
+
     private val pendingDismiss = HashSet<String>()
     private var replying: Pair<String, Int>? = null
     private var runningRevealed = false
@@ -935,11 +955,13 @@ class NotifList(
             val groupStart = rows.size
             rows += stackHeader("sh:$stackId", Apps.label(ctx, top.e.pkg), stack.any { it.canClear },
                 close = {
-                    host.animateStackChange {
-                        openStacks -= stackId
-                        if (replyingHere) replying = null
-                        render()
-                        source.noticed(CardSource.Noticed.STACK_CLOSED)
+                    closeGroupWithLiveMotion(stackId) {
+                        host.animateStackChange {
+                            openStacks -= stackId
+                            if (replyingHere) replying = null
+                            render()
+                            source.noticed(CardSource.Noticed.STACK_CLOSED)
+                        }
                     }
                 }) {
                 openStacks -= stackId
@@ -960,7 +982,7 @@ class NotifList(
                         source.noticed(CardSource.Noticed.STACK_CLOSED)
                     }
                 }
-                registerGroupSwipe(groupIds, stackId, swipeClose)
+                registerGroupSwipe(groupIds, stackId) { closeGroupWithLiveMotion(stackId, swipeClose) }
                 rows.drop(first).firstOrNull { it.id.startsWith("c:") || it.id.startsWith("m:") }?.let { row ->
                     if (topGroupIds[row.id] == stackId) topGroupClosers.putIfAbsent(row.id, {
                         closeTappedGroup(stackId, row.id, swipeClose)
@@ -1029,7 +1051,8 @@ class NotifList(
                         source.noticed(CardSource.Noticed.STACK_CLOSED)
                     }
                 }
-                rows += stackHeader("sh:$stackId", c.title, canClear, close) {
+                rows += stackHeader("sh:$stackId", c.title, canClear,
+                    { closeGroupWithLiveMotion(stackId, close) }) {
                     openStacks -= stackId
                     clear()
                 }
@@ -1041,7 +1064,7 @@ class NotifList(
                 if (fingerGroup == stackId) fingerGroupIds = groupIds
                 if (floatingLock && !floatingCollapsed && !replyingHere) {
                     openGroupRows[stackId] = groupIds
-                    registerGroupSwipe(groupIds, stackId, close)
+                    registerGroupSwipe(groupIds, stackId) { closeGroupWithLiveMotion(stackId, close) }
                     rows.getOrNull(first)?.let {
                         topGroupClosers[it.id] = { closeTappedGroup(stackId, it.id, close) }
                     }
