@@ -377,4 +377,17 @@ class FloatingCardAppearanceTest {
         org.junit.Assert.assertEquals(compact, heights.last())
         org.junit.Assert.assertTrue(heights.zipWithNext().all { (a, b) -> a > b })
     }
+    @org.junit.Test
+    fun individualContentMotionIsReversibleAndBounded() {
+        val frames = (0..20).map { frame ->
+            FloatingCardAppearance.individualContentOffset(384, 12, 32, frame / 20f)
+        }
+        org.junit.Assert.assertEquals(-32f, frames.first(), .001f)
+        org.junit.Assert.assertEquals(0f, frames.last(), .001f)
+        org.junit.Assert.assertTrue(frames.zipWithNext().all { (a, b) -> a < b })
+        org.junit.Assert.assertEquals(-12f,
+            FloatingCardAppearance.individualContentOffset(0, 12, 32, 0f), .001f)
+        org.junit.Assert.assertEquals(-16f,
+            FloatingCardAppearance.individualContentOffset(384, 12, 32, .5f), .001f)
+    }
 }
