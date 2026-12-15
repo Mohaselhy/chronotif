@@ -215,6 +215,9 @@ internal object FloatingCardAppearance {
     fun shadowAlpha(depth: Int, surfaceAlpha: Int): Float =
         depth.coerceIn(0, 12) / 12f * surfaceAlpha.coerceIn(0, 255) / 255f
 
+    /** Only a real shrink can retain the live expanded body for the close. */
+    fun liveCloseHeight(start: Int, target: Int): Boolean = target > 0 && target < start
+
     /** Interpolate physical height without overshoot or leaving the safe viewport. */
     fun morphHeight(start: Int, target: Int, cap: Int, fraction: Float): Int {
         val limit = cap.coerceAtLeast(1)
