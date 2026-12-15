@@ -423,4 +423,19 @@ class FloatingCardAppearanceTest {
         org.junit.Assert.assertTrue(body.zipWithNext().all { (a,b) -> a >= b })
     }
 
+    @org.junit.Test
+    fun closingBodyHorizontalOffsetSupportsBothParagraphDirections() {
+        for (delta in listOf(-10f, -6f, 0f, 6f, 10f)) {
+            val offsets = (0..100).map {
+                FloatingCardAppearance.closingTextPosition(0f, delta, it / 100f)
+            }
+            org.junit.Assert.assertEquals(0f, offsets.first(), .001f)
+            org.junit.Assert.assertEquals(delta, offsets.last(), .001f)
+            org.junit.Assert.assertTrue(offsets.all { it in minOf(0f, delta)..maxOf(0f, delta) })
+            org.junit.Assert.assertTrue(offsets.zipWithNext().all { (a,b) ->
+                if (delta < 0f) a >= b else a <= b
+            })
+        }
+    }
+
 }
