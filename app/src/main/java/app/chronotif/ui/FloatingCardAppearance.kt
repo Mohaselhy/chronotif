@@ -225,6 +225,15 @@ internal object FloatingCardAppearance {
         return distance * (1f - visible.coerceIn(0f, 1f))
     }
 
+    /** Closing-only interpolation between the real expanded and compact
+     * content positions. No overshoot, and reverse drags use the same path. */
+    fun closingTextPosition(start: Float, target: Float, progress: Float): Float =
+        start + (target - start) * progress.coerceIn(0f, 1f)
+
+    /** The body cannot travel through the still-visible header. */
+    fun closingBodyTop(start: Float, target: Float, headerBottom: Float, progress: Float): Float =
+        maxOf(headerBottom, closingTextPosition(start, target, progress))
+
     /** Interpolate physical height without overshoot or leaving the safe viewport. */
     fun morphHeight(start: Int, target: Int, cap: Int, fraction: Float): Int {
         val limit = cap.coerceAtLeast(1)
