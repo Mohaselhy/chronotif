@@ -66,6 +66,7 @@ class NotifList(
         /** Explicit tap on a live substack front; the floating host can use
          * its existing interactive group convergence without a touch drag. */
         fun animateTappedGroupClose(id: String, anchor: CardView): Boolean = false
+        fun animateTappedGroupOpen(id: String, anchor: CardView, detailId: String?): Boolean = false
         /**
          * As [guarded], for an [action] that finishes later, such as a copy before a share sheet:
          * the host stays up until the action says it's finished, and closes if it launched something.
@@ -141,6 +142,7 @@ class NotifList(
     private val openStacks = HashSet<String>()
     private var fingerGroup: String? = null
     private var fingerGroupClosing = false
+    private var fingerGroupAddedDetail: String? = null
     private var fingerGroupIds: List<String> = emptyList()
     private val openGroupRows = HashMap<String, List<String>>()
     private val topGroupIds = HashMap<String, String>()
@@ -166,7 +168,7 @@ class NotifList(
     internal fun hasOpenFloatingSubstack(): Boolean =
         openGroupRows.isNotEmpty() || fingerGroup != null || replying != null
 
-    internal fun beginFloatingGroupDrag(id: String, closing: Boolean = false): Boolean {
+    internal fun beginFloatingGroupDrag(id: String, closing: Boolean = false, detailId: String? = null): Boolean {
         val pile = container as? FloatingPileRows ?: return false
         if (!floatingLock || floatingCollapsed || floatingMotionSuspended || fingerGroup != null ||
             pile.removalReflowHeld || pile.atomicRemovalPending) return false
@@ -180,11 +182,13 @@ class NotifList(
         suspendFloatingMotion(true)
         fingerGroup = id
         fingerGroupClosing = closing
+        fingerGroupAddedDetail = null
         if (closing) {
             // Closing uses the existing live rows; do not resize on claim.
             fingerGroupIds = openGroupRows[id].orEmpty()
         } else {
             openStacks += id
+            if (detailId != null && expanded.add(detailId)) fingerGroupAddedDetail = detailId
             render()
         }
         if (fingerGroupIds.isEmpty()) {
@@ -203,6 +207,8 @@ class NotifList(
     internal fun finishFloatingGroupDrag(id: String, commit: Boolean) {
         if (fingerGroup != id) return
         val closing = fingerGroupClosing
+        val addedDetail = fingerGroupAddedDetail
+        fingerGroupAddedDetail = null
         fingerGroup = null
         fingerGroupClosing = false
         fingerGroupIds = emptyList()
@@ -210,6 +216,7 @@ class NotifList(
             // Already open: completed opening or cancelled closing.
         } else {
             openStacks -= id
+            if (!closing) addedDetail?.let { expanded.remove(it) }
             // Complete the folded-list handoff in this UI pass, rather than
             // displaying a partially reconciled set of rows on the next frame.
             atomicInnerClose = closing && commit
@@ -1001,7 +1008,11 @@ class NotifList(
             v as StackView
             v.bind(stack.size, compactPile = floatingLock && floatingCollapsed)
             v.card.showCount(0)
-            v.card.tapOverride = {
+            v.card.tapOverride = openGroup@ {
+                val detailId = if (!top.c.redacted)
+                    top.msgs?.singleOrNull()?.let { "${top.e.key}#${it.id}" } ?: top.e.key else null
+                if (floatingLock && !floatingCollapsed &&
+                    host.animateTappedGroupOpen(stackId, v.card, detailId)) return@openGroup
                 // Capture the actual old face before the host changes layout.
                 val compactHeight = v.card.height.takeIf { it > 0 } ?: v.card.measuredHeight
                 val compactIconTop = v.card.openingIconTop()
@@ -1081,7 +1092,10 @@ class NotifList(
                 v as StackView
                 v.bind(msgs.size, compactPile = floatingLock && floatingCollapsed)
                 v.card.showCount(msgs.size)
-                v.card.tapOverride = {
+                v.card.tapOverride = openGroup@ {
+                    val detailId = if (!c.redacted) "${e.key}#${latest.id}" else null
+                    if (floatingLock && !floatingCollapsed &&
+                        host.animateTappedGroupOpen(stackId, v.card, detailId)) return@openGroup
                     val compactHeight = v.card.height.takeIf { it > 0 } ?: v.card.measuredHeight
                 val compactIconTop = v.card.openingIconTop()
                 val compactShapeRadius = v.card.openingShapeRadius()
