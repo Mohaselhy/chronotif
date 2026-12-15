@@ -422,6 +422,15 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         return started
     }
 
+    override fun animateTappedGroupClose(id: String, anchor: CardView): Boolean {
+        if (!allowed()) { hideAll(); return true }
+        val v = panel ?: return false
+        // Do not restart the accepted main or inner transition on a second tap.
+        if (folding) return true
+        if (!expanded || mediaPopup != null) return false
+        return v.animateTappedGroupClose(id, anchor)
+    }
+
     override fun animateStackChange(change: () -> Unit) = animateStackChange(null, change)
 
     private fun animateStackChange(opening: Boolean?, change: () -> Unit) {
@@ -643,6 +652,15 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         finishGroup: (String, Boolean) -> Unit,
         private val hasOpenSubstack: () -> Boolean) : UnboundedHeightScrollView(ctx) {
         private val innerDrag = FloatingInnerGroupDrag(this, beginGroup, groupRows, finishGroup)
+
+        fun animateTappedGroupClose(id: String, anchor: CardView): Boolean {
+            if (innerDrag.active) return true
+            // Same live rows, same height previews, same atomic handoff
+            // as an upward swipe. Only the input is a tap rather than a drag.
+            if (!innerDrag.start(id, anchor, closing = true)) return false
+            innerDrag.release(true)
+            return true
+        }
         private var groupOpenId: String? = null
         private var groupCloseEnabled = false
         private var groupDirection = 0
