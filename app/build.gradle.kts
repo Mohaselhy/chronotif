@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r26a-closing-header-slot"
+                versionNameSuffix = "-custom-stage13x-r26b-unified-closing-text"
             }
             isMinifyEnabled = true
             isShrinkResources = true
