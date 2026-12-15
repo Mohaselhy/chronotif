@@ -405,7 +405,12 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
     internal fun canStartMediaDownSwipe(event: MotionEvent): Boolean =
         floatingLock && mediaExpanded && !mediaClosing && !(revealAnimator != null) && !swipe.inMotion &&
             allowMediaMorph() && hitsFloatingMedia(event.rawX, event.rawY) &&
-            !hitsMediaView(controls, event) && !hitsMediaView(seekRow, event)
+            !hitsMediaView(seekRow, event)
+
+    // Preserve the original horizontal paging area: only a deliberate
+    // vertical collapse may start over the transport-control row.
+    internal fun canStartMediaSideSwipe(event: MotionEvent): Boolean =
+        canStartMediaDownSwipe(event) && !hitsMediaView(controls, event)
 
     private fun hitsMediaView(view: android.view.View, event: MotionEvent): Boolean {
         if (!view.isShown || view.width <= 0 || view.height <= 0) return false
@@ -1201,8 +1206,8 @@ internal object MediaRefinements {
         abs(dx) >= threshold && abs(dx) > abs(dy) * 1.5f
 
     const val MEDIA_SIDE_COMMIT_DP = 48
-    const val MEDIA_DOWN_COMMIT_DP = 64
-    const val MEDIA_DOWN_CLAIM_DP = 32
+    const val MEDIA_DOWN_COMMIT_DP = 36
+    const val MEDIA_DOWN_CLAIM_DP = 20
     const val MEDIA_UP_CLAIM_DP = 24
     const val MEDIA_UP_COMMIT_DP = 32
 
