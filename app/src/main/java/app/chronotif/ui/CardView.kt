@@ -525,7 +525,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
             current?.redacted == false && !c.redacted
         if (!interrupted && morphAllowed && cardExpanded && !expanded &&
             !heightMorph.running && entry === e && this.replyIndex < 0 &&
-            details.visibility == VISIBLE && detailBody.visibility == VISIBLE &&
+            details.visibility == VISIBLE && (detailBody.visibility == VISIBLE || lines.visibility == VISIBLE) &&
             width > 0 && height > 0 && isAttachedToWindow && isLaidOut &&
             android.animation.ValueAnimator.areAnimatorsEnabled()) {
             // Measure the final compact layout offscreen, without a bitmap or
@@ -539,7 +539,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
             preview.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             val target = preview.measuredHeight
-            if (FloatingCardAppearance.liveCloseHeight(height, target) && heightMorph.begin()) {
+            if (FloatingCardAppearance.liveCloseHeight(height, target) &&
+                heightMorph.begin(finishBeforeLayout = true)) {
                 compactCloseHeight = target
                 pendingCompactBind = {
                     bindContent(e, c, style, false, replyIndex, today, newSince, id, at)
