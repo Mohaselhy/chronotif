@@ -438,4 +438,18 @@ class FloatingCardAppearanceTest {
         }
     }
 
+    @org.junit.Test
+    fun closingIconTracksCompactPositionInEitherVerticalDirection() {
+        for ((start, end) in listOf(12f to 32f, 42f to 14f, 20f to 20f)) {
+            val frames = (0..100).map {
+                FloatingCardAppearance.closingTextPosition(start, end, it / 100f)
+            }
+            org.junit.Assert.assertEquals(start, frames.first(), .001f)
+            org.junit.Assert.assertEquals(end, frames.last(), .001f)
+            org.junit.Assert.assertTrue(frames.zipWithNext().all { (a,b) ->
+                if (end < start) a >= b else a <= b
+            })
+        }
+    }
+
 }
