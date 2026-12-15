@@ -314,4 +314,27 @@ class FloatingCardAppearanceTest {
         org.junit.Assert.assertEquals(listOf("c:a", "m:b", "cs:c", "as:d", "c:e"),
             FloatingGroupDisclosure.swipeMembers(listOf("sh:x", "c:a", "m:b", "cs:c", "as:d", "c:e", "mp:active", "pile:media-gap")))
     }
+    @org.junit.Test
+    fun longMainFoldFaceShrinksAndFadesActionsOnSameClock() {
+        val full = 480
+        val compact = 104
+        val bottom = 800f
+        val destination = FloatingCascadeTiming.foldFaceTop(0f, bottom, compact, 20)
+        val heights = (0..20).map { frame ->
+            val p = frame / 20f
+            val h = FloatingCascadeTiming.foldFaceHeight(full, compact, p)
+            val y = FloatingCascadeTiming.foldRowTop(220f, destination, bottom, h, p)
+            org.junit.Assert.assertTrue(y + h <= bottom + .01f)
+            org.junit.Assert.assertEquals(1f - p, FloatingCascadeTiming.foldActionAlpha(p), .001f)
+            h
+        }
+        org.junit.Assert.assertEquals(full, heights.first())
+        org.junit.Assert.assertEquals(compact, heights.last())
+        org.junit.Assert.assertTrue(heights.zipWithNext().all { (a, b) -> a > b })
+        org.junit.Assert.assertEquals(destination,
+            FloatingCascadeTiming.foldRowTop(220f, destination, bottom, compact, 1f), .001f)
+        // Reversal uses the same clock and restores the original live height.
+        org.junit.Assert.assertEquals(full, FloatingCascadeTiming.foldFaceHeight(full, compact, 0f))
+        org.junit.Assert.assertEquals(1f, FloatingCascadeTiming.foldActionAlpha(0f), .001f)
+    }
 }
