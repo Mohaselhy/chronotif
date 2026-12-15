@@ -91,7 +91,38 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var at = 0L
     private var style: Style? = null
     private var cardExpanded = false
-    private val heightMorph = FloatingHeightMorph(this)
+    private val heightMorph = FloatingHeightMorph(this, revealFrame = { fraction, travel ->
+        if (fraction == null) resetIndividualContentMotion()
+        else applyIndividualContentMotion(fraction, travel)
+    })
+
+    // Only the individual height clocks own these child properties. The
+    // header stays readable and the text retains its real size/scroll state.
+    private data class ContentMotion(val detailAlpha: Float, val detailY: Float,
+        val actionAlpha: Float, val actionY: Float)
+    private var individualContentMotion: ContentMotion? = null
+
+    private fun applyIndividualContentMotion(visible: Float, travel: Int) {
+        val baseline = individualContentMotion ?: ContentMotion(
+            details.alpha, details.translationY, actions.alpha, actions.translationY
+        ).also { individualContentMotion = it }
+        val p = visible.coerceIn(0f, 1f)
+        val offset = FloatingCardAppearance.individualContentOffset(
+            travel, dp(12), dp(32), p)
+        details.translationY = baseline.detailY + offset
+        details.alpha = baseline.detailAlpha * p
+        actions.translationY = baseline.actionY + offset
+        actions.alpha = baseline.actionAlpha * p
+    }
+
+    private fun resetIndividualContentMotion() {
+        val baseline = individualContentMotion ?: return
+        individualContentMotion = null
+        details.alpha = baseline.detailAlpha
+        details.translationY = baseline.detailY
+        actions.alpha = baseline.actionAlpha
+        actions.translationY = baseline.actionY
+    }
 
     // Independent, explicitly armed tap-close. Neither group-fold clock nor
     // R25T opening is changed. The live children stay in their full layout
@@ -137,7 +168,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         clock.addUpdateListener {
             if (tapClose === state) {
                 state.fraction = it.animatedValue as Float
-                actions.alpha = state.actionAlpha * FloatingCascadeTiming.foldActionAlpha(state.fraction)
+                applyIndividualContentMotion(1f - state.fraction, state.start - state.target)
                 requestLayout()
                 invalidate()
             }
@@ -156,6 +187,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         tapCloseArmed = false
         val state = tapClose ?: return null
         tapClose = null
+        resetIndividualContentMotion()
         actions.alpha = state.actionAlpha
         state.animator?.cancel()
         return state
@@ -485,8 +517,10 @@ class CardView(context: Context, private val cb: CardCallbacks,
      * live, non-redacted expanded card. No changes to swipe-fold previews. */
     internal fun beginTappedReveal(start: Int) {
         if (inlineLockDetails && cardExpanded && current?.redacted == false &&
-            replyIndex < 0 && isAttachedToWindow && start > 0) {
-            heightMorph.beginOpening(start)
+            replyIndex < 0 && start > 0) {
+            // Arm before the new row's first measure, even when attachment
+            // is deferred. This explicit handoff is not a generic rebind.
+            heightMorph.beginOpening(start, seeded = true)
         }
     }
 
@@ -674,7 +708,11 @@ class CardView(context: Context, private val cb: CardCallbacks,
         clearMainFoldHeight()
         boundNewSince = newSince
         if (inlineLockDetails) {
-            if (finishingTapClose || interruptedTapClose || !allowHeightMorph() ||
+            val keepSeededReveal = heightMorph.seededOpening && !keyChanged &&
+                entry === e && cardExpanded && expanded && replyIndex < 0 &&
+                current?.redacted == false && !c.redacted
+            if (finishingTapClose || interruptedTapClose ||
+                (!allowHeightMorph() && !keepSeededReveal) ||
                 keyChanged || current?.redacted != c.redacted || c.redacted) heightMorph.cancel()
             else if (cardExpanded != expanded) {
                 if (expanded && isAttachedToWindow && isLaidOut)
