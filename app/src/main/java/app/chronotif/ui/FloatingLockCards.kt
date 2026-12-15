@@ -39,7 +39,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private val wm = service.getSystemService(WindowManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private var panel: CardScroll? = null
-    private var stackWindow: FrameLayout? = null
+    private var stackWindow: StableStackWindow? = null
     private var list: NotifList? = null
     private var ownUiClear = true
     private var observing = false
@@ -401,6 +401,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         val cards = list ?: return false
         val g = activeGeometry ?: return false
         folding = true
+        stackWindow?.restoreFullTouchRegion()
         foldIdleSince = android.os.SystemClock.uptimeMillis()
         foldTarget = null
         cards.suspendFloatingMotion(true)
@@ -446,6 +447,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         if (folding) { change(); return }
         if (mediaPopup != null) closeMediaPopup(false)
         folding = true
+        stackWindow?.restoreFullTouchRegion()
         foldIdleSince = android.os.SystemClock.uptimeMillis()
         foldTarget = opening
         cards.suspendFloatingMotion(true)
@@ -497,6 +499,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 .firstOrNull { it is CardView || it is StackView || it.tag == "p:running" }?.tag
         } else null
         expanded = value
+        if (value) stackWindow?.restoreFullTouchRegion()
         cards.resetUi()
         cards.floatingCollapsed = !value
         if (value && !openFront) cards.renderOpeningFloatingPile() else cards.render()
@@ -1768,14 +1771,16 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             super.onDetachedFromWindow()
         }
 
-        private fun syncTouchRegion() {
+        fun restoreFullTouchRegion() = syncTouchRegion(forceFull = true)
+
+        private fun syncTouchRegion(forceFull: Boolean = false) {
             if (Build.VERSION.SDK_INT < 33 || width <= 0 || height <= 0) return
             val surface = rootSurfaceControl ?: return
-            val viewport = getChildAt(0) ?: return
+            val viewport = getChildAt(0)
             // Leave all expanded/transition touch ownership exactly as it was.
             // A gesture already delivered to the window keeps its normal
             // Android touch stream; no dispatch or gesture synthesis changes.
-            val bounds = if (compactTouchOnly() && viewport.isShown &&
+            val compactBounds = if (!forceFull && compactTouchOnly() && viewport != null && viewport.isShown &&
                 viewport.width > 0 && viewport.height > 0) {
                 getLocationInWindow(windowLocation)
                 viewport.getLocationInWindow(viewportLocation)
@@ -1784,17 +1789,19 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     viewportLocation[1] - windowLocation[1],
                     viewport.width, viewport.height)
             } else null
-            if (touchBoundsApplied && bounds == appliedTouchBounds) return
-            // Null restores the platform's default full-window touch area.
-            // Never substitute an empty region for missing live geometry.
+            // Always send an explicit rectangle, including on expansion.
+            // Resetting to null may leave the previous compact insets active
+            // on some devices. Never rely on that reset to recover input.
+            val bounds = StableExpandedSurface.touchBounds(width, height, compactBounds)
+            if (!forceFull && touchBoundsApplied && bounds == appliedTouchBounds) return
             try {
-                surface.setTouchableRegion(bounds?.let { Region(it) })
+                surface.setTouchableRegion(Region(bounds))
                 appliedTouchBounds = bounds
                 touchBoundsApplied = true
             } catch (_: RuntimeException) {
                 // Unsupported vendor behavior must not break the visual
                 // overlay or block drawing. Keep the original touch mode.
-                runCatching { surface.setTouchableRegion(null) }
+                runCatching { surface.setTouchableRegion(Region(0, 0, width, height)) }
                 touchBoundsApplied = false
                 appliedTouchBounds = null
             }
@@ -1822,6 +1829,11 @@ internal object FloatingMainFoldGate {
 
 /** A full safe-height surface independent of compact/expanded/gesture state. */
 internal object StableExpandedSurface {
+    /** An expanded, transitioning or unresolved viewport must have the
+     * complete original input area. Always use explicit non-null bounds. */
+    fun touchBounds(windowWidth: Int, windowHeight: Int, compact: Rect?): Rect =
+        compact?.let { Rect(it) } ?: Rect(0, 0, windowWidth, windowHeight)
+
     /** Clip a measured viewport to the unchanged window, or retain the
      * original input region when live geometry is unavailable. */
     fun compactTouchBounds(windowWidth: Int, windowHeight: Int,
