@@ -9,8 +9,8 @@ import android.view.animation.PathInterpolator
 
 /** Animate measured height, not translation or scale. Content remains at natural text size. */
 internal class FloatingHeightMorph(private val view: View,
-    private val durationMs: () -> Long = { 180L }, private val finished: () -> Unit = {},
-    private val revealFrame: (Float?, Int) -> Unit = { _, _ -> }) {
+    private val durationMs: () -> Long = { 180L }, private val finished: () -> Unit = {}) {
+    var revealFrame: (Float?, Int) -> Unit = { _, _ -> }
     private var from: Int? = null
     private var fraction = 0f
     private var target = 0
