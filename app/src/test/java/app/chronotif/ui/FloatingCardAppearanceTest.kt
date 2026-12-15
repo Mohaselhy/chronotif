@@ -501,4 +501,16 @@ class FloatingCardAppearanceTest {
         assertEquals(10f, FloatingCardAppearance.morphRadius(start, end, .5f, 320, 20), .001f)
     }
 
+    @Test fun groupOpeningFaceAndHeaderShareReversibleProgress() {
+        val frames = (0..100).map {
+            val p = it / 100f
+            FloatingCardAppearance.morphHeight(72, 248, 248, p)
+        }
+        assertEquals(72, frames.first())
+        assertEquals(160, frames[50])
+        assertEquals(248, frames.last())
+        assertTrue(frames.zipWithNext().all { (a, b) -> b >= a && b - a <= 2 })
+        assertEquals(116, FloatingCardAppearance.morphHeight(72, 248, 248, .25f))
+    }
+
 }
