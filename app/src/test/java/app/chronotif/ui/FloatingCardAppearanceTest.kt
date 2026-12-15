@@ -398,4 +398,29 @@ class FloatingCardAppearanceTest {
             }
         }
     }
+    @org.junit.Test
+    fun closingTextMovesDirectlyToCompactPositionsAndReverses() {
+        for ((start, end) in listOf(52f to 18f, 118f to 48f, 24f to 32f)) {
+            val frames = (0..100).map {
+                FloatingCardAppearance.closingTextPosition(start, end, it / 100f)
+            }
+            org.junit.Assert.assertEquals(start, frames.first(), .001f)
+            org.junit.Assert.assertEquals(end, frames.last(), .001f)
+            org.junit.Assert.assertTrue(frames.all { it in minOf(start, end)..maxOf(start, end) })
+            org.junit.Assert.assertTrue(frames.zipWithNext().all { (a,b) ->
+                if (start >= end) a >= b else a <= b
+            })
+        }
+        val body = (0..100).map {
+            val p = it / 100f
+            val headerBottom = FloatingCardAppearance.closingTextPosition(90f, 35f, p)
+            FloatingCardAppearance.closingBodyTop(100f, 40f, headerBottom, p).also { y ->
+                org.junit.Assert.assertTrue(y >= headerBottom)
+            }
+        }
+        org.junit.Assert.assertEquals(100f, body.first(), .001f)
+        org.junit.Assert.assertEquals(40f, body.last(), .001f)
+        org.junit.Assert.assertTrue(body.zipWithNext().all { (a,b) -> a >= b })
+    }
+
 }

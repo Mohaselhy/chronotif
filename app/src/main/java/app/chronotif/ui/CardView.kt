@@ -104,14 +104,17 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val actionAlpha: Float, val actionY: Float)
     private var individualContentMotion: ContentMotion? = null
 
-    private fun applyIndividualContentMotion(visible: Float, travel: Int) {
+    private fun applyIndividualContentMotion(visible: Float, travel: Int, moveDetails: Boolean = true) {
+        // Opening retains its original R25Z motion. A group/main fold owns
+        // the live text only after it has actually started closing.
+        if (mainFoldTextMotion != null) return
         val baseline = individualContentMotion ?: ContentMotion(
             details.alpha, details.translationY, actions.alpha, actions.translationY
         ).also { individualContentMotion = it }
         val p = visible.coerceIn(0f, 1f)
         val offset = FloatingCardAppearance.individualContentOffset(
             travel, dp(12), dp(32), p)
-        details.translationY = baseline.detailY + offset
+        details.translationY = baseline.detailY + if (moveDetails) offset else 0f
         // Keep live text at its original opacity; only its position and clipping animate.
         details.alpha = baseline.detailAlpha
         actions.translationY = baseline.actionY + offset
@@ -130,9 +133,104 @@ class CardView(context: Context, private val cb: CardCallbacks,
     // Independent, explicitly armed tap-close. Neither group-fold clock nor
     // R25T opening is changed. The live children stay in their full layout
     // until the measured card and the surrounding rows finish shrinking.
-    private data class ClosingHeaderSlot(val height: Int, val margin: Int, val originalHeight: Int)
+    // Capture only live child geometry, not a bitmap or a second displayed
+    // notification. The detached compact card already used for the height
+    // target supplies its exact laid-out header and preview positions.
+    private class ClosingTextPart(val view: View) {
+        val originalY = view.translationY
+        val originalClip = view.clipBounds
+        fun clipHeight(height: Int) {
+            val bounds = android.graphics.Rect(0, 0, view.width, height.coerceIn(0, view.height))
+            originalClip?.let {
+                if (!bounds.intersect(it)) bounds.setEmpty()
+            }
+            view.clipBounds = bounds
+        }
+        fun restore() {
+            view.translationY = originalY
+            view.clipBounds = originalClip
+        }
+    }
+
+    private fun localTextTop(view: View): Float {
+        var y = 0f
+        var child = view
+        while (child !== this) {
+            val parent = child.parent as? View ?: break
+            y += child.top - parent.scrollY
+            child = parent
+        }
+        return y
+    }
+
+    private inner class ClosingTextMotion(compact: CardView) {
+        private val label = ClosingTextPart(app)
+        private val header = ClosingTextPart(floatingHeader)
+        private val timestamp = ClosingTextPart(time)
+        private val arrow = ClosingTextPart(chevron)
+        private val detailRow = ClosingTextPart(more)
+        private val detailClip = ClosingTextPart(details)
+        private val headerStart = localTextTop(floatingHeader) + header.originalY
+        private val headerEnd = compact.localTextTop(compact.floatingHeader)
+        private val headerHeight = floatingHeader.height
+        private val headerEndHeight = compact.floatingHeader.height
+        private val labelHeight = app.height
+        private val hasBody = details.visibility == VISIBLE && more.visibility == VISIBLE
+        private val compactPreview = when {
+            compact.body.visibility == VISIBLE -> compact.body
+            compact.details.visibility == VISIBLE -> compact.details
+            else -> null
+        }
+        private val bodyStart = localTextTop(details) + detailRow.originalY + detailClip.originalY
+        private val bodyEnd = compactPreview?.let { compact.localTextTop(it) }
+            ?: (headerEnd + headerEndHeight)
+        private val bodyHeight = details.height
+        private val bodyEndHeight = compactPreview?.height ?: 0
+        private val timeDelta = compact.time.top - time.top
+        private val arrowDelta = compact.chevron.top - chevron.top
+
+        fun apply(progress: Float) {
+            val p = progress.coerceIn(0f, 1f)
+            val y = FloatingCardAppearance.closingTextPosition(headerStart, headerEnd, p)
+            val visibleHeader = FloatingCardAppearance.closingTextPosition(
+                headerHeight.toFloat(), headerEndHeight.toFloat(), p)
+                .coerceIn(0f, headerHeight.toFloat())
+            header.view.translationY = y - localTextTop(floatingHeader)
+            header.clipHeight(kotlin.math.round(visibleHeader).toInt())
+            // Multiline titles can shrink to a single line. Keep the timestamp
+            // and arrow moving with their compact row rather than cutting them
+            // off at their original expanded vertical-center positions.
+            timestamp.view.translationY = timestamp.originalY + timeDelta * p
+            arrow.view.translationY = arrow.originalY + arrowDelta * p
+            if (app.visibility == VISIBLE) {
+                val gap = (y - localTextTop(app) - label.originalY).coerceAtLeast(0f)
+                label.clipHeight(kotlin.math.round(minOf(labelHeight * (1f - p), gap)).toInt())
+            }
+            if (hasBody) {
+                val bodyY = FloatingCardAppearance.closingBodyTop(
+                    bodyStart, bodyEnd, y + visibleHeader, p)
+                // Move the entire details container, not its scroll offset.
+                // This prevents clipping by the old parent bounds and keeps
+                // title and body on the same closing progress clock.
+                detailRow.view.translationY = bodyY - localTextTop(details) - detailClip.originalY
+                detailClip.clipHeight(kotlin.math.round(
+                    FloatingCardAppearance.closingTextPosition(
+                        bodyHeight.toFloat(), bodyEndHeight.toFloat(), p)).toInt())
+            }
+        }
+
+        fun restore() {
+            label.restore()
+            header.restore()
+            timestamp.restore()
+            arrow.restore()
+            detailRow.restore()
+            detailClip.restore()
+        }
+    }
+
     private class TapClose(val start: Int, val target: Int, val actionAlpha: Float,
-        val headerSlot: ClosingHeaderSlot?, val applyCompact: () -> Unit) {
+        val textMotion: ClosingTextMotion, val applyCompact: () -> Unit) {
         var fraction = 0f
         var liveHeight = start
         var animator: ValueAnimator? = null
@@ -140,27 +238,6 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var tapCloseArmed = false
     private var tapClose: TapClose? = null
     private var finishingTapClose = false
-
-    // Only an explicitly armed individual close owns the expanded app-label
-    // slot. Contract its real layout height, not the text's opacity or scale.
-    // The sender/time row and the rest of the content reflow with the slot.
-    private fun setClosingHeaderSlot(height: Int, margin: Int) {
-        val lp = app.layoutParams as LayoutParams
-        if (lp.height == height && lp.bottomMargin == margin) return
-        lp.height = height
-        lp.bottomMargin = margin
-        app.forceLayout()
-        (app.parent as? View)?.forceLayout()
-        top.forceLayout()
-    }
-
-    private fun updateClosingHeaderSlot(state: TapClose) {
-        val slot = state.headerSlot ?: return
-        val remaining = 1f - state.fraction.coerceIn(0f, 1f)
-        setClosingHeaderSlot(
-            (slot.height * remaining + .5f).toInt(),
-            (slot.margin * remaining + .5f).toInt())
-    }
 
     internal fun armIndividualTapClose(e: Entry, cardId: String) {
         if (inlineLockDetails && entry?.key == e.key && id == cardId && cardExpanded)
@@ -179,13 +256,10 @@ class CardView(context: Context, private val cb: CardCallbacks,
         compact.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         val target = compact.measuredHeight
-        if (target <= 0 || target >= height) return false
+        if (target <= 0 || target > height) return false
         heightMorph.cancel()
-        val slot = if (app.visibility == VISIBLE && app.height > 0) {
-            val lp = app.layoutParams as LayoutParams
-            ClosingHeaderSlot(app.height, lp.bottomMargin, lp.height)
-        } else null
-        val state = TapClose(height, target, actions.alpha, slot) {
+        compact.layout(0, 0, compact.measuredWidth, target)
+        val state = TapClose(height, target, actions.alpha, ClosingTextMotion(compact)) {
             bind(e, c, s, false, -1, today, newSince, cardId, time)
         }
         tapClose = state
@@ -197,7 +271,11 @@ class CardView(context: Context, private val cb: CardCallbacks,
         clock.addUpdateListener {
             if (tapClose === state) {
                 state.fraction = it.animatedValue as Float
-                applyIndividualContentMotion(1f - state.fraction, state.start - state.target)
+                // Preserve button motion/fade, but never move the text down
+                // and then reset it upward at the terminal compact bind.
+                applyIndividualContentMotion(1f - state.fraction, state.start - state.target,
+                    moveDetails = false)
+                state.textMotion.apply(state.fraction)
                 requestLayout()
                 invalidate()
             }
@@ -216,9 +294,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         tapCloseArmed = false
         val state = tapClose ?: return null
         tapClose = null
-        // Restore the natural app-label parameters before any terminal bind,
-        // interruption, or subsequent opening. No temporary size can leak.
-        state.headerSlot?.let { setClosingHeaderSlot(it.originalHeight, it.margin) }
+        state.textMotion.restore()
         resetIndividualContentMotion()
         actions.alpha = state.actionAlpha
         state.animator?.cancel()
@@ -243,6 +319,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var mainFoldFullHeight = 0
     private var mainFoldCompactHeight = 0
     private var mainFoldActionAlpha = 1f
+    private var mainFoldTextMotion: ClosingTextMotion? = null
 
     /** Main-pile convergence owns the live front face, without changing the
      * list's measured extent or reflowing its expanded children. */
@@ -266,7 +343,10 @@ class CardView(context: Context, private val cb: CardCallbacks,
         compact.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         val target = compact.measuredHeight
-        if (target <= 0 || target >= height) return
+        if (target <= 0 || target > height) return
+        compact.layout(0, 0, compact.measuredWidth, target)
+        resetIndividualContentMotion()
+        mainFoldTextMotion = ClosingTextMotion(compact)
         mainFoldFullHeight = height
         mainFoldCompactHeight = target
         mainFoldActionAlpha = actions.alpha
@@ -280,6 +360,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         // child positions unchanged; the existing fold clock owns movement.
         if (height != next) setBottom(getTop() + next)
         actions.alpha = mainFoldActionAlpha * FloatingCascadeTiming.foldActionAlpha(progress)
+        mainFoldTextMotion?.apply(progress)
         invalidate()
     }
 
@@ -288,6 +369,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val full = measuredHeight.takeIf { it > 0 } ?: mainFoldFullHeight
         mainFoldFullHeight = 0
         mainFoldCompactHeight = 0
+        mainFoldTextMotion?.restore()
+        mainFoldTextMotion = null
         actions.alpha = mainFoldActionAlpha
         if (height != full) setBottom(getTop() + full)
         invalidate()
@@ -639,7 +722,6 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        tapClose?.let(::updateClosingHeaderSlot)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (inlineLockDetails && Prefs.floatingCardShape == 2) {
             val tall = FloatingCardAppearance.tallContent(cardExpanded,
@@ -697,6 +779,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val closingTap = tapClose
         super.onLayout(changed, l, t, r,
             if (closingTap != null) t + closingTap.liveHeight else b)
+        closingTap?.let { it.textMotion.apply(it.fraction) }
     }
 
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
