@@ -26,6 +26,9 @@ internal class FloatingInnerGroupDrag(
     private class Drag(val id: String, val anchor: Float, val old: Map<View, Original>,
         val closing: Boolean, val viewportTop: Float) {
         val touched = LinkedHashMap<View, MotionRow>()
+        // Only live cards in this closing group can own a height preview.
+        // Capture once, after measuring the original full group geometry.
+        val closingFaces = LinkedHashSet<CardView>()
         var distance = 0f
         var fraction = 0f
         var extent = 0f
@@ -122,6 +125,13 @@ internal class FloatingInnerGroupDrag(
                 d.closedFaceHeight = collapsed
                 d.closeLead = header?.let { extent(it).toFloat() } ?: 0f
                 d.extent = d.closeShrink.coerceAtLeast(1f)
+                // Reuse R25R's live face morph. Compact members are a no-op.
+                // Do not subtract this visual shrink from closeShrink again:
+                // the full original row heights already include it.
+                for (card in group.filterIsInstance<CardView>()) {
+                    card.prepareMainFoldHeight()
+                    d.closingFaces.add(card)
+                }
             }
         }
         if (!d.settling) d.fraction = FloatingInnerGroupTiming.progress(d.distance, d.extent)
@@ -164,6 +174,13 @@ internal class FloatingInnerGroupDrag(
         val rows = viewport.getChildAt(0) as? FloatingPileRows ?: return
         val p = d.fraction.coerceIn(0f, 1f)
         val groupSet = group.toHashSet()
+        // The expanded body, button opacity and existing row convergence
+        // share exactly this progress, including reverse drags and settling.
+        for (card in d.closingFaces) {
+            if (card in groupSet && card.parent === rows && card.isShown)
+                card.applyMainFoldHeight(p)
+            else card.clearMainFoldHeight()
+        }
         val last = group.maxOfOrNull { rows.indexOfChild(it) } ?: return
         val header = group.firstOrNull { it.tag == "sh:${d.id}" }
         val headerIndex = header?.let { rows.indexOfChild(it) } ?: -1
@@ -280,6 +297,10 @@ internal class FloatingInnerGroupDrag(
     }
 
     private fun restoreRows(d: Drag) {
+        // Restore only after the existing atomic folded-list reconciliation.
+        // Cancellation and detach also restore original live bounds and alpha.
+        for (card in d.closingFaces) card.clearMainFoldHeight()
+        d.closingFaces.clear()
         for ((child, state) in d.touched) {
             child.translationY = 0f
             child.alpha = state.baselineAlpha
