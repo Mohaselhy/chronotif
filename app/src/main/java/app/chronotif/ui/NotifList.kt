@@ -970,12 +970,14 @@ class NotifList(
             v.bind(stack.size, compactPile = floatingLock && floatingCollapsed)
             v.card.showCount(0)
             v.card.tapOverride = {
+                // Capture the actual old face before the host changes layout.
+                val compactHeight = v.card.height.takeIf { it > 0 } ?: v.card.measuredHeight
                 host.animateStackChange {
                     openStacks += stackId
                     if (floatingLock && !top.c.redacted) {
                         expanded += top.msgs?.singleOrNull()?.let { "${top.e.key}#${it.id}" } ?: top.e.key
                     }
-                    renderTappedGroup(stackId, v.card.height)
+                    renderTappedGroup(stackId, compactHeight)
                     source.noticed(CardSource.Noticed.STACK_OPENED)
                 }
             }
@@ -1045,10 +1047,11 @@ class NotifList(
                 v.bind(msgs.size, compactPile = floatingLock && floatingCollapsed)
                 v.card.showCount(msgs.size)
                 v.card.tapOverride = {
+                    val compactHeight = v.card.height.takeIf { it > 0 } ?: v.card.measuredHeight
                     host.animateStackChange {
                         openStacks += stackId
                         if (floatingLock && !c.redacted) expanded += "${e.key}#${latest.id}"
-                        renderTappedGroup(stackId, v.card.height)
+                        renderTappedGroup(stackId, compactHeight)
                         source.noticed(CardSource.Noticed.STACK_OPENED)
                     }
                 }
