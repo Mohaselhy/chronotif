@@ -181,6 +181,9 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     private inner class ClosingTextMotion(compact: CardView) {
+        private val icon = ClosingTextPart(iconBox)
+        private val iconStart = localTextTop(iconBox) + icon.originalY
+        private val iconEnd = compact.localTextTop(compact.iconBox)
         private val label = ClosingTextPart(app)
         private val header = ClosingTextPart(floatingHeader)
         private val timestamp = ClosingTextPart(time)
@@ -224,6 +227,10 @@ class CardView(context: Context, private val cb: CardCallbacks,
 
         fun apply(progress: Float) {
             val p = progress.coerceIn(0f, 1f)
+            // The icon is centered in the expanded header. Match its actual
+            // compact position continuously, including multiline previews.
+            icon.view.translationY = FloatingCardAppearance.closingTextPosition(
+                iconStart, iconEnd, p) - localTextTop(iconBox)
             val y = FloatingCardAppearance.closingTextPosition(headerStart, headerEnd, p)
             val visibleHeader = FloatingCardAppearance.closingTextPosition(
                 headerHeight.toFloat(), headerEndHeight.toFloat(), p)
@@ -258,6 +265,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         }
 
         fun restore() {
+            icon.restore()
             label.restore()
             header.restore()
             timestamp.restore()

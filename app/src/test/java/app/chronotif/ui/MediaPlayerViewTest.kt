@@ -135,7 +135,10 @@ class MediaPlayerViewTest {
         assertFalse(MediaRefinements.downwardSwipe(40f, 30f, 20f))
         assertFalse(MediaRefinements.downwardSwipe(0f, -40f, 20f))
         assertFalse(MediaRefinements.downwardSwipe(0f, 10f, 20f))
-        assertFalse(MediaRefinements.downwardSwipe(0f, 40f, MediaRefinements.MEDIA_DOWN_COMMIT_DP.toFloat()))
+        assertFalse(MediaRefinements.downwardSwipe(0f, 30f, MediaRefinements.MEDIA_DOWN_COMMIT_DP.toFloat()))
+        assertTrue(MediaRefinements.downwardSwipe(0f, 40f, MediaRefinements.MEDIA_DOWN_COMMIT_DP.toFloat()))
+        assertTrue(MediaRefinements.downwardSwipe(3f, 22f, MediaRefinements.MEDIA_DOWN_CLAIM_DP.toFloat()))
+        assertFalse(MediaRefinements.downwardSwipe(22f, 22f, MediaRefinements.MEDIA_DOWN_CLAIM_DP.toFloat()))
         assertTrue(MediaRefinements.downwardSwipe(8f, 70f, MediaRefinements.MEDIA_DOWN_COMMIT_DP.toFloat()))
         assertFalse(MediaRefinements.downwardSwipe(50f, 70f, MediaRefinements.MEDIA_DOWN_COMMIT_DP.toFloat()))
     }
