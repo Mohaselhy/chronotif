@@ -1128,7 +1128,15 @@ class NotifList(
         val wasOpen = expanded.remove(id) or (id.startsWith("${e.key}#") && expanded.remove(e.key))
         if (floatingLock) floatingMotion?.stop()
         if (!wasOpen) expanded += id
-        else if (replying?.first == id || replying?.first == e.key) replying = null
+        else {
+            if (floatingLock && !floatingMotionSuspended) {
+                // Only the individual toggle callback arms this close. Group
+                // taps and swipes have their own existing animation paths.
+                for (i in 0 until container.childCount)
+                    (container.getChildAt(i) as? CardView)?.armIndividualTapClose(e, id)
+            }
+            if (replying?.first == id || replying?.first == e.key) replying = null
+        }
         render()
     }
 
