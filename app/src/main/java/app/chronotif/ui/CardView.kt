@@ -421,6 +421,35 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     private var boundNewSince = Long.MAX_VALUE
+    private var groupOpeningFullHeight = 0
+
+    // Inner disclosure measures the real expanded list once. Reveal only the
+    // front face's drawing bounds on the group's shared finger/tap clock.
+    // Keep the original live child geometry, so no second layout animation
+    // competes with the header or surrounding rows.
+    internal fun applyGroupOpeningHeight(start: Int, progress: Float) {
+        if (!inlineLockDetails || heightMorph.running || mainFoldFullHeight > 0 ||
+            tapClose != null || start <= 0 || measuredHeight <= 0) return
+        val full = measuredHeight
+        val initial = minOf(start, full)
+        if (initial >= full) return
+        groupOpeningFullHeight = full
+        val p = progress.coerceIn(0f, 1f)
+        val next = FloatingCardAppearance.morphHeight(initial, full, full, p)
+        if (height != next) setBottom(top + next)
+        if (cardExpanded) applyIndividualContentMotion(p, full - initial)
+        invalidate()
+    }
+
+    internal fun clearGroupOpeningHeight() {
+        if (groupOpeningFullHeight <= 0) return
+        val full = measuredHeight.takeIf { it > 0 } ?: groupOpeningFullHeight
+        groupOpeningFullHeight = 0
+        resetIndividualContentMotion()
+        if (height != full) setBottom(top + full)
+        invalidate()
+    }
+
     private var mainFoldFullHeight = 0
     private var mainFoldCompactHeight = 0
     private var mainFoldActionAlpha = 1f
@@ -520,7 +549,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         if (!inlineLockDetails || start == null || heightMorph.running ||
             mainFoldFullHeight > 0 || tapClose != null || width <= 0 || height <= 0) return
         if (shapeMotion?.owner != 1)
-            beginShapeMotion(1, start, naturalShapeRadius(width, height))
+            beginShapeMotion(1, start, naturalShapeRadius(width, measuredHeight.takeIf { it > 0 } ?: height))
         advanceShapeMotion(1, progress)
     }
 
@@ -877,6 +906,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
             finishIndividualTapClose()
             tapCloseArmed = false
             clearMainFoldHeight()
+            clearGroupOpeningHeight()
             heightMorph.cancel()
             resetOpeningIcon()
             clearShapeMotion()
@@ -955,7 +985,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
-        if (!inlineLockDetails || (!heightMorph.running && mainFoldFullHeight <= 0 && tapClose == null)) {
+        if (!inlineLockDetails || (!heightMorph.running && mainFoldFullHeight <= 0 && groupOpeningFullHeight <= 0 && tapClose == null)) {
             super.dispatchDraw(canvas)
             drawSamsungRim(canvas)
             return
