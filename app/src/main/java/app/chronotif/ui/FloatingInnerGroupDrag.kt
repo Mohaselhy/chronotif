@@ -24,7 +24,8 @@ internal class FloatingInnerGroupDrag(
     private data class Original(val top: Float, val height: Int, val alpha: Float, val z: Float)
     private data class MotionRow(val baselineAlpha: Float, val baselineZ: Float)
     private class Drag(val id: String, val anchor: Float, val old: Map<View, Original>,
-        val closing: Boolean, val viewportTop: Float) {
+        val closing: Boolean, val viewportTop: Float, val openingIconTop: Float?) {
+        var openingFace: CardView? = null
         val touched = LinkedHashMap<View, MotionRow>()
         // Only live cards in this closing group can own a height preview.
         // Capture once, after measuring the original full group geometry.
@@ -74,7 +75,8 @@ internal class FloatingInnerGroupDrag(
         val old = (0 until rows.childCount).map { rows.getChildAt(it) }
             .filter { it.isShown && it.height > 0 }
             .associateWith { Original(top(it), it.height, it.alpha, it.translationZ) }
-        val d = Drag(id, top(anchor), old, closing, top(viewport) + viewport.paddingTop)
+        val d = Drag(id, top(anchor), old, closing, top(viewport) + viewport.paddingTop,
+            if (closing) null else anchor.openingIconTop())
         drag = d
         observer = viewport.viewTreeObserver.also { it.addOnPreDrawListener(preDraw) }
         if (!open(id, closing)) {
@@ -140,6 +142,16 @@ internal class FloatingInnerGroupDrag(
             return
         }
         val p = d.fraction.coerceIn(0f, 1f)
+        val iconFace = when (front) {
+            is CardView -> front
+            is StackView -> front.card
+            else -> null
+        }
+        if (d.openingFace !== iconFace) {
+            d.openingFace?.clearStackOpeningIcon()
+            d.openingFace = iconFace
+        }
+        iconFace?.applyStackOpeningIcon(d.openingIconTop, p)
         var member = 0
         for (child in positions) {
             // The media capsule/window must not be translated or faded by
@@ -299,6 +311,8 @@ internal class FloatingInnerGroupDrag(
     private fun restoreRows(d: Drag) {
         // Restore only after the existing atomic folded-list reconciliation.
         // Cancellation and detach also restore original live bounds and alpha.
+        d.openingFace?.clearStackOpeningIcon()
+        d.openingFace = null
         for (card in d.closingFaces) card.clearMainFoldHeight()
         d.closingFaces.clear()
         for ((child, state) in d.touched) {
