@@ -38,6 +38,13 @@ class GlassDrawable(
 
     constructor(glass: Appearance.Glass, radius: Float, rimWidth: Float) : this(glass, FloatArray(8) { radius }, rimWidth)
 
+    internal fun updateUniformRadius(radius: Float) {
+        if (radii.all { it == radius }) return
+        radii.fill(radius)
+        if (!bounds.isEmpty) onBoundsChange(bounds)
+        invalidateSelf()
+    }
+
     override fun onBoundsChange(bounds: Rect) {
         val r = RectF(bounds)
         shape.reset()

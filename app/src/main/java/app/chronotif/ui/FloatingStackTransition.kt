@@ -30,19 +30,23 @@ internal class FloatingStackTransition(private val view: View,
     private var collapseAnimator: ValueAnimator? = null
     private var compactFrontTag: Any? = null
     private var compactIconTop: Float? = null
+    private var compactShapeRadius: Float? = null
     private var openingIconFace: CardView? = null
 
     private fun moveOpeningIcon(row: View?, progress: Float) {
         val face = row?.let(::cardFace) as? CardView
         if (openingIconFace !== face) {
             openingIconFace?.clearStackOpeningIcon()
+            openingIconFace?.clearStackOpeningShape()
             openingIconFace = face
         }
         face?.applyStackOpeningIcon(compactIconTop, progress)
+        face?.applyStackOpeningShape(compactShapeRadius, progress)
     }
 
     private fun clearOpeningIcon() {
         openingIconFace?.clearStackOpeningIcon()
+        openingIconFace?.clearStackOpeningShape()
         openingIconFace = null
     }
     private var compactFrontBottomInset = 0
@@ -76,6 +80,7 @@ internal class FloatingStackTransition(private val view: View,
         val front = frontRow(visibleRows())
         compactFrontTag = front?.tag
         compactIconTop = (front?.let(::cardFace) as? CardView)?.openingIconTop()
+        compactShapeRadius = (front?.let(::cardFace) as? CardView)?.openingShapeRadius()
         compactFrontBottomInset = front?.let {
             (screenY(view) + view.height - screenY(it)).toInt().coerceIn(0, view.height)
         } ?: 0
@@ -429,6 +434,7 @@ internal class FloatingStackTransition(private val view: View,
             val oldY = front?.let(::screenY)
             compactFrontTag = oldTag
             compactIconTop = (front?.let(::cardFace) as? CardView)?.openingIconTop()
+        compactShapeRadius = (front?.let(::cardFace) as? CardView)?.openingShapeRadius()
             compactFrontBottomInset = oldY?.let { (screenY(view) + view.height - it).toInt().coerceIn(0, view.height) } ?: 0
             compactFrontLowerGap = front?.let {
                 val face = cardFace(it)

@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r26g-opening-icon"
+                versionNameSuffix = "-custom-stage13x-r26h-shape-morph"
             }
             isMinifyEnabled = true
             isShrinkResources = true

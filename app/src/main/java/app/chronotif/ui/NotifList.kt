@@ -90,6 +90,7 @@ class NotifList(
         // animation queue. Deferred row placement consumes it once as well.
         var tappedRevealHeight = 0
         var tappedRevealIconTop: Float? = null
+        var tappedRevealShapeRadius: Float? = null
 
         companion object {
             operator fun invoke(id: String, make: () -> View, bind: (View) -> Unit) = Row(id, make, null) { v, _ -> bind(v) }
@@ -114,13 +115,13 @@ class NotifList(
     /** The look each card was last drawn with: see [Row.drawn]. */
     private val bound = HashMap<String, Any?>()
     private val expanded = HashSet<String>()
-    private data class TapReveal(val group: String, val height: Int, val iconTop: Float?)
+    private data class TapReveal(val group: String, val height: Int, val iconTop: Float?, val shapeRadius: Float?)
     private var tapReveal: TapReveal? = null
 
-    private fun renderTappedGroup(group: String, compactHeight: Int, iconTop: Float?) {
+    private fun renderTappedGroup(group: String, compactHeight: Int, iconTop: Float?, shapeRadius: Float?) {
         val previous = tapReveal
         tapReveal = if (floatingLock && !floatingCollapsed && compactHeight > 0)
-            TapReveal(group, compactHeight, iconTop) else null
+            TapReveal(group, compactHeight, iconTop, shapeRadius) else null
         try {
             render()
         } finally {
@@ -133,6 +134,7 @@ class NotifList(
         rows.firstOrNull { it.id.startsWith("c:") || it.id.startsWith("m:") }?.let {
             it.tappedRevealHeight = reveal.height
             it.tappedRevealIconTop = reveal.iconTop
+            it.tappedRevealShapeRadius = reveal.shapeRadius
         }
     }
 
@@ -1003,12 +1005,13 @@ class NotifList(
                 // Capture the actual old face before the host changes layout.
                 val compactHeight = v.card.height.takeIf { it > 0 } ?: v.card.measuredHeight
                 val compactIconTop = v.card.openingIconTop()
+                val compactShapeRadius = v.card.openingShapeRadius()
                 host.animateStackChange {
                     openStacks += stackId
                     if (floatingLock && !top.c.redacted) {
                         expanded += top.msgs?.singleOrNull()?.let { "${top.e.key}#${it.id}" } ?: top.e.key
                     }
-                    renderTappedGroup(stackId, compactHeight, compactIconTop)
+                    renderTappedGroup(stackId, compactHeight, compactIconTop, compactShapeRadius)
                     source.noticed(CardSource.Noticed.STACK_OPENED)
                 }
             }
@@ -1081,10 +1084,11 @@ class NotifList(
                 v.card.tapOverride = {
                     val compactHeight = v.card.height.takeIf { it > 0 } ?: v.card.measuredHeight
                 val compactIconTop = v.card.openingIconTop()
+                val compactShapeRadius = v.card.openingShapeRadius()
                     host.animateStackChange {
                         openStacks += stackId
                         if (floatingLock && !c.redacted) expanded += "${e.key}#${latest.id}"
-                        renderTappedGroup(stackId, compactHeight, compactIconTop)
+                        renderTappedGroup(stackId, compactHeight, compactIconTop, compactShapeRadius)
                         source.noticed(CardSource.Noticed.STACK_OPENED)
                     }
                 }
@@ -1782,8 +1786,9 @@ class NotifList(
             if (r.tappedRevealHeight > 0) {
                 val initial = r.tappedRevealHeight
                 r.tappedRevealHeight = 0
-                (v as? CardView)?.beginTappedReveal(initial, r.tappedRevealIconTop)
+                (v as? CardView)?.beginTappedReveal(initial, r.tappedRevealIconTop, r.tappedRevealShapeRadius)
                 r.tappedRevealIconTop = null
+                r.tappedRevealShapeRadius = null
             }
         }
         if (animates) container.layoutTransition = transition

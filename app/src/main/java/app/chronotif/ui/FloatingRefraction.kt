@@ -97,7 +97,7 @@ internal object FloatingRefraction {
 
     @TargetApi(33)
     internal class Lens(
-        private val owner: View, bitmap: Bitmap, private val radius: Float,
+        private val owner: View, bitmap: Bitmap, private var radius: Float,
         fg: Int, ripple: Int, groupRgb: Int? = null,
     ) : Drawable() {
         private val source = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
@@ -127,8 +127,18 @@ internal object FloatingRefraction {
         private val offsetX = Prefs.floatingRefractionOffsetX / 100f
         private val offsetY = Prefs.floatingRefractionOffsetY / 100f
 
+        private val rippleMask = Ui.rounded(-1, radius)
+
         fun ripple(colour: Int): Drawable =
-            RippleDrawable(ColorStateList.valueOf(colour), this, Ui.rounded(-1, radius))
+            RippleDrawable(ColorStateList.valueOf(colour), this, rippleMask)
+
+        fun updateRadius(value: Float) {
+            if (radius == value) return
+            radius = value
+            rippleMask.cornerRadius = value
+            FloatingGlass.updateRadius(fallback, value)
+            invalidateSelf()
+        }
 
         // Re-render only after the view's screen position actually changes.
         fun syncPosition() {

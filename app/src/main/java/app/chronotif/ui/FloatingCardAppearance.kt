@@ -262,6 +262,14 @@ internal object FloatingCardAppearance {
         expanded || bodyLines >= 3 || extraLines
 
     /** Radius in pixels. Keep short capsules, but cap tall collapsed cards as well as expanded cards. */
+    /** Interpolate actual endpoint curvature, bounded by the live drawing face. */
+    fun morphRadius(start: Float, target: Float, progress: Float, width: Int, height: Int): Float {
+        val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 1f
+        val radius = start + (target - start) * p
+        val half = if (width > 0 && height > 0) minOf(width, height) / 2f else maxOf(start, target)
+        return radius.coerceIn(0f, half.coerceAtLeast(0f))
+    }
+
     fun radius(shape: Int, classic: Float, rounded: Float, expandedPill: Float,
         width: Int, height: Int, expanded: Boolean): Float {
         val half = if (width > 0 && height > 0) minOf(width, height) / 2f else expandedPill
