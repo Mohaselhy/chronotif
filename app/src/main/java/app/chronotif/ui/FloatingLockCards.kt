@@ -585,6 +585,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private class MediaPopupFrame(ctx: Context, private val player: MediaPlayerView) : FrameLayout(ctx) {
         private val slop = ViewConfiguration.get(ctx).scaledTouchSlop.toFloat()
         private var armed = false
+        private var sideArmed = false
         private var claimed = 0
         private var x = 0f
         private var y = 0f
@@ -600,6 +601,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 MotionEvent.ACTION_DOWN -> {
                     claimed = 0
                     armed = player.canStartMediaDownSwipe(e)
+                    sideArmed = player.canStartMediaSideSwipe(e)
                     x = e.rawX
                     y = e.rawY
                 }
@@ -608,7 +610,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         val dx = e.rawX - x
                         val dy = e.rawY - y
                         if (claimed == 0) {
-                            val side = player.canSwitchFloatingPlayer &&
+                            val side = sideArmed && player.canSwitchFloatingPlayer &&
                                 MediaRefinements.sidewaysSwipe(dx, dy, slop)
                             val down = MediaRefinements.downwardSwipe(dx, dy,
                                 maxOf(slop, context.dp(MediaRefinements.MEDIA_DOWN_CLAIM_DP).toFloat()))
@@ -705,6 +707,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var mediaTouch = false
         private var mediaCancelled = false
         private var mediaDownTarget: MediaPlayerView? = null
+        private var mediaSideEligible = false
         private var mediaDownX = 0f
         private var mediaDownY = 0f
         private var mediaDownClaimed = false
@@ -1439,11 +1442,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     mediaDownClaimed = false
                     mediaSideClaimed = false
                     mediaDownTarget = null
+                    mediaSideEligible = false
                     val rows = getChildAt(0) as? LinearLayout ?: return false
                     for (i in 0 until rows.childCount) {
                         val player = rows.getChildAt(i) as? MediaPlayerView ?: continue
                         if (player.canStartMediaDownSwipe(e)) {
                             mediaDownTarget = player
+                            mediaSideEligible = player.canStartMediaSideSwipe(e)
                             mediaDownX = e.rawX
                             mediaDownY = e.rawY
                             break
@@ -1456,7 +1461,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     val dx = e.rawX - mediaDownX
                     val dy = e.rawY - mediaDownY
                     val up = e.actionMasked == MotionEvent.ACTION_UP
-                    val side = player.canSwitchFloatingPlayer &&
+                    val side = mediaSideEligible && player.canSwitchFloatingPlayer &&
                         MediaRefinements.sidewaysSwipe(dx, dy, slop)
                     if (!mediaDownClaimed && !side && abs(dx) > slop && abs(dx) >= abs(dy)) {
                         mediaDownTarget = null
