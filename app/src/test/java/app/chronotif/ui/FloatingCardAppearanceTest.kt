@@ -470,4 +470,35 @@ class FloatingCardAppearanceTest {
         }
     }
 
+    @Test fun shapeMotionKeepsEveryStyleEndpointAndIsReversible() {
+        for (shape in 0..3) {
+            val compact = radius(shape, 80)
+            val expanded = radius(shape, 320, true)
+            assertEquals(compact, FloatingCardAppearance.morphRadius(compact, expanded, 0f, 320, 80), .001f)
+            assertEquals(expanded, FloatingCardAppearance.morphRadius(compact, expanded, 1f, 320, 320), .001f)
+            assertEquals(expanded, FloatingCardAppearance.morphRadius(expanded, compact, 0f, 320, 320), .001f)
+            assertEquals(compact, FloatingCardAppearance.morphRadius(expanded, compact, 1f, 320, 80), .001f)
+            for (step in 0..100) {
+                val p = step / 100f
+                val h = (80 + 240 * p).toInt()
+                val opening = FloatingCardAppearance.morphRadius(compact, expanded, p, 320, h)
+                assertEquals(opening, FloatingCardAppearance.morphRadius(expanded, compact, 1f-p, 320, h), .001f)
+                assertTrue(opening in 0f..(h / 2f))
+            }
+        }
+    }
+
+    @Test fun pillCornerChangesGraduallyInsteadOfAtTheFinalBind() {
+        val start = radius(2, 320, true)
+        val end = radius(2, 80)
+        val closing = (0..100).map {
+            FloatingCardAppearance.morphRadius(start, end, it / 100f, 320, 320 - 240 * it / 100)
+        }
+        assertEquals(28f, closing.first(), .001f)
+        assertEquals(34f, closing[50], .001f)
+        assertEquals(40f, closing.last(), .001f)
+        assertTrue(closing.zipWithNext().all { (a,b) -> a <= b && b-a < .13f })
+        assertEquals(10f, FloatingCardAppearance.morphRadius(start, end, .5f, 320, 20), .001f)
+    }
+
 }
