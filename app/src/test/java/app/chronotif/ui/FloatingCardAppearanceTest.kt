@@ -337,4 +337,20 @@ class FloatingCardAppearanceTest {
         org.junit.Assert.assertEquals(full, FloatingCascadeTiming.foldFaceHeight(full, compact, 0f))
         org.junit.Assert.assertEquals(1f, FloatingCascadeTiming.foldActionAlpha(0f), .001f)
     }
+    @org.junit.Test
+    fun innerGroupExpandedFacesFollowExistingReversibleProgress() {
+        val openExtent = 720f
+        val foldedExtent = 120f
+        val travel = FloatingInnerGroupTiming.closeShrink(openExtent, foldedExtent)
+        val distances = listOf(0f, 150f, 300f, 150f, 0f, 600f)
+        val heights = distances.map { distance ->
+            val p = FloatingInnerGroupTiming.progress(distance, travel)
+            // An expanded member and an ordinary compact member share the clock.
+            org.junit.Assert.assertEquals(96, FloatingCascadeTiming.foldFaceHeight(96, 96, p))
+            org.junit.Assert.assertEquals(1f - p, FloatingCascadeTiming.foldActionAlpha(p), .001f)
+            FloatingCascadeTiming.foldFaceHeight(480, 96, p)
+        }
+        org.junit.Assert.assertEquals(listOf(480, 384, 288, 384, 480, 96), heights)
+        org.junit.Assert.assertEquals(600f, travel, .001f)
+    }
 }
