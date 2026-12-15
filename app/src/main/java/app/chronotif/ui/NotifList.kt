@@ -63,6 +63,9 @@ class NotifList(
         fun requestActionUnlock(e: Entry, action: android.app.Notification.Action, index: Int) = guarded { }
         fun requestNotificationUnlock(e: Entry) = guarded { }
         fun animateStackChange(change: () -> Unit) = change()
+        /** Explicit tap on a live substack front; the floating host can use
+         * its existing interactive group convergence without a touch drag. */
+        fun animateTappedGroupClose(id: String, anchor: CardView): Boolean = false
         /**
          * As [guarded], for an [action] that finishes later, such as a copy before a share sheet:
          * the host stays up until the action says it's finished, and closes if it launched something.
@@ -217,6 +220,12 @@ class NotifList(
     }
 
     private val topGroupClosers = HashMap<String, () -> Unit>()
+
+    private fun closeTappedGroup(id: String, rowId: String, fallback: () -> Unit) {
+        val anchor = views[rowId] as? CardView
+        if (anchor == null || anchor.parent !== container ||
+            !host.animateTappedGroupClose(id, anchor)) fallback()
+    }
     private val pendingDismiss = HashSet<String>()
     private var replying: Pair<String, Int>? = null
     private var runningRevealed = false
@@ -954,11 +963,7 @@ class NotifList(
                 registerGroupSwipe(groupIds, stackId, swipeClose)
                 rows.drop(first).firstOrNull { it.id.startsWith("c:") || it.id.startsWith("m:") }?.let { row ->
                     if (topGroupIds[row.id] == stackId) topGroupClosers.putIfAbsent(row.id, {
-                        host.animateStackChange {
-                            openStacks -= stackId
-                            render()
-                            source.noticed(CardSource.Noticed.STACK_CLOSED)
-                        }
+                        closeTappedGroup(stackId, row.id, swipeClose)
                     })
                 }
             }
@@ -1038,7 +1043,7 @@ class NotifList(
                     openGroupRows[stackId] = groupIds
                     registerGroupSwipe(groupIds, stackId, close)
                     rows.getOrNull(first)?.let {
-                        topGroupClosers[it.id] = close
+                        topGroupClosers[it.id] = { closeTappedGroup(stackId, it.id, close) }
                     }
                 }
             }
