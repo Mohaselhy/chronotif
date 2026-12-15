@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r26d-compact-touch-passthrough"
+                versionNameSuffix = "-custom-stage13x-r26e-full-touch-restore"
             }
             isMinifyEnabled = true
             isShrinkResources = true
