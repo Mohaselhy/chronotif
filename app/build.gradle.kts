@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r26i-group-open"
+                versionNameSuffix = "-custom-stage13x-r26j-group-gesture"
             }
             isMinifyEnabled = true
             isShrinkResources = true
