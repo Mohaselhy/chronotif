@@ -17,12 +17,14 @@ internal class FloatingHeightMorph(private val view: View,
     private var lastHeight = 0
     private var animator: ValueAnimator? = null
     private var generation = 0
+    private var finishBeforeLayout = false
     val running: Boolean get() = from != null
 
-    fun begin(): Boolean {
+    fun begin(finishBeforeLayout: Boolean = false): Boolean {
         cancel()
         if (!view.isAttachedToWindow || !view.isLaidOut || view.height <= 0 ||
             !ValueAnimator.areAnimatorsEnabled()) return false
+        this.finishBeforeLayout = finishBeforeLayout
         from = view.height
         fraction = 0f
         view.requestLayout()
@@ -55,7 +57,7 @@ internal class FloatingHeightMorph(private val view: View,
             }
             a.addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
-                    if (animator === a) complete(immediate = true)
+                    if (animator === a) complete(immediate = finishBeforeLayout)
                 }
             })
             view.postOnAnimation {
@@ -84,6 +86,7 @@ internal class FloatingHeightMorph(private val view: View,
 
     fun cancel() {
         generation++
+        finishBeforeLayout = false
         val old = animator
         animator = null
         from = null
