@@ -353,4 +353,15 @@ class FloatingCardAppearanceTest {
         org.junit.Assert.assertEquals(listOf(480, 384, 288, 384, 480, 96), heights)
         org.junit.Assert.assertEquals(600f, travel, .001f)
     }
+    @org.junit.Test
+    fun foldedFaceRevealGrowsWithoutAnInitialFullHeightFrame() {
+        val compact = 96
+        val expanded = 480
+        val frames = (0..20).map { frame ->
+            FloatingCardAppearance.morphHeight(compact, expanded, 600, frame / 20f)
+        }
+        org.junit.Assert.assertEquals(compact, frames.first())
+        org.junit.Assert.assertEquals(expanded, frames.last())
+        org.junit.Assert.assertTrue(frames.zipWithNext().all { (a, b) -> a < b })
+    }
 }

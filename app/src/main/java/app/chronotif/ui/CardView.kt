@@ -395,6 +395,15 @@ class CardView(context: Context, private val cb: CardCallbacks,
         return id to if (e?.kind == Kind.RUNNING) e.key else e
     }
     internal fun setDepthPressed(pressed: Boolean) { depthEffect?.pressed(pressed) }
+    /** Only an explicit group tap supplies a compact height to a new
+     * live, non-redacted expanded card. No changes to swipe-fold previews. */
+    internal fun beginTappedReveal(start: Int) {
+        if (inlineLockDetails && cardExpanded && current?.redacted == false &&
+            replyIndex < 0 && isAttachedToWindow && start > 0) {
+            heightMorph.beginOpening(start)
+        }
+    }
+
     internal fun cancelHeightMorph() {
         if (heightMorph.running) { heightMorph.cancel(); requestLayout() }
     }
@@ -548,7 +557,11 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val keyChanged = this.id != id
         if (inlineLockDetails) {
             if (!allowHeightMorph() || keyChanged || current?.redacted != c.redacted || c.redacted) heightMorph.cancel()
-            else if (cardExpanded != expanded) heightMorph.begin()
+            else if (cardExpanded != expanded) {
+                if (expanded && isAttachedToWindow && isLaidOut)
+                    heightMorph.beginOpening(height)
+                else heightMorph.begin()
+            }
         }
         entry = e
         this.id = id

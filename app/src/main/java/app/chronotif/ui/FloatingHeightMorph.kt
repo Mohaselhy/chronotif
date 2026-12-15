@@ -16,13 +16,27 @@ internal class FloatingHeightMorph(private val view: View,
     private var limit = 0
     private var lastHeight = 0
     private var animator: ValueAnimator? = null
+    private var openingReveal = false
     val running: Boolean get() = from != null
 
     fun begin(): Boolean {
         cancel()
         if (!view.isAttachedToWindow || !view.isLaidOut || view.height <= 0 ||
             !ValueAnimator.areAnimatorsEnabled()) return false
-        from = view.height
+        return startAt(view.height, false)
+    }
+
+    /** A newly disclosed group uses a different CardView. Start from the
+     * old folded face's measured height before the new view's first draw. */
+    fun beginOpening(start: Int): Boolean {
+        cancel()
+        if (start <= 0 || !ValueAnimator.areAnimatorsEnabled()) return false
+        return startAt(start, true)
+    }
+
+    private fun startAt(start: Int, opening: Boolean): Boolean {
+        from = start
+        openingReveal = opening
         fraction = 0f
         view.requestLayout()
         return true
@@ -36,13 +50,16 @@ internal class FloatingHeightMorph(private val view: View,
             return natural
         }
         if (animator == null) {
-            if (start == natural) {
+            if (start == natural || (openingReveal && start >= natural)) {
                 complete()
                 return natural
             }
             val a = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = Motion.ms(durationMs())
-                interpolator = PathInterpolator(.25f, .1f, .25f, 1f)
+                duration = Motion.ms(if (openingReveal) 260L else durationMs())
+                // Use the same smooth deceleration as group opening; retain
+                // the existing duration and interpolation for all closures.
+                interpolator = if (openingReveal) android.view.animation.DecelerateInterpolator(1.5f)
+                    else PathInterpolator(.25f, .1f, .25f, 1f)
             }
             animator = a
             a.addUpdateListener {
@@ -81,6 +98,7 @@ internal class FloatingHeightMorph(private val view: View,
         val old = animator
         animator = null
         from = null
+        openingReveal = false
         fraction = 0f
         target = 0
         limit = 0

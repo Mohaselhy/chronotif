@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r25s-inner-fold-face-height"
+                versionNameSuffix = "-custom-stage13x-r25t-individual-reveal"
             }
             isMinifyEnabled = true
             isShrinkResources = true
