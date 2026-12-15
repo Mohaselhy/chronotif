@@ -306,6 +306,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     var onSwiped: () -> Unit = { entry?.let(cb::onDismiss) }
     val swipe = SwipeDismiss({ swipeAllowed() }, { onSwiped() }, resist = { !Prefs.swipeToClear }).apply {
         floatingMotion = inlineLockDetails
+        if (inlineLockDetails) onMotionFrame = { (parent as? FloatingPileRows)?.invalidate() }
         depth = { if (inlineLockDetails) Prefs.floatingCardDepth else 0 }
     }
 
@@ -1177,7 +1178,12 @@ class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetai
         clipChildren = false
         // Rear artwork is recorded in this parent's display list, not the card's.
         // Redraw it for every drag and property animation frame.
-        if (inlineLockDetails) card.swipe.onMotionFrame = { invalidate() }
+        if (inlineLockDetails) card.swipe.onMotionFrame = {
+            invalidate()
+            // The outer compact extension is painted by the pile, not this
+            // wrapper. Invalidate both display lists on every swipe frame.
+            (parent as? FloatingPileRows)?.invalidate()
+        }
         // Slivers sit below the card rather than behind it: the card is translucent.
         sliver2.background = pal.sliver(2, dp(12).toFloat())
         sliver1.background = pal.sliver(1, dp(14).toFloat())
