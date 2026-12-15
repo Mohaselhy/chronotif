@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r25w-opaque-text"
+                versionNameSuffix = "-custom-stage13x-r25x-tapped-group-collapse"
             }
             isMinifyEnabled = true
             isShrinkResources = true
