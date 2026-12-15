@@ -1009,19 +1009,15 @@ class NotifList(
             v.bind(stack.size, compactPile = floatingLock && floatingCollapsed)
             v.card.showCount(0)
             v.card.tapOverride = openGroup@ {
-                val detailId = if (!top.c.redacted)
-                    top.msgs?.singleOrNull()?.let { "${top.e.key}#${it.id}" } ?: top.e.key else null
+                // Reveal the group, not the first notification details.
                 if (floatingLock && !floatingCollapsed &&
-                    host.animateTappedGroupOpen(stackId, v.card, detailId)) return@openGroup
+                    host.animateTappedGroupOpen(stackId, v.card, null)) return@openGroup
                 // Capture the actual old face before the host changes layout.
                 val compactHeight = v.card.height.takeIf { it > 0 } ?: v.card.measuredHeight
                 val compactIconTop = v.card.openingIconTop()
                 val compactShapeRadius = v.card.openingShapeRadius()
                 host.animateStackChange {
                     openStacks += stackId
-                    if (floatingLock && !top.c.redacted) {
-                        expanded += top.msgs?.singleOrNull()?.let { "${top.e.key}#${it.id}" } ?: top.e.key
-                    }
                     renderTappedGroup(stackId, compactHeight, compactIconTop, compactShapeRadius)
                     source.noticed(CardSource.Noticed.STACK_OPENED)
                 }
@@ -1093,15 +1089,14 @@ class NotifList(
                 v.bind(msgs.size, compactPile = floatingLock && floatingCollapsed)
                 v.card.showCount(msgs.size)
                 v.card.tapOverride = openGroup@ {
-                    val detailId = if (!c.redacted) "${e.key}#${latest.id}" else null
+                    // Opening a conversation reveals compact message cards.
                     if (floatingLock && !floatingCollapsed &&
-                        host.animateTappedGroupOpen(stackId, v.card, detailId)) return@openGroup
+                        host.animateTappedGroupOpen(stackId, v.card, null)) return@openGroup
                     val compactHeight = v.card.height.takeIf { it > 0 } ?: v.card.measuredHeight
                 val compactIconTop = v.card.openingIconTop()
                 val compactShapeRadius = v.card.openingShapeRadius()
                     host.animateStackChange {
                         openStacks += stackId
-                        if (floatingLock && !c.redacted) expanded += "${e.key}#${latest.id}"
                         renderTappedGroup(stackId, compactHeight, compactIconTop, compactShapeRadius)
                         source.noticed(CardSource.Noticed.STACK_OPENED)
                     }
