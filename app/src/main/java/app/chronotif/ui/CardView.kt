@@ -93,9 +93,58 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var cardExpanded = false
     private val heightMorph = FloatingHeightMorph(this).apply {
         revealFrame = { fraction, travel ->
-            if (fraction == null) resetIndividualContentMotion()
-            else applyIndividualContentMotion(fraction, travel)
+            if (fraction == null) {
+                resetIndividualContentMotion()
+                resetOpeningIcon()
+            } else {
+                applyIndividualContentMotion(fraction, travel)
+                updateOpeningIcon(fraction)
+            }
         }
+    }
+
+    // Preserve the real folded icon's local position through the expanded
+    // layout handoff. Only translationY changes; the original opening
+    // clocks, card height, text and action motion are untouched.
+    private class OpeningIcon(val start: Float, val baseline: Float, val external: Boolean) {
+        var progress = 0f
+    }
+    private var openingIcon: OpeningIcon? = null
+
+    internal fun openingIconTop(): Float? =
+        if (isLaidOut && iconBox.isLaidOut && iconBox.height > 0)
+            localTextTop(iconBox) + iconBox.translationY else null
+
+    private fun beginOpeningIcon(start: Float?, external: Boolean = false) {
+        resetOpeningIcon()
+        if (inlineLockDetails && start != null)
+            openingIcon = OpeningIcon(start, iconBox.translationY, external)
+    }
+
+    private fun updateOpeningIcon(progress: Float) {
+        val motion = openingIcon ?: return
+        motion.progress = progress.coerceIn(0f, 1f)
+        val natural = localTextTop(iconBox)
+        iconBox.translationY = FloatingCardAppearance.closingTextPosition(
+            motion.start, natural + motion.baseline, motion.progress) - natural
+    }
+
+    private fun resetOpeningIcon() {
+        val motion = openingIcon ?: return
+        openingIcon = null
+        iconBox.translationY = motion.baseline
+    }
+
+    internal fun applyStackOpeningIcon(start: Float?, progress: Float) {
+        // A tapped reveal or individual expansion already owns the icon.
+        if (!inlineLockDetails || current?.redacted != false ||
+            heightMorph.running || mainFoldFullHeight > 0 || tapClose != null || start == null) return
+        if (openingIcon?.external != true) beginOpeningIcon(start, external = true)
+        updateOpeningIcon(progress)
+    }
+
+    internal fun clearStackOpeningIcon() {
+        if (openingIcon?.external == true) resetOpeningIcon()
     }
 
     // Only the individual height clocks own these child properties. The
@@ -393,6 +442,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         if (target <= 0 || target > height) return
         compact.layout(0, 0, compact.measuredWidth, target)
         resetIndividualContentMotion()
+        resetOpeningIcon()
         mainFoldTextMotion = ClosingTextMotion(compact)
         mainFoldFullHeight = height
         mainFoldCompactHeight = target
@@ -678,12 +728,12 @@ class CardView(context: Context, private val cb: CardCallbacks,
     internal fun setDepthPressed(pressed: Boolean) { depthEffect?.pressed(pressed) }
     /** Only an explicit group tap supplies a compact height to a new
      * live, non-redacted expanded card. No changes to swipe-fold previews. */
-    internal fun beginTappedReveal(start: Int) {
+    internal fun beginTappedReveal(start: Int, iconStart: Float? = null) {
         if (inlineLockDetails && cardExpanded && current?.redacted == false &&
             replyIndex < 0 && start > 0) {
             // Arm before the new row's first measure, even when attachment
             // is deferred. This explicit handoff is not a generic rebind.
-            heightMorph.beginOpening(start, seeded = true)
+            if (heightMorph.beginOpening(start, seeded = true)) beginOpeningIcon(iconStart)
         }
     }
 
@@ -758,6 +808,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
             tapCloseArmed = false
             clearMainFoldHeight()
             heightMorph.cancel()
+            resetOpeningIcon()
             depthEffect?.reset()
         }
         super.onDetachedFromWindow()
@@ -827,6 +878,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         super.onLayout(changed, l, t, r,
             if (closingTap != null) t + closingTap.liveHeight else b)
         closingTap?.let { it.textMotion.apply(it.fraction) }
+        openingIcon?.let { updateOpeningIcon(it.progress) }
     }
 
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
@@ -864,6 +916,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val armed = tapCloseArmed
         val interruptedTapClose = cancelIndividualTapClose() != null
         val keyChanged = this.id != id
+        if (keyChanged || c.redacted || !expanded) resetOpeningIcon()
         if (armed && !interruptedTapClose && inlineLockDetails && allowHeightMorph() &&
             !keyChanged && entry === e && current?.redacted == false && !c.redacted &&
             cardExpanded && !expanded && replyIndex < 0 &&
@@ -879,9 +932,10 @@ class CardView(context: Context, private val cb: CardCallbacks,
                 (!allowHeightMorph() && !keepSeededReveal) ||
                 keyChanged || current?.redacted != c.redacted || c.redacted) heightMorph.cancel()
             else if (cardExpanded != expanded) {
-                if (expanded && isAttachedToWindow && isLaidOut)
-                    heightMorph.beginOpening(height)
-                else heightMorph.begin()
+                if (expanded && isAttachedToWindow && isLaidOut) {
+                    val iconStart = openingIconTop()
+                    if (heightMorph.beginOpening(height)) beginOpeningIcon(iconStart)
+                } else heightMorph.begin()
             }
         }
         entry = e
