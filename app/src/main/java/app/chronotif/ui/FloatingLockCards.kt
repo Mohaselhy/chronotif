@@ -308,8 +308,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         val scroll = CardScroll(context, g.bottom - g.top, g.collapsedHeight, { expanded },
             { detail -> setExpanded(true, detail) }, { setExpanded(false) }, { folding },
             { opening -> beginInteractiveStack(opening) },
-            { id, closing -> allowed() && expanded && !folding && mediaPopup == null &&
-                list?.beginFloatingGroupDrag(id, closing) == true },
+            { id, closing, detailId -> allowed() && expanded && !folding && mediaPopup == null &&
+                list?.beginFloatingGroupDrag(id, closing, detailId) == true },
             { id -> list?.floatingGroupDragRows(id).orEmpty() },
             { id, commit -> list?.finishFloatingGroupDrag(id, commit) },
             { list?.hasOpenFloatingSubstack() != false }).apply {
@@ -427,6 +427,14 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         return started
     }
 
+    override fun animateTappedGroupOpen(id: String, anchor: CardView, detailId: String?): Boolean {
+        if (!allowed()) { hideAll(); return true }
+        val v = panel ?: return false
+        if (folding) return true
+        if (!expanded || mediaPopup != null) return false
+        return v.animateTappedGroupOpen(id, anchor, detailId)
+    }
+
     override fun animateTappedGroupClose(id: String, anchor: CardView): Boolean {
         if (!allowed()) { hideAll(); return true }
         val v = panel ?: return false
@@ -510,7 +518,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 .firstOrNull { it.tag == frontId }
             when (front) {
                 is CardView -> front.expandInline()
-                is StackView -> front.card.expandInline()
+                // Main tap discloses the list, not the first app/conversation group.
+                is StackView -> Unit
             }
         }
         v.scrollTo(0, 0)
@@ -656,11 +665,18 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private val expanded: () -> Boolean, private val open: (Boolean) -> Unit, private val close: () -> Unit,
         private val folding: () -> Boolean,
         private val beginInteractive: (Boolean) -> Boolean,
-        beginGroup: (String, Boolean) -> Boolean,
+        beginGroup: (String, Boolean, String?) -> Boolean,
         groupRows: (String) -> List<View>,
         finishGroup: (String, Boolean) -> Unit,
         private val hasOpenSubstack: () -> Boolean) : UnboundedHeightScrollView(ctx) {
         private val innerDrag = FloatingInnerGroupDrag(this, beginGroup, groupRows, finishGroup)
+
+        fun animateTappedGroupOpen(id: String, anchor: CardView, detailId: String?): Boolean {
+            if (innerDrag.active) return true
+            if (!innerDrag.start(id, anchor, detailId = detailId)) return false
+            innerDrag.releaseTappedOpening()
+            return true
+        }
 
         fun animateTappedGroupClose(id: String, anchor: CardView): Boolean {
             if (innerDrag.active) return true
