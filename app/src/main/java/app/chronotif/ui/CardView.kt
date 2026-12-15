@@ -436,7 +436,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         groupOpeningFullHeight = full
         val p = progress.coerceIn(0f, 1f)
         val next = FloatingCardAppearance.morphHeight(initial, full, full, p)
-        if (height != next) setBottom(top + next)
+        if (height != next) setBottom(getTop() + next)
         if (cardExpanded) applyIndividualContentMotion(p, full - initial)
         invalidate()
     }
@@ -446,7 +446,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val full = measuredHeight.takeIf { it > 0 } ?: groupOpeningFullHeight
         groupOpeningFullHeight = 0
         resetIndividualContentMotion()
-        if (height != full) setBottom(top + full)
+        if (height != full) setBottom(getTop() + full)
         invalidate()
     }
 
