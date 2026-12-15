@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r25z-header-safe-content"
+                versionNameSuffix = "-custom-stage13x-r26a-closing-header-slot"
             }
             isMinifyEnabled = true
             isShrinkResources = true

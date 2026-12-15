@@ -130,8 +130,9 @@ class CardView(context: Context, private val cb: CardCallbacks,
     // Independent, explicitly armed tap-close. Neither group-fold clock nor
     // R25T opening is changed. The live children stay in their full layout
     // until the measured card and the surrounding rows finish shrinking.
+    private data class ClosingHeaderSlot(val height: Int, val margin: Int, val originalHeight: Int)
     private class TapClose(val start: Int, val target: Int, val actionAlpha: Float,
-        val applyCompact: () -> Unit) {
+        val headerSlot: ClosingHeaderSlot?, val applyCompact: () -> Unit) {
         var fraction = 0f
         var liveHeight = start
         var animator: ValueAnimator? = null
@@ -139,6 +140,27 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var tapCloseArmed = false
     private var tapClose: TapClose? = null
     private var finishingTapClose = false
+
+    // Only an explicitly armed individual close owns the expanded app-label
+    // slot. Contract its real layout height, not the text's opacity or scale.
+    // The sender/time row and the rest of the content reflow with the slot.
+    private fun setClosingHeaderSlot(height: Int, margin: Int) {
+        val lp = app.layoutParams as LayoutParams
+        if (lp.height == height && lp.bottomMargin == margin) return
+        lp.height = height
+        lp.bottomMargin = margin
+        app.forceLayout()
+        (app.parent as? View)?.forceLayout()
+        top.forceLayout()
+    }
+
+    private fun updateClosingHeaderSlot(state: TapClose) {
+        val slot = state.headerSlot ?: return
+        val remaining = 1f - state.fraction.coerceIn(0f, 1f)
+        setClosingHeaderSlot(
+            (slot.height * remaining + .5f).toInt(),
+            (slot.margin * remaining + .5f).toInt())
+    }
 
     internal fun armIndividualTapClose(e: Entry, cardId: String) {
         if (inlineLockDetails && entry?.key == e.key && id == cardId && cardExpanded)
@@ -159,7 +181,11 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val target = compact.measuredHeight
         if (target <= 0 || target >= height) return false
         heightMorph.cancel()
-        val state = TapClose(height, target, actions.alpha) {
+        val slot = if (app.visibility == VISIBLE && app.height > 0) {
+            val lp = app.layoutParams as LayoutParams
+            ClosingHeaderSlot(app.height, lp.bottomMargin, lp.height)
+        } else null
+        val state = TapClose(height, target, actions.alpha, slot) {
             bind(e, c, s, false, -1, today, newSince, cardId, time)
         }
         tapClose = state
@@ -190,6 +216,9 @@ class CardView(context: Context, private val cb: CardCallbacks,
         tapCloseArmed = false
         val state = tapClose ?: return null
         tapClose = null
+        // Restore the natural app-label parameters before any terminal bind,
+        // interruption, or subsequent opening. No temporary size can leak.
+        state.headerSlot?.let { setClosingHeaderSlot(it.originalHeight, it.margin) }
         resetIndividualContentMotion()
         actions.alpha = state.actionAlpha
         state.animator?.cancel()
@@ -610,6 +639,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        tapClose?.let(::updateClosingHeaderSlot)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (inlineLockDetails && Prefs.floatingCardShape == 2) {
             val tall = FloatingCardAppearance.tallContent(cardExpanded,
