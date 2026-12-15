@@ -83,6 +83,10 @@ class NotifList(
     private class Row private constructor(
         val id: String, val make: () -> View, val look: (() -> Any)?, val draw: (View, Any?) -> Unit,
     ) {
+        // One-shot handoff belongs to this render's row only, not a global
+        // animation queue. Deferred row placement consumes it once as well.
+        var tappedRevealHeight = 0
+
         companion object {
             operator fun invoke(id: String, make: () -> View, bind: (View) -> Unit) = Row(id, make, null) { v, _ -> bind(v) }
 
@@ -106,6 +110,26 @@ class NotifList(
     /** The look each card was last drawn with: see [Row.drawn]. */
     private val bound = HashMap<String, Any?>()
     private val expanded = HashSet<String>()
+    private data class TapReveal(val group: String, val height: Int)
+    private var tapReveal: TapReveal? = null
+
+    private fun renderTappedGroup(group: String, compactHeight: Int) {
+        val previous = tapReveal
+        tapReveal = if (floatingLock && !floatingCollapsed && compactHeight > 0)
+            TapReveal(group, compactHeight) else null
+        try {
+            render()
+        } finally {
+            tapReveal = previous
+        }
+    }
+
+    private fun seedTappedGroup(group: String, rows: List<Row>) {
+        val reveal = tapReveal?.takeIf { it.group == group } ?: return
+        rows.firstOrNull { it.id.startsWith("c:") || it.id.startsWith("m:") }
+            ?.tappedRevealHeight = reveal.height
+    }
+
     private val openStacks = HashSet<String>()
     private var fingerGroup: String? = null
     private var fingerGroupClosing = false
@@ -914,6 +938,7 @@ class NotifList(
             }
             val first = rows.size
             stack.forEach { it.show(CardView.Style.FULL) }
+            seedTappedGroup(stackId, rows.subList(first, rows.size))
             val groupIds = rows.subList(groupStart, rows.size).map { it.id }
             registerGroupColour(groupIds, stackId)
             if (fingerGroup == stackId) fingerGroupIds = groupIds
@@ -950,7 +975,7 @@ class NotifList(
                     if (floatingLock && !top.c.redacted) {
                         expanded += top.msgs?.singleOrNull()?.let { "${top.e.key}#${it.id}" } ?: top.e.key
                     }
-                    render()
+                    renderTappedGroup(stackId, v.card.height)
                     source.noticed(CardSource.Noticed.STACK_OPENED)
                 }
             }
@@ -1003,6 +1028,7 @@ class NotifList(
                 }
                 val first = rows.size
                 msgs.asReversed().forEach { rows += messageCard(stackId, e, c, it, it.id == newest, CardView.Style.FULL, today) }
+                seedTappedGroup(stackId, rows.subList(first, rows.size))
                 val groupIds = rows.subList(groupStart, rows.size).map { it.id }
                 registerGroupColour(groupIds, stackId)
                 if (fingerGroup == stackId) fingerGroupIds = groupIds
@@ -1022,7 +1048,7 @@ class NotifList(
                     host.animateStackChange {
                         openStacks += stackId
                         if (floatingLock && !c.redacted) expanded += "${e.key}#${latest.id}"
-                        render()
+                        renderTappedGroup(stackId, v.card.height)
                         source.noticed(CardSource.Noticed.STACK_OPENED)
                     }
                 }
@@ -1708,6 +1734,11 @@ class NotifList(
                     container.endViewTransition(v)
                 }
                 container.addView(v, i)
+            }
+            if (r.tappedRevealHeight > 0) {
+                val initial = r.tappedRevealHeight
+                r.tappedRevealHeight = 0
+                (v as? CardView)?.beginTappedReveal(initial)
             }
         }
         if (animates) container.layoutTransition = transition
