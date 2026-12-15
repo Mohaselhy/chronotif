@@ -388,6 +388,20 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             rawY >= at[1] && rawY < at[1] + target.height
     }
 
+    internal fun canStartMediaUpSwipe(event: MotionEvent): Boolean =
+        floatingLock && !mediaExpanded && !mediaClosing && revealAnimator == null &&
+            afterMediaCollapse == null && !swipe.inMotion && allowMediaMorph() &&
+            actionPills.hitsExpandableMediaPill(event.rawX, event.rawY)
+
+    /** Same expansion path as tapping the media glyph, including the existing
+     * safe-room check and separate player window when available. */
+    internal fun expandFromMediaSwipe() {
+        if (!floatingLock || mediaExpanded || mediaClosing || revealAnimator != null ||
+            afterMediaCollapse != null || swipe.dismissing || !allowMediaMorph()) return
+        swipe.abort(this)
+        toggleFloatingMedia()
+    }
+
     internal fun canStartMediaDownSwipe(event: MotionEvent): Boolean =
         floatingLock && mediaExpanded && !mediaClosing && !(revealAnimator != null) && !swipe.inMotion &&
             allowMediaMorph() && hitsFloatingMedia(event.rawX, event.rawY) &&
@@ -1189,6 +1203,11 @@ internal object MediaRefinements {
     const val MEDIA_SIDE_COMMIT_DP = 48
     const val MEDIA_DOWN_COMMIT_DP = 64
     const val MEDIA_DOWN_CLAIM_DP = 32
+    const val MEDIA_UP_CLAIM_DP = 24
+    const val MEDIA_UP_COMMIT_DP = 32
+
+    fun upwardSwipe(dx: Float, dy: Float, threshold: Float): Boolean =
+        downwardSwipe(dx, -dy, threshold)
 
     fun downwardSwipe(dx: Float, dy: Float, threshold: Float): Boolean =
         dy >= threshold && dy > abs(dx) * 1.8f
