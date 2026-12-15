@@ -29,6 +29,22 @@ internal class FloatingStackTransition(private val view: View,
     private var compactHeight = 0
     private var collapseAnimator: ValueAnimator? = null
     private var compactFrontTag: Any? = null
+    private var compactIconTop: Float? = null
+    private var openingIconFace: CardView? = null
+
+    private fun moveOpeningIcon(row: View?, progress: Float) {
+        val face = row?.let(::cardFace) as? CardView
+        if (openingIconFace !== face) {
+            openingIconFace?.clearStackOpeningIcon()
+            openingIconFace = face
+        }
+        face?.applyStackOpeningIcon(compactIconTop, progress)
+    }
+
+    private fun clearOpeningIcon() {
+        openingIconFace?.clearStackOpeningIcon()
+        openingIconFace = null
+    }
     private var compactFrontBottomInset = 0
     private var compactFrontLowerGap = 0
     private var closingRows: ViewGroup? = null
@@ -59,6 +75,7 @@ internal class FloatingStackTransition(private val view: View,
         compactHeight = view.height
         val front = frontRow(visibleRows())
         compactFrontTag = front?.tag
+        compactIconTop = (front?.let(::cardFace) as? CardView)?.openingIconTop()
         compactFrontBottomInset = front?.let {
             (screenY(view) + view.height - screenY(it)).toInt().coerceIn(0, view.height)
         } ?: 0
@@ -163,6 +180,7 @@ internal class FloatingStackTransition(private val view: View,
             closingRows = rows
         }
         rows.translationY = view.scrollY - desired
+        moveOpeningIcon(front, session.progress)
     }
 
     fun endDrag(advance: Boolean) {
@@ -332,6 +350,7 @@ internal class FloatingStackTransition(private val view: View,
     }
 
     private fun clearClosingAlignment() {
+        clearOpeningIcon()
         clearFoldRows()
         closingRows?.translationY = 0f
         closingRows = null
@@ -409,6 +428,7 @@ internal class FloatingStackTransition(private val view: View,
             val oldTag = front?.tag
             val oldY = front?.let(::screenY)
             compactFrontTag = oldTag
+            compactIconTop = (front?.let(::cardFace) as? CardView)?.openingIconTop()
             compactFrontBottomInset = oldY?.let { (screenY(view) + view.height - it).toInt().coerceIn(0, view.height) } ?: 0
             compactFrontLowerGap = front?.let {
                 val face = cardFace(it)
@@ -548,6 +568,7 @@ internal class FloatingStackTransition(private val view: View,
                 // The front stays opaque throughout. Secondary cards only soften,
                 // never make the entire window disappear.
                 row.view.alpha = FloatingCascadeTiming.opacity(travel, row.anchor)
+                if (row.anchor) moveOpeningIcon(row.view, progress)
             }
             // The media pill is part of the pile, not a delayed secondary
             // card. Use the same translation as the adjacent first card.
@@ -579,6 +600,7 @@ internal class FloatingStackTransition(private val view: View,
     }
 
     private fun resetRows() {
+        clearOpeningIcon()
         for (row in movingRows) {
             row.view.translationY = 0f
             row.view.alpha = 1f

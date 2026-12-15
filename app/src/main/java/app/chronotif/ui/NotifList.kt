@@ -89,6 +89,7 @@ class NotifList(
         // One-shot handoff belongs to this render's row only, not a global
         // animation queue. Deferred row placement consumes it once as well.
         var tappedRevealHeight = 0
+        var tappedRevealIconTop: Float? = null
 
         companion object {
             operator fun invoke(id: String, make: () -> View, bind: (View) -> Unit) = Row(id, make, null) { v, _ -> bind(v) }
@@ -113,13 +114,13 @@ class NotifList(
     /** The look each card was last drawn with: see [Row.drawn]. */
     private val bound = HashMap<String, Any?>()
     private val expanded = HashSet<String>()
-    private data class TapReveal(val group: String, val height: Int)
+    private data class TapReveal(val group: String, val height: Int, val iconTop: Float?)
     private var tapReveal: TapReveal? = null
 
-    private fun renderTappedGroup(group: String, compactHeight: Int) {
+    private fun renderTappedGroup(group: String, compactHeight: Int, iconTop: Float?) {
         val previous = tapReveal
         tapReveal = if (floatingLock && !floatingCollapsed && compactHeight > 0)
-            TapReveal(group, compactHeight) else null
+            TapReveal(group, compactHeight, iconTop) else null
         try {
             render()
         } finally {
@@ -129,8 +130,10 @@ class NotifList(
 
     private fun seedTappedGroup(group: String, rows: List<Row>) {
         val reveal = tapReveal?.takeIf { it.group == group } ?: return
-        rows.firstOrNull { it.id.startsWith("c:") || it.id.startsWith("m:") }
-            ?.tappedRevealHeight = reveal.height
+        rows.firstOrNull { it.id.startsWith("c:") || it.id.startsWith("m:") }?.let {
+            it.tappedRevealHeight = reveal.height
+            it.tappedRevealIconTop = reveal.iconTop
+        }
     }
 
     private val openStacks = HashSet<String>()
@@ -999,12 +1002,13 @@ class NotifList(
             v.card.tapOverride = {
                 // Capture the actual old face before the host changes layout.
                 val compactHeight = v.card.height.takeIf { it > 0 } ?: v.card.measuredHeight
+                val compactIconTop = v.card.openingIconTop()
                 host.animateStackChange {
                     openStacks += stackId
                     if (floatingLock && !top.c.redacted) {
                         expanded += top.msgs?.singleOrNull()?.let { "${top.e.key}#${it.id}" } ?: top.e.key
                     }
-                    renderTappedGroup(stackId, compactHeight)
+                    renderTappedGroup(stackId, compactHeight, compactIconTop)
                     source.noticed(CardSource.Noticed.STACK_OPENED)
                 }
             }
@@ -1076,10 +1080,11 @@ class NotifList(
                 v.card.showCount(msgs.size)
                 v.card.tapOverride = {
                     val compactHeight = v.card.height.takeIf { it > 0 } ?: v.card.measuredHeight
+                val compactIconTop = v.card.openingIconTop()
                     host.animateStackChange {
                         openStacks += stackId
                         if (floatingLock && !c.redacted) expanded += "${e.key}#${latest.id}"
-                        renderTappedGroup(stackId, compactHeight)
+                        renderTappedGroup(stackId, compactHeight, compactIconTop)
                         source.noticed(CardSource.Noticed.STACK_OPENED)
                     }
                 }
@@ -1777,7 +1782,8 @@ class NotifList(
             if (r.tappedRevealHeight > 0) {
                 val initial = r.tappedRevealHeight
                 r.tappedRevealHeight = 0
-                (v as? CardView)?.beginTappedReveal(initial)
+                (v as? CardView)?.beginTappedReveal(initial, r.tappedRevealIconTop)
+                r.tappedRevealIconTop = null
             }
         }
         if (animates) container.layoutTransition = transition

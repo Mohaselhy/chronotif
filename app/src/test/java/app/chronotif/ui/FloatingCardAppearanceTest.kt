@@ -452,4 +452,22 @@ class FloatingCardAppearanceTest {
         }
     }
 
+    @org.junit.Test
+    fun openingIconKeepsFoldedPositionUntilExistingProgressAdvances() {
+        for ((compact, expanded) in listOf(32f to 12f, 12f to 32f, 20f to 20f)) {
+            fun translation(progress: Float) =
+                FloatingCardAppearance.closingTextPosition(compact, expanded, progress) - expanded
+            org.junit.Assert.assertEquals(compact, expanded + translation(0f), .001f)
+            org.junit.Assert.assertEquals((compact + expanded) / 2f,
+                expanded + translation(.5f), .001f)
+            org.junit.Assert.assertEquals(0f, translation(1f), .001f)
+            val forward = (0..100).map { translation(it / 100f) }
+            org.junit.Assert.assertTrue(forward.zipWithNext().all { (a, b) ->
+                if (expanded < compact) a >= b else a <= b
+            })
+            org.junit.Assert.assertEquals(0f, translation(1.1f), .001f)
+            org.junit.Assert.assertEquals(translation(0f), translation(-.1f), .001f)
+        }
+    }
+
 }
