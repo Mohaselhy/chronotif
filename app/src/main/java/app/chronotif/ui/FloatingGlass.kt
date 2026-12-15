@@ -89,6 +89,23 @@ internal object FloatingGlass {
         return RippleDrawable(ColorStateList.valueOf(ripple), surface, Ui.rounded(-1, radius))
     }
 
+    /** Change only geometry of existing material layers, including the ripple mask.
+     * The refraction shader and material colours remain the same instance. */
+    fun updateRadius(drawable: android.graphics.drawable.Drawable?, radius: Float): Boolean {
+        return when (drawable) {
+            is GradientDrawable -> { drawable.cornerRadius = radius; true }
+            is GlassDrawable -> { drawable.updateUniformRadius(radius); true }
+            is LayerDrawable -> {
+                var supported = true
+                for (i in 0 until drawable.numberOfLayers) {
+                    if (!updateRadius(drawable.getDrawable(i), radius)) supported = false
+                }
+                supported
+            }
+            else -> false
+        }
+    }
+
     /** Rear layers follow the card hue, with a lighter tint and progressively lower alpha. */
     fun pilePeekColour(fg: Int, fallback: Int, layer: Int = 0, groupRgb: Int? = null): Int {
         val dark = darkSurface(fg)
