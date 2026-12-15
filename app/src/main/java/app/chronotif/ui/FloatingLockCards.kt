@@ -7,6 +7,9 @@ import android.content.res.Configuration
 import android.database.ContentObserver
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.Region
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -351,7 +354,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             // otherwise present a newly measured child before moving the bottom-
             // gravity window, producing the short-pile up/down flash. The child
             // still wraps, remains bottom aligned, and owns every gesture.
-            val root = StableStackWindow(context, g.bottom - g.top).apply {
+            val root = StableStackWindow(context, g.bottom - g.top,
+                compactTouchOnly = { !expanded && !folding }).apply {
                 setBackgroundColor(Color.TRANSPARENT)
                 addView(scroll, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
             }
@@ -1733,7 +1737,69 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
     }
     /** Stable bounded surface; only the child viewport changes size. */
-    private class StableStackWindow(ctx: Context, private val safeHeight: Int) : FrameLayout(ctx) {
+    private class StableStackWindow(ctx: Context, private val safeHeight: Int,
+        private val compactTouchOnly: () -> Boolean) : FrameLayout(ctx) {
+
+        // Android 13+ exposes an input region independently of the visual
+        // surface. Preserve the stable full-height window and all child
+        // measurements. Only idle compact mode releases the empty area.
+        // The compact viewport includes the media pill, card, rear layers,
+        // shadows and their existing gesture padding.
+        private val viewportLocation = IntArray(2)
+        private val windowLocation = IntArray(2)
+        private var appliedTouchBounds: Rect? = null
+        private var touchBoundsApplied = false
+        private val touchRegionDraw = ViewTreeObserver.OnPreDrawListener {
+            syncTouchRegion()
+            true
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            if (Build.VERSION.SDK_INT >= 33)
+                viewTreeObserver.addOnPreDrawListener(touchRegionDraw)
+        }
+
+        override fun onDetachedFromWindow() {
+            if (viewTreeObserver.isAlive)
+                viewTreeObserver.removeOnPreDrawListener(touchRegionDraw)
+            appliedTouchBounds = null
+            touchBoundsApplied = false
+            super.onDetachedFromWindow()
+        }
+
+        private fun syncTouchRegion() {
+            if (Build.VERSION.SDK_INT < 33 || width <= 0 || height <= 0) return
+            val surface = rootSurfaceControl ?: return
+            val viewport = getChildAt(0) ?: return
+            // Leave all expanded/transition touch ownership exactly as it was.
+            // A gesture already delivered to the window keeps its normal
+            // Android touch stream; no dispatch or gesture synthesis changes.
+            val bounds = if (compactTouchOnly() && viewport.isShown &&
+                viewport.width > 0 && viewport.height > 0) {
+                getLocationInWindow(windowLocation)
+                viewport.getLocationInWindow(viewportLocation)
+                StableExpandedSurface.compactTouchBounds(width, height,
+                    viewportLocation[0] - windowLocation[0],
+                    viewportLocation[1] - windowLocation[1],
+                    viewport.width, viewport.height)
+            } else null
+            if (touchBoundsApplied && bounds == appliedTouchBounds) return
+            // Null restores the platform's default full-window touch area.
+            // Never substitute an empty region for missing live geometry.
+            try {
+                surface.setTouchableRegion(bounds?.let { Region(it) })
+                appliedTouchBounds = bounds
+                touchBoundsApplied = true
+            } catch (_: RuntimeException) {
+                // Unsupported vendor behavior must not break the visual
+                // overlay or block drawing. Keep the original touch mode.
+                runCatching { surface.setTouchableRegion(null) }
+                touchBoundsApplied = false
+                appliedTouchBounds = null
+            }
+        }
+
         override fun onMeasure(w: Int, h: Int) {
             val cap = StableExpandedSurface.height(safeHeight,
                 View.MeasureSpec.getMode(h), View.MeasureSpec.getSize(h))
@@ -1756,6 +1822,16 @@ internal object FloatingMainFoldGate {
 
 /** A full safe-height surface independent of compact/expanded/gesture state. */
 internal object StableExpandedSurface {
+    /** Clip a measured viewport to the unchanged window, or retain the
+     * original input region when live geometry is unavailable. */
+    fun compactTouchBounds(windowWidth: Int, windowHeight: Int,
+        left: Int, top: Int, viewportWidth: Int, viewportHeight: Int): Rect? {
+        if (windowWidth <= 0 || windowHeight <= 0 ||
+            viewportWidth <= 0 || viewportHeight <= 0) return null
+        val bounds = Rect(left, top, left + viewportWidth, top + viewportHeight)
+        return if (bounds.intersect(0, 0, windowWidth, windowHeight)) bounds else null
+    }
+
     fun height(safeHeight: Int, measureMode: Int, available: Int): Int? {
         if (safeHeight <= 0) return null
         return if (measureMode == View.MeasureSpec.UNSPECIFIED || available <= 0) safeHeight
