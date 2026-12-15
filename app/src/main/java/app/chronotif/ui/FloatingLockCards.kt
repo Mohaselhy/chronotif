@@ -1740,7 +1740,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private class StableStackWindow(ctx: Context, private val safeHeight: Int,
         private val compactTouchOnly: () -> Boolean) : FrameLayout(ctx) {
 
-        // Android 12L+ exposes an input region independently of the visual
+        // Android 13+ exposes an input region independently of the visual
         // surface. Preserve the stable full-height window and all child
         // measurements. Only idle compact mode releases the empty area.
         // The compact viewport includes the media pill, card, rear layers,
@@ -1756,7 +1756,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
 
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
-            if (Build.VERSION.SDK_INT >= 32)
+            if (Build.VERSION.SDK_INT >= 33)
                 viewTreeObserver.addOnPreDrawListener(touchRegionDraw)
         }
 
@@ -1769,7 +1769,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
 
         private fun syncTouchRegion() {
-            if (Build.VERSION.SDK_INT < 32 || width <= 0 || height <= 0) return
+            if (Build.VERSION.SDK_INT < 33 || width <= 0 || height <= 0) return
             val surface = rootSurfaceControl ?: return
             val viewport = getChildAt(0) ?: return
             // Leave all expanded/transition touch ownership exactly as it was.
