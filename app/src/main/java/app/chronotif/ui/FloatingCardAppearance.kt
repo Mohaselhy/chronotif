@@ -215,6 +215,14 @@ internal object FloatingCardAppearance {
     fun shadowAlpha(depth: Int, surfaceAlpha: Int): Float =
         depth.coerceIn(0, 12) / 12f * surfaceAlpha.coerceIn(0, 255) / 255f
 
+    /** Move expanded live text and buttons with the same reversible clock,
+     * without scaling glyphs or altering the actual reading scroll offset. */
+    fun individualContentOffset(travel: Int, minimum: Int, maximum: Int, visible: Float): Float {
+        val cap = maximum.coerceAtLeast(0)
+        val distance = travel.coerceIn(minimum.coerceIn(0, cap), cap)
+        return -distance * (1f - visible.coerceIn(0f, 1f))
+    }
+
     /** Interpolate physical height without overshoot or leaving the safe viewport. */
     fun morphHeight(start: Int, target: Int, cap: Int, fraction: Float): Int {
         val limit = cap.coerceAtLeast(1)

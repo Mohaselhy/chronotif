@@ -10,6 +10,7 @@ import android.view.animation.PathInterpolator
 /** Animate measured height, not translation or scale. Content remains at natural text size. */
 internal class FloatingHeightMorph(private val view: View,
     private val durationMs: () -> Long = { 180L }, private val finished: () -> Unit = {}) {
+    var revealFrame: (Float?, Int) -> Unit = { _, _ -> }
     private var from: Int? = null
     private var fraction = 0f
     private var target = 0
@@ -17,7 +18,9 @@ internal class FloatingHeightMorph(private val view: View,
     private var lastHeight = 0
     private var animator: ValueAnimator? = null
     private var openingReveal = false
+    private var seededReveal = false
     val running: Boolean get() = from != null
+    val seededOpening: Boolean get() = running && seededReveal
 
     fun begin(): Boolean {
         cancel()
@@ -28,9 +31,10 @@ internal class FloatingHeightMorph(private val view: View,
 
     /** A newly disclosed group uses a different CardView. Start from the
      * old folded face's measured height before the new view's first draw. */
-    fun beginOpening(start: Int): Boolean {
+    fun beginOpening(start: Int, seeded: Boolean = false): Boolean {
         cancel()
         if (start <= 0 || !ValueAnimator.areAnimatorsEnabled()) return false
+        seededReveal = seeded
         return startAt(start, true)
     }
 
@@ -44,13 +48,17 @@ internal class FloatingHeightMorph(private val view: View,
 
     /** Measure live content normally; request another layout only for a distinct pixel height. */
     fun height(natural: Int, cap: Int): Int {
-        val start = from ?: return natural
+        val initial = from ?: return natural
+        // A newly created front row can have a compact face taller than
+        // its content. Keep its height honest, but still reveal the text.
+        val start = if (seededReveal && animator == null) minOf(initial, natural) else initial
+        if (start != initial) from = start
         if (!ValueAnimator.areAnimatorsEnabled()) {
             complete()
             return natural
         }
         if (animator == null) {
-            if (start == natural || (openingReveal && start >= natural)) {
+            if (!seededReveal && (start == natural || (openingReveal && start >= natural))) {
                 complete()
                 return natural
             }
@@ -66,7 +74,9 @@ internal class FloatingHeightMorph(private val view: View,
                 if (animator === a) {
                     fraction = it.animatedValue as Float
                     val next = FloatingCardAppearance.morphHeight(start, target, limit, fraction)
+                    if (openingReveal) revealFrame(fraction, kotlin.math.abs(target - start))
                     if (next != lastHeight) view.requestLayout()
+                    if (openingReveal) view.invalidate()
                 }
             }
             a.addListener(object : AnimatorListenerAdapter() {
@@ -81,6 +91,7 @@ internal class FloatingHeightMorph(private val view: View,
         target = natural
         limit = cap
         lastHeight = FloatingCardAppearance.morphHeight(start, target, limit, fraction)
+        if (openingReveal) revealFrame(fraction, kotlin.math.abs(target - start))
         return lastHeight
     }
 
@@ -98,7 +109,9 @@ internal class FloatingHeightMorph(private val view: View,
         val old = animator
         animator = null
         from = null
+        if (openingReveal) revealFrame(null, 0)
         openingReveal = false
+        seededReveal = false
         fraction = 0f
         target = 0
         limit = 0
