@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r26e-full-touch-restore"
+                versionNameSuffix = "-custom-stage13x-r26f-icon-media-collapse"
             }
             isMinifyEnabled = true
             isShrinkResources = true
