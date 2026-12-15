@@ -92,6 +92,10 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var style: Style? = null
     private var cardExpanded = false
     private val heightMorph = FloatingHeightMorph(this).apply {
+        shapeFrame = { fraction ->
+            if (fraction == null) clearShapeMotion(0)
+            else advanceShapeMotion(0, fraction)
+        }
         revealFrame = { fraction, travel ->
             if (fraction == null) {
                 resetIndividualContentMotion()
@@ -230,6 +234,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     private inner class ClosingTextMotion(compact: CardView) {
+        private val shapeStart = openingShapeRadius()
+        private val shapeTarget = compact.naturalShapeRadius(compact.width, compact.height)
         private val icon = ClosingTextPart(iconBox)
         private val iconStart = localTextTop(iconBox) + icon.originalY
         private val iconEnd = compact.localTextTop(compact.iconBox)
@@ -276,6 +282,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
 
         fun apply(progress: Float) {
             val p = progress.coerceIn(0f, 1f)
+            if (shapeMotion?.owner != 2) beginShapeMotion(2, shapeStart, shapeTarget)
+            advanceShapeMotion(2, p)
             // The icon is centered in the expanded header. Match its actual
             // compact position continuously, including multiline previews.
             icon.view.translationY = FloatingCardAppearance.closingTextPosition(
@@ -314,6 +322,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         }
 
         fun restore() {
+            clearShapeMotion(2)
             icon.restore()
             label.restore()
             header.restore()
@@ -472,6 +481,51 @@ class CardView(context: Context, private val cb: CardCallbacks,
         if (height != full) setBottom(getTop() + full)
         invalidate()
     }
+    // Separate draw-only curvature state. Owner 0 = measured-height morph,
+    // 1 = enclosing stack opening clock, 2 = existing live closing clock.
+    private class ShapeMotion(val owner: Int, val start: Float, var target: Float?) {
+        var progress = 0f
+    }
+    private var shapeMotion: ShapeMotion? = null
+
+    internal fun openingShapeRadius(): Float? =
+        appliedRadius.takeIf { isLaidOut && width > 0 && height > 0 && it >= 0f }
+
+    private fun naturalShapeRadius(w: Int, h: Int): Float {
+        val classic = dp(if (style == Style.COMPACT) 18 else 22).toFloat()
+        return if (inlineLockDetails) FloatingCardAppearance.radius(
+            Prefs.floatingCardShape, classic, dp(30).toFloat(), dp(36).toFloat(), w, h, cardExpanded
+        ) else classic
+    }
+
+    private fun beginShapeMotion(owner: Int, start: Float?, target: Float? = null) {
+        if (inlineLockDetails && start != null && start >= 0f)
+            shapeMotion = ShapeMotion(owner, start, target)
+    }
+
+    private fun advanceShapeMotion(owner: Int, progress: Float) {
+        val motion = shapeMotion?.takeIf { it.owner == owner } ?: return
+        motion.progress = progress.coerceIn(0f, 1f)
+        if (width > 0 && height > 0) paintCard(width, height)
+    }
+
+    private fun clearShapeMotion(owner: Int? = null) {
+        val motion = shapeMotion ?: return
+        if (owner != null && motion.owner != owner) return
+        shapeMotion = null
+        if (width > 0 && height > 0) paintCard(width, height)
+    }
+
+    internal fun applyStackOpeningShape(start: Float?, progress: Float) {
+        if (!inlineLockDetails || start == null || heightMorph.running ||
+            mainFoldFullHeight > 0 || tapClose != null || width <= 0 || height <= 0) return
+        if (shapeMotion?.owner != 1)
+            beginShapeMotion(1, start, naturalShapeRadius(width, height))
+        advanceShapeMotion(1, progress)
+    }
+
+    internal fun clearStackOpeningShape() = clearShapeMotion(1)
+
     private var appliedRadius = -1f
     private var appliedColour = 0
     // Set only by an inner StackView with actual exposed rear layers.
@@ -728,12 +782,15 @@ class CardView(context: Context, private val cb: CardCallbacks,
     internal fun setDepthPressed(pressed: Boolean) { depthEffect?.pressed(pressed) }
     /** Only an explicit group tap supplies a compact height to a new
      * live, non-redacted expanded card. No changes to swipe-fold previews. */
-    internal fun beginTappedReveal(start: Int, iconStart: Float? = null) {
+    internal fun beginTappedReveal(start: Int, iconStart: Float? = null, shapeStart: Float? = null) {
         if (inlineLockDetails && cardExpanded && current?.redacted == false &&
             replyIndex < 0 && start > 0) {
             // Arm before the new row's first measure, even when attachment
             // is deferred. This explicit handoff is not a generic rebind.
-            if (heightMorph.beginOpening(start, seeded = true)) beginOpeningIcon(iconStart)
+            if (heightMorph.beginOpening(start, seeded = true)) {
+                beginOpeningIcon(iconStart)
+                beginShapeMotion(0, shapeStart)
+            }
         }
     }
 
@@ -753,10 +810,10 @@ class CardView(context: Context, private val cb: CardCallbacks,
 
     private fun paintCard(w: Int, h: Int) {
         val s = style ?: return
-        val classic = dp(if (s == Style.COMPACT) 18 else 22).toFloat()
-        val radius = if (inlineLockDetails) FloatingCardAppearance.radius(
-            Prefs.floatingCardShape, classic, dp(30).toFloat(), dp(36).toFloat(), w, h, cardExpanded
-        ) else classic
+        val natural = naturalShapeRadius(w, h)
+        val radius = shapeMotion?.let {
+            FloatingCardAppearance.morphRadius(it.start, it.target ?: it.start, it.progress, w, h)
+        } ?: natural
         val defaultColour = if (s == Style.RECEDED) pal.cardReceded else pal.card
         val normalColour = if (inlineLockDetails) FloatingGlass.solidColour(defaultColour) else defaultColour
         val foreground = cardText(pal.text)
@@ -778,6 +835,19 @@ class CardView(context: Context, private val cb: CardCallbacks,
             FloatingCardAppearance.opacityAlpha(Prefs.floatingLiveTint)
             else if (glass) FloatingGlass.surfaceAlpha() else colour ushr 24)
         if (radius == appliedRadius && colour == appliedColour && material == appliedGlass) return
+        // Radius-only changes update existing drawable layers; do not replace
+        // the ripple, glass shader or touch surface on every animation frame.
+        if (inlineLockDetails && colour == appliedColour && material == appliedGlass) {
+            val updated = refraction?.let { it.updateRadius(radius); true }
+                ?: FloatingGlass.updateRadius(background, radius)
+            if (updated) {
+                appliedRadius = radius
+                invalidateOutline()
+                invalidate()
+                (parent as? View)?.invalidate()
+                return
+            }
+        }
         appliedRadius = radius
         appliedColour = colour
         appliedGlass = material
@@ -809,6 +879,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
             clearMainFoldHeight()
             heightMorph.cancel()
             resetOpeningIcon()
+            clearShapeMotion()
             depthEffect?.reset()
         }
         super.onDetachedFromWindow()
@@ -846,6 +917,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             }
         }
+        shapeMotion?.takeIf { it.owner == 0 }?.target = naturalShapeRadius(measuredWidth, measuredHeight)
         val closingTap = tapClose
         if (closingTap != null) {
             val mode = View.MeasureSpec.getMode(heightMeasureSpec)
@@ -879,6 +951,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
             if (closingTap != null) t + closingTap.liveHeight else b)
         closingTap?.let { it.textMotion.apply(it.fraction) }
         openingIcon?.let { updateOpeningIcon(it.progress) }
+        if (shapeMotion != null) paintCard(width, height)
     }
 
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
@@ -917,6 +990,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val interruptedTapClose = cancelIndividualTapClose() != null
         val keyChanged = this.id != id
         if (keyChanged || c.redacted || !expanded) resetOpeningIcon()
+        if (keyChanged || c.redacted) clearShapeMotion()
         if (armed && !interruptedTapClose && inlineLockDetails && allowHeightMorph() &&
             !keyChanged && entry === e && current?.redacted == false && !c.redacted &&
             cardExpanded && !expanded && replyIndex < 0 &&
@@ -932,10 +1006,14 @@ class CardView(context: Context, private val cb: CardCallbacks,
                 (!allowHeightMorph() && !keepSeededReveal) ||
                 keyChanged || current?.redacted != c.redacted || c.redacted) heightMorph.cancel()
             else if (cardExpanded != expanded) {
+                val shapeStart = openingShapeRadius()
                 if (expanded && isAttachedToWindow && isLaidOut) {
                     val iconStart = openingIconTop()
-                    if (heightMorph.beginOpening(height)) beginOpeningIcon(iconStart)
-                } else heightMorph.begin()
+                    if (heightMorph.beginOpening(height)) {
+                        beginOpeningIcon(iconStart)
+                        beginShapeMotion(0, shapeStart)
+                    }
+                } else if (heightMorph.begin()) beginShapeMotion(0, shapeStart)
             }
         }
         entry = e
