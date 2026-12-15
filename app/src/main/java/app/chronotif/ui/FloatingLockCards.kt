@@ -370,7 +370,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             main.post(watchdog)
         } catch (_: RuntimeException) { hideAll() }
     }
-    private fun setExpanded(value: Boolean, openFront: Boolean = false) {
+    private fun setExpanded(value: Boolean, tapOpening: Boolean = false) {
         if (!allowed()) { hideAll(); return }
         val v = panel ?: return
         if (expanded == value || folding || mediaStackPending) return
@@ -380,11 +380,11 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             media.collapseForStack {
                 mediaStackPending = false
                 if (panel === v && !folding && allowed() && expanded != value)
-                    setExpanded(value, openFront)
+                    setExpanded(value, tapOpening)
             }
             return
         }
-        animateStackChange(value) { applyExpanded(value, openFront) }
+        animateStackChange(value) { applyExpanded(value, tapOpening) }
     }
 
     private fun openMediaRow(): MediaPlayerView? {
@@ -496,32 +496,19 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
     }
 
-    private fun applyExpanded(value: Boolean, openFront: Boolean) {
+    private fun applyExpanded(value: Boolean, tapOpening: Boolean) {
         if (!allowed()) { hideAll(); return }
         val v = panel ?: return
         val cards = list ?: return
         val rows = rowsView ?: return
         if (expanded == value) return
-        val frontId = if (value && openFront) {
-            (0 until rows.childCount).map { rows.getChildAt(it) }
-                .firstOrNull { it is CardView || it is StackView || it.tag == "p:running" }?.tag
-        } else null
         expanded = value
         if (value) stackWindow?.restoreFullTouchRegion()
         cards.resetUi()
         cards.floatingCollapsed = !value
-        if (value && !openFront) cards.renderOpeningFloatingPile() else cards.render()
+        // A tap reveals only compact cards. Preserve swipe-only sole-group disclosure.
+        if (value && !tapOpening) cards.renderOpeningFloatingPile() else cards.render()
         if (rows.childCount == 0) { closePanel(); return }
-        // Invoke only the original visible card's inline expansion, never an action chip.
-        if (frontId != null && allowed()) {
-            val front = (0 until rows.childCount).map { rows.getChildAt(it) }
-                .firstOrNull { it.tag == frontId }
-            when (front) {
-                is CardView -> front.expandInline()
-                // Main tap discloses the list, not the first app/conversation group.
-                is StackView -> Unit
-            }
-        }
         v.scrollTo(0, 0)
         v.requestLayout()
         // The new live list is measured while the window is invisible.
