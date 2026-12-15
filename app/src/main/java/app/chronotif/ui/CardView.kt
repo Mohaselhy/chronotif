@@ -112,7 +112,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val offset = FloatingCardAppearance.individualContentOffset(
             travel, dp(12), dp(32), p)
         details.translationY = baseline.detailY + offset
-        details.alpha = baseline.detailAlpha * p
+        // Keep live text at its original opacity; only its position and clipping animate.
+        details.alpha = baseline.detailAlpha
         actions.translationY = baseline.actionY + offset
         actions.alpha = baseline.actionAlpha * p
     }
