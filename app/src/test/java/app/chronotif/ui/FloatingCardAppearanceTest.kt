@@ -314,4 +314,19 @@ class FloatingCardAppearanceTest {
         org.junit.Assert.assertEquals(listOf("c:a", "m:b", "cs:c", "as:d", "c:e"),
             FloatingGroupDisclosure.swipeMembers(listOf("sh:x", "c:a", "m:b", "cs:c", "as:d", "c:e", "mp:active", "pile:media-gap")))
     }
+    @org.junit.Test
+    fun closingCardContentStaysInCompactLayoutWhileOuterHeightShrinks() {
+        val compact = 96
+        for (p in listOf(0f, .1f, .25f, .5f, .75f, 1f)) {
+            val outer = FloatingCardAppearance.morphHeight(460, compact, 600, p)
+            org.junit.Assert.assertEquals(compact,
+                FloatingCardAppearance.morphContentLayoutHeight(outer, compact, true))
+            org.junit.Assert.assertEquals(outer,
+                FloatingCardAppearance.morphContentLayoutHeight(outer, compact, false))
+        }
+        org.junit.Assert.assertEquals(80,
+            FloatingCardAppearance.morphContentLayoutHeight(80, compact, true))
+        org.junit.Assert.assertEquals(200,
+            FloatingCardAppearance.morphContentLayoutHeight(200, 0, true))
+    }
 }
