@@ -17,15 +17,17 @@ import kotlin.math.abs
  */
 internal class FloatingInnerGroupDrag(
     private val viewport: ScrollView,
-    private val open: (String, Boolean) -> Boolean,
+    private val open: (String, Boolean, String?) -> Boolean,
     private val groupRows: (String) -> List<View>,
     private val finish: (String, Boolean) -> Unit
 ) {
     private data class Original(val top: Float, val height: Int, val alpha: Float, val z: Float)
     private data class MotionRow(val baselineAlpha: Float, val baselineZ: Float)
     private class Drag(val id: String, val anchor: Float, val old: Map<View, Original>,
-        val closing: Boolean, val viewportTop: Float, val openingIconTop: Float?, val openingShapeRadius: Float?) {
+        val closing: Boolean, val viewportTop: Float, val openingIconTop: Float?, val openingShapeRadius: Float?,
+        val openingHeight: Int) {
         var openingFace: CardView? = null
+        var tapOpeningPending = false
         val touched = LinkedHashMap<View, MotionRow>()
         // Only live cards in this closing group can own a height preview.
         // Capture once, after measuring the original full group geometry.
@@ -64,12 +66,16 @@ internal class FloatingInnerGroupDrag(
             } else {
                 apply(d, group)
                 d.drawn = true
+                if (d.tapOpeningPending) {
+                    d.tapOpeningPending = false
+                    release(true)
+                }
             }
         }
         true
     }
 
-    fun start(id: String, anchor: CardView, closing: Boolean = false): Boolean {
+    fun start(id: String, anchor: CardView, closing: Boolean = false, detailId: String? = null): Boolean {
         if (active || !viewport.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) return false
         val rows = viewport.getChildAt(0) as? FloatingPileRows ?: return false
         val old = (0 until rows.childCount).map { rows.getChildAt(it) }
@@ -77,10 +83,10 @@ internal class FloatingInnerGroupDrag(
             .associateWith { Original(top(it), it.height, it.alpha, it.translationZ) }
         val d = Drag(id, top(anchor), old, closing, top(viewport) + viewport.paddingTop,
             if (closing) null else anchor.openingIconTop(),
-            if (closing) null else anchor.openingShapeRadius())
+            if (closing) null else anchor.openingShapeRadius(), anchor.height)
         drag = d
         observer = viewport.viewTreeObserver.also { it.addOnPreDrawListener(preDraw) }
-        if (!open(id, closing)) {
+        if (!open(id, closing, detailId)) {
             detach()
             return false
         }
@@ -149,10 +155,12 @@ internal class FloatingInnerGroupDrag(
             else -> null
         }
         if (d.openingFace !== iconFace) {
+            d.openingFace?.clearGroupOpeningHeight()
             d.openingFace?.clearStackOpeningIcon()
             d.openingFace?.clearStackOpeningShape()
             d.openingFace = iconFace
         }
+        if (front is CardView) front.applyGroupOpeningHeight(d.openingHeight, p)
         iconFace?.applyStackOpeningIcon(d.openingIconTop, p)
         iconFace?.applyStackOpeningShape(d.openingShapeRadius, p)
         var member = 0
@@ -275,6 +283,23 @@ internal class FloatingInnerGroupDrag(
         }
     }
 
+    fun releaseTappedOpening() {
+        val d = drag ?: return
+        if (d.closing || d.settling) return
+        // Show the compact origin on the first valid frame before starting
+        // the existing release clock. No independent height or header timer.
+        if (d.drawn) release(true) else {
+            d.tapOpeningPending = true
+            viewport.postDelayed({
+                if (drag === d && d.tapOpeningPending) {
+                    d.tapOpeningPending = false
+                    release(true)
+                }
+            }, 180L)
+            viewport.invalidate()
+        }
+    }
+
     fun release(commit: Boolean) {
         val d = drag ?: return
         if (d.settling) return
@@ -314,6 +339,7 @@ internal class FloatingInnerGroupDrag(
     private fun restoreRows(d: Drag) {
         // Restore only after the existing atomic folded-list reconciliation.
         // Cancellation and detach also restore original live bounds and alpha.
+        d.openingFace?.clearGroupOpeningHeight()
         d.openingFace?.clearStackOpeningIcon()
         d.openingFace?.clearStackOpeningShape()
         d.openingFace = null
