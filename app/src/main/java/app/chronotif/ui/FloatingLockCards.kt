@@ -737,6 +737,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var headerDrag = false
         private var startedOnCard = false
         private var cardSideFold = false
+        private var openGroupCenterFold = false
         private var startX = 0f
         private var startY = 0f
         private var downTime = 0L
@@ -1330,11 +1331,11 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private fun collapseEdgeAvailable(): Boolean =
             !canScrollVertically(-1) && !bodyCanScrollBack()
 
-        // The existing edge test remains mandatory. Only a gesture that
-        // starts on the side of any real card can override the open
-        // substack gate; central disclosure and ordinary scroll stay intact.
+        // Keep the existing top-edge test. Sides and real members of an
+        // already open group may fold the main pile. A folded nested group
+        // still owns its center-down disclosure gesture.
         private fun mainFoldAllowed(): Boolean =
-            FloatingMainFoldGate.allows(hasOpenSubstack(), cardSideFold)
+            FloatingMainFoldGate.allows(hasOpenSubstack(), cardSideFold, openGroupCenterFold)
 
         // A short, deliberate flick from the card outside its reading region
         // may fold even when the outer list has been scrolled. Longer gestures
@@ -1542,7 +1543,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     return true
                 }
             }
-            if (e.actionMasked == MotionEvent.ACTION_DOWN && !liveDrag) cardSideFold = false
+            if (e.actionMasked == MotionEvent.ACTION_DOWN && !liveDrag) {
+                cardSideFold = false
+                openGroupCenterFold = false
+            }
             recordVerticalMotion(e)
             if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_CANCEL ||
                 e.actionMasked == MotionEvent.ACTION_UP) deliberateListScroll = false
@@ -1691,6 +1695,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     startedOnCard = card != null || runningLabel
                     cardSideFold = card != null && !card.swipe.dismissing &&
                         !centerOfCard(card, e) && !mediaTouch
+                    openGroupCenterFold = card != null && !card.swipe.dismissing && !mediaTouch &&
+                        centerOfCard(card, e) && card.groupCloseId != null && card.parent !is StackView
                     headerDrag = (runningLabel ||
                         card?.isFloatingHeaderTouch(e.rawX, e.rawY) == true) &&
                         !readingGesture && !mediaTouch
@@ -1838,11 +1844,11 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private companion object { val WAKE_TOKEN = Any() }
 }
 
-/** Open groups normally block main folding. Any card's side-origin
- * gesture is the explicit exception; the caller must still reach the edge. */
+/** Open groups normally block main folding. Card sides and central
+ * gestures on unfolded members are exceptions; the caller must reach the edge. */
 internal object FloatingMainFoldGate {
-    fun allows(openSubstack: Boolean, cardSideOrigin: Boolean): Boolean =
-        !openSubstack || cardSideOrigin
+    fun allows(openSubstack: Boolean, cardSideOrigin: Boolean, openGroupCenterOrigin: Boolean = false): Boolean =
+        !openSubstack || cardSideOrigin || openGroupCenterOrigin
 
     fun longEnough(vertical: Float, slop: Float, requiredTravel: Float): Boolean =
         vertical - slop >= requiredTravel
