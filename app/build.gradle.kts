@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r25u-individual-tap-close"
+                versionNameSuffix = "-custom-stage13x-r25v-synchronized-text-reveal"
             }
             isMinifyEnabled = true
             isShrinkResources = true
