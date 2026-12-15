@@ -11,6 +11,7 @@ import android.view.animation.PathInterpolator
 internal class FloatingHeightMorph(private val view: View,
     private val durationMs: () -> Long = { 180L }, private val finished: () -> Unit = {}) {
     var revealFrame: (Float?, Int) -> Unit = { _, _ -> }
+    var shapeFrame: (Float?) -> Unit = { _ -> }
     private var from: Int? = null
     private var fraction = 0f
     private var target = 0
@@ -74,6 +75,7 @@ internal class FloatingHeightMorph(private val view: View,
                 if (animator === a) {
                     fraction = it.animatedValue as Float
                     val next = FloatingCardAppearance.morphHeight(start, target, limit, fraction)
+                    shapeFrame(fraction)
                     if (openingReveal) revealFrame(fraction, kotlin.math.abs(target - start))
                     if (next != lastHeight) view.requestLayout()
                     if (openingReveal) view.invalidate()
@@ -91,6 +93,7 @@ internal class FloatingHeightMorph(private val view: View,
         target = natural
         limit = cap
         lastHeight = FloatingCardAppearance.morphHeight(start, target, limit, fraction)
+        shapeFrame(fraction)
         if (openingReveal) revealFrame(fraction, kotlin.math.abs(target - start))
         return lastHeight
     }
@@ -109,6 +112,7 @@ internal class FloatingHeightMorph(private val view: View,
         val old = animator
         animator = null
         from = null
+        shapeFrame(null)
         if (openingReveal) revealFrame(null, 0)
         openingReveal = false
         seededReveal = false
