@@ -89,6 +89,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var style: Style? = null
     private var cardExpanded = false
     private val heightMorph = FloatingHeightMorph(this)
+    private var morphNaturalHeight = 0
     private var appliedRadius = -1f
     private var appliedColour = 0
     // Set only by an inner StackView with actual exposed rear layers.
@@ -420,6 +421,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        morphNaturalHeight = 0
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (inlineLockDetails && Prefs.floatingCardShape == 2) {
             val tall = FloatingCardAppearance.tallContent(cardExpanded,
@@ -452,10 +454,21 @@ class CardView(context: Context, private val cb: CardCallbacks,
             val cap = if (mode == View.MeasureSpec.UNSPECIFIED)
                 maxOf(natural, expandedCardMaxHeight, height)
                 else View.MeasureSpec.getSize(heightMeasureSpec)
-            if (mode != View.MeasureSpec.EXACTLY)
-                setMeasuredDimension(measuredWidth, heightMorph.height(natural, cap))
-            else heightMorph.cancel()
+            if (mode != View.MeasureSpec.EXACTLY) {
+                val animatedHeight = heightMorph.height(natural, cap)
+                morphNaturalHeight = natural.coerceAtMost(cap)
+                setMeasuredDimension(measuredWidth, animatedHeight)
+            } else heightMorph.cancel()
         }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        // The actual View bounds, background and parent geometry still follow
+        // the height morph. Only lay out the compact children in their final
+        // local height so CENTER_VERTICAL cannot introduce a second motion.
+        val contentHeight = FloatingCardAppearance.morphContentLayoutHeight(
+            b - t, morphNaturalHeight, inlineLockDetails && !cardExpanded && heightMorph.running)
+        super.onLayout(changed, l, t, r, t + contentHeight)
     }
 
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
