@@ -461,7 +461,11 @@ class FloatingCardAppearanceTest {
             org.junit.Assert.assertEquals((compact + expanded) / 2f,
                 expanded + translation(.5f), .001f)
             org.junit.Assert.assertEquals(0f, translation(1f), .001f)
-            org.junit.Assert.assertEquals(translation(.25f), translation(.25f), .001f)
+            val forward = (0..100).map { translation(it / 100f) }
+            org.junit.Assert.assertTrue(forward.zipWithNext().all { (a, b) ->
+                if (expanded < compact) a >= b else a <= b
+            })
+            org.junit.Assert.assertEquals(0f, translation(1.1f), .001f)
             org.junit.Assert.assertEquals(translation(0f), translation(-.1f), .001f)
         }
     }
