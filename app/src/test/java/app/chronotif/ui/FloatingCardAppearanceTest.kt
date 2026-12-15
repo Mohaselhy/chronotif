@@ -364,4 +364,17 @@ class FloatingCardAppearanceTest {
         org.junit.Assert.assertEquals(expanded, frames.last())
         org.junit.Assert.assertTrue(frames.zipWithNext().all { (a, b) -> a < b })
     }
+    @org.junit.Test
+    fun individualTapCloseKeepsLiveHeightAndActionsOnOneClock() {
+        val expanded = 480
+        val compact = 96
+        val heights = (0..20).map { frame ->
+            val p = frame / 20f
+            org.junit.Assert.assertEquals(1f - p, FloatingCascadeTiming.foldActionAlpha(p), .001f)
+            FloatingCardAppearance.morphHeight(expanded, compact, 600, p)
+        }
+        org.junit.Assert.assertEquals(expanded, heights.first())
+        org.junit.Assert.assertEquals(compact, heights.last())
+        org.junit.Assert.assertTrue(heights.zipWithNext().all { (a, b) -> a > b })
+    }
 }

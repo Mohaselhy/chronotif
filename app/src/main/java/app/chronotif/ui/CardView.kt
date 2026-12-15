@@ -2,6 +2,9 @@
 
 package app.chronotif.ui
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
@@ -89,6 +92,89 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var style: Style? = null
     private var cardExpanded = false
     private val heightMorph = FloatingHeightMorph(this)
+
+    // Independent, explicitly armed tap-close. Neither group-fold clock nor
+    // R25T opening is changed. The live children stay in their full layout
+    // until the measured card and the surrounding rows finish shrinking.
+    private class TapClose(val start: Int, val target: Int, val actionAlpha: Float,
+        val applyCompact: () -> Unit) {
+        var fraction = 0f
+        var liveHeight = start
+        var animator: ValueAnimator? = null
+    }
+    private var tapCloseArmed = false
+    private var tapClose: TapClose? = null
+    private var finishingTapClose = false
+
+    internal fun armIndividualTapClose(e: Entry, cardId: String) {
+        if (inlineLockDetails && entry?.key == e.key && id == cardId && cardExpanded)
+            tapCloseArmed = true
+    }
+
+    private fun startIndividualTapClose(e: Entry, c: Content, s: Style,
+        newSince: Long, today: Ui.Today, cardId: String, time: Long): Boolean {
+        if (!isAttachedToWindow || !isLaidOut || width <= 0 || height <= 0 ||
+            replyIndex >= 0 || mainFoldFullHeight > 0 || !ValueAnimator.areAnimatorsEnabled()) return false
+        val compact = CardView(context, cb, inlineLockDetails = true,
+            expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { false })
+        compact.groupedStackFace = groupedStackFace
+        compact.applyGroupColourSlot(groupColourSlot)
+        compact.bind(e, c, s, false, -1, today, newSince, cardId, time)
+        compact.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val target = compact.measuredHeight
+        if (target <= 0 || target >= height) return false
+        heightMorph.cancel()
+        val state = TapClose(height, target, actions.alpha) {
+            bind(e, c, s, false, -1, today, newSince, cardId, time)
+        }
+        tapClose = state
+        val clock = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = Motion.ms(260L)
+            interpolator = android.view.animation.DecelerateInterpolator(1.5f)
+        }
+        state.animator = clock
+        clock.addUpdateListener {
+            if (tapClose === state) {
+                state.fraction = it.animatedValue as Float
+                actions.alpha = state.actionAlpha * FloatingCascadeTiming.foldActionAlpha(state.fraction)
+                requestLayout()
+                invalidate()
+            }
+        }
+        clock.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                if (tapClose === state) finishIndividualTapClose()
+            }
+        })
+        requestLayout()
+        clock.start()
+        return true
+    }
+
+    private fun cancelIndividualTapClose(): TapClose? {
+        tapCloseArmed = false
+        val state = tapClose ?: return null
+        tapClose = null
+        actions.alpha = state.actionAlpha
+        state.animator?.cancel()
+        return state
+    }
+
+    private fun finishIndividualTapClose() {
+        val state = cancelIndividualTapClose() ?: return
+        // Bind the compact content before the terminal layout, not a frame
+        // later. The old expanded bind must never replay after a new bind.
+        finishingTapClose = true
+        try {
+            state.applyCompact()
+        } finally {
+            finishingTapClose = false
+            requestLayout()
+            invalidate()
+        }
+    }
+
     private var boundNewSince = Long.MAX_VALUE
     private var mainFoldFullHeight = 0
     private var mainFoldCompactHeight = 0
@@ -405,6 +491,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     internal fun cancelHeightMorph() {
+        finishIndividualTapClose()
         if (heightMorph.running) { heightMorph.cancel(); requestLayout() }
     }
 
@@ -470,6 +557,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
     override fun onDetachedFromWindow() {
         viewTreeObserver.removeOnPreDrawListener(refractionPositionListener)
         if (inlineLockDetails) {
+            finishIndividualTapClose()
+            tapCloseArmed = false
             clearMainFoldHeight()
             heightMorph.cancel()
             depthEffect?.reset()
@@ -509,6 +598,19 @@ class CardView(context: Context, private val cb: CardCallbacks,
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             }
         }
+        val closingTap = tapClose
+        if (closingTap != null) {
+            val mode = View.MeasureSpec.getMode(heightMeasureSpec)
+            closingTap.liveHeight = measuredHeight
+            if (mode != View.MeasureSpec.EXACTLY) {
+                val cap = if (mode == View.MeasureSpec.UNSPECIFIED)
+                    maxOf(closingTap.liveHeight, closingTap.start, expandedCardMaxHeight)
+                    else View.MeasureSpec.getSize(heightMeasureSpec)
+                setMeasuredDimension(measuredWidth, FloatingCardAppearance.morphHeight(
+                    closingTap.start, closingTap.target, cap, closingTap.fraction))
+            }
+            return
+        }
         if (inlineLockDetails && heightMorph.running) {
             val mode = View.MeasureSpec.getMode(heightMeasureSpec)
             val natural = measuredHeight
@@ -521,8 +623,16 @@ class CardView(context: Context, private val cb: CardCallbacks,
         }
     }
 
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        // Keep children anchored in the original expanded layout while the
+        // real measured row contracts. dispatchDraw clips at the live edge.
+        val closingTap = tapClose
+        super.onLayout(changed, l, t, r,
+            if (closingTap != null) t + closingTap.liveHeight else b)
+    }
+
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
-        if (!inlineLockDetails || (!heightMorph.running && mainFoldFullHeight <= 0)) {
+        if (!inlineLockDetails || (!heightMorph.running && mainFoldFullHeight <= 0 && tapClose == null)) {
             super.dispatchDraw(canvas)
             drawSamsungRim(canvas)
             return
@@ -551,12 +661,21 @@ class CardView(context: Context, private val cb: CardCallbacks,
         e: Entry, c: Content, style: Style, expanded: Boolean, replyIndex: Int, today: Ui.Today,
         newSince: Long = Long.MAX_VALUE, id: String = e.key, at: Long = e.alertTime,
     ) {
-        // Rebinds (including privacy changes) always replace the live face.
+        // A newer bind (including redaction, replacement or content updates)
+        // is authoritative; never replay deferred text over it.
+        val armed = tapCloseArmed
+        val interruptedTapClose = cancelIndividualTapClose() != null
+        val keyChanged = this.id != id
+        if (armed && !interruptedTapClose && inlineLockDetails && allowHeightMorph() &&
+            !keyChanged && entry === e && current?.redacted == false && !c.redacted &&
+            cardExpanded && !expanded && replyIndex < 0 &&
+            startIndividualTapClose(e, c, style, newSince, today, id, at)) return
+        // Existing group previews and opening behavior are otherwise unchanged.
         clearMainFoldHeight()
         boundNewSince = newSince
-        val keyChanged = this.id != id
         if (inlineLockDetails) {
-            if (!allowHeightMorph() || keyChanged || current?.redacted != c.redacted || c.redacted) heightMorph.cancel()
+            if (finishingTapClose || interruptedTapClose || !allowHeightMorph() ||
+                keyChanged || current?.redacted != c.redacted || c.redacted) heightMorph.cancel()
             else if (cardExpanded != expanded) {
                 if (expanded && isAttachedToWindow && isLaidOut)
                     heightMorph.beginOpening(height)
