@@ -256,7 +256,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         compact.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         val target = compact.measuredHeight
-        if (target <= 0 || target >= height) return false
+        if (target <= 0 || target > height) return false
         heightMorph.cancel()
         compact.layout(0, 0, compact.measuredWidth, target)
         val state = TapClose(height, target, actions.alpha, ClosingTextMotion(compact)) {
@@ -343,7 +343,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         compact.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         val target = compact.measuredHeight
-        if (target <= 0 || target >= height) return
+        if (target <= 0 || target > height) return
         compact.layout(0, 0, compact.measuredWidth, target)
         resetIndividualContentMotion()
         mainFoldTextMotion = ClosingTextMotion(compact)
