@@ -90,7 +90,7 @@ class NotifList(
         // One-shot handoff belongs to this render's row only, not a global
         // animation queue. Deferred row placement consumes it once as well.
         var tappedRevealHeight = 0
-        var tappedRevealIconTop: Float? = null
+        var tappedRevealIconTop: CardView.FacePositions? = null
         var tappedRevealShapeRadius: Float? = null
 
         companion object {
@@ -116,10 +116,10 @@ class NotifList(
     /** The look each card was last drawn with: see [Row.drawn]. */
     private val bound = HashMap<String, Any?>()
     private val expanded = HashSet<String>()
-    private data class TapReveal(val group: String, val height: Int, val iconTop: Float?, val shapeRadius: Float?)
+    private data class TapReveal(val group: String, val height: Int, val iconTop: CardView.FacePositions?, val shapeRadius: Float?)
     private var tapReveal: TapReveal? = null
 
-    private fun renderTappedGroup(group: String, compactHeight: Int, iconTop: Float?, shapeRadius: Float?) {
+    private fun renderTappedGroup(group: String, compactHeight: Int, iconTop: CardView.FacePositions?, shapeRadius: Float?) {
         val previous = tapReveal
         tapReveal = if (floatingLock && !floatingCollapsed && compactHeight > 0)
             TapReveal(group, compactHeight, iconTop, shapeRadius) else null
@@ -1014,7 +1014,7 @@ class NotifList(
                     host.animateTappedGroupOpen(stackId, v.card, null)) return@openGroup
                 // Capture the actual old face before the host changes layout.
                 val compactHeight = v.card.height.takeIf { it > 0 } ?: v.card.measuredHeight
-                val compactIconTop = v.card.openingIconTop()
+                val compactIconTop = v.card.openingFacePositions()
                 val compactShapeRadius = v.card.openingShapeRadius()
                 host.animateStackChange {
                     openStacks += stackId
@@ -1093,7 +1093,7 @@ class NotifList(
                     if (floatingLock && !floatingCollapsed &&
                         host.animateTappedGroupOpen(stackId, v.card, null)) return@openGroup
                     val compactHeight = v.card.height.takeIf { it > 0 } ?: v.card.measuredHeight
-                val compactIconTop = v.card.openingIconTop()
+                val compactIconTop = v.card.openingFacePositions()
                 val compactShapeRadius = v.card.openingShapeRadius()
                     host.animateStackChange {
                         openStacks += stackId
