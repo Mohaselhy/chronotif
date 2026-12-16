@@ -29,7 +29,7 @@ internal class FloatingStackTransition(private val view: View,
     private var compactHeight = 0
     private var collapseAnimator: ValueAnimator? = null
     private var compactFrontTag: Any? = null
-    private var compactIconTop: Float? = null
+    private var compactIconTop: CardView.FacePositions? = null
     private var compactShapeRadius: Float? = null
     private var openingIconFace: CardView? = null
 
@@ -79,7 +79,7 @@ internal class FloatingStackTransition(private val view: View,
         compactHeight = view.height
         val front = frontRow(visibleRows())
         compactFrontTag = front?.tag
-        compactIconTop = (front?.let(::cardFace) as? CardView)?.openingIconTop()
+        compactIconTop = (front?.let(::cardFace) as? CardView)?.openingFacePositions()
         compactShapeRadius = (front?.let(::cardFace) as? CardView)?.openingShapeRadius()
         compactFrontBottomInset = front?.let {
             (screenY(view) + view.height - screenY(it)).toInt().coerceIn(0, view.height)
@@ -433,7 +433,7 @@ internal class FloatingStackTransition(private val view: View,
             val oldTag = front?.tag
             val oldY = front?.let(::screenY)
             compactFrontTag = oldTag
-            compactIconTop = (front?.let(::cardFace) as? CardView)?.openingIconTop()
+            compactIconTop = (front?.let(::cardFace) as? CardView)?.openingFacePositions()
         compactShapeRadius = (front?.let(::cardFace) as? CardView)?.openingShapeRadius()
             compactFrontBottomInset = oldY?.let { (screenY(view) + view.height - it).toInt().coerceIn(0, view.height) } ?: 0
             compactFrontLowerGap = front?.let {

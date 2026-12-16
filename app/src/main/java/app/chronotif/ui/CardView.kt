@@ -107,19 +107,102 @@ class CardView(context: Context, private val cb: CardCallbacks,
         }
     }
 
-    // Preserve the real folded icon's local position through the expanded
-    // layout handoff. Only translationY changes; the original opening
-    // clocks, card height, text and action motion are untouched.
-    private class OpeningIcon(val start: Float, val baseline: Float, val external: Boolean) {
+    // Capture the actual visible positions before the layout handoff. The
+    // existing icon clock also carries the timestamp, chevron and thumbnail.
+    internal data class FacePoint(val x: Float, val y: Float, val rotation: Float)
+    internal data class FacePositions(val iconTop: Float?, val timestamp: FacePoint?,
+        val arrow: FacePoint?, val thumbnail: FacePoint?)
+
+    private fun facePoint(view: View): FacePoint? {
+        if (view.visibility != VISIBLE || !view.isLaidOut || view.width <= 0 || view.height <= 0) return null
+        var x = 0f
+        var y = 0f
+        var child = view
+        while (child !== this) {
+            val parent = child.parent as? View ?: return null
+            x += child.left + child.translationX - parent.scrollX
+            y += child.top + child.translationY - parent.scrollY
+            child = parent
+        }
+        return FacePoint(x, y, view.rotation)
+    }
+
+    internal fun openingFacePositions(): FacePositions? =
+        if (isLaidOut && width > 0 && height > 0) FacePositions(
+            if (iconBox.isLaidOut && iconBox.height > 0) localTextTop(iconBox) + iconBox.translationY else null,
+            facePoint(time), facePoint(chevron), facePoint(thumb)) else null
+
+    // Use card-local physical positions, including moving ancestors. This
+    // avoids both double-counting header translation and RTL coordinate jumps.
+    private inner class RightFacePart(val view: View, val start: FacePoint?) {
+        private val originalX = view.translationX
+        private val originalY = view.translationY
+        private val originalRotation = view.rotation
+
+        fun apply(progress: Float, target: FacePoint? = null, opening: Boolean) {
+            val from = start ?: return
+            val live = facePoint(view) ?: return
+            val end = if (opening) FacePoint(
+                live.x - view.translationX + originalX,
+                live.y - view.translationY + originalY,
+                if (view === chevron) if (cardExpanded) 180f else 0f else originalRotation)
+                else target ?: return
+            val p = progress.coerceIn(0f, 1f)
+            view.translationX += FloatingCardAppearance.closingTextPosition(from.x, end.x, p) - live.x
+            view.translationY += FloatingCardAppearance.closingTextPosition(from.y, end.y, p) - live.y
+            if (view === chevron) view.rotation =
+                FloatingCardAppearance.closingTextPosition(from.rotation, end.rotation, p)
+        }
+
+        fun restore(opening: Boolean) {
+            view.translationX = originalX
+            view.translationY = originalY
+            if (view === chevron) view.rotation =
+                if (opening) { if (cardExpanded) 180f else 0f } else originalRotation
+        }
+    }
+
+    private inner class RightFaceMotion(start: FacePositions) {
+        private val timestamp = RightFacePart(time, start.timestamp)
+        private val arrow = RightFacePart(chevron, start.arrow)
+        private val thumbnail = RightFacePart(thumb, start.thumbnail)
+        // On opening the old timestamp can be above the new title band.
+        // Relax only these child clips during the handoff; the card's live
+        // drawing bounds and existing closing header clip remain authoritative.
+        private val column = floatingHeader.parent as? android.view.ViewGroup
+        private val headerClip = floatingHeader.clipChildren
+        private val columnClip = column?.clipChildren
+        private var unclipped = false
+
+        fun apply(progress: Float, target: FacePositions? = null, opening: Boolean) {
+            if (opening && !unclipped) {
+                floatingHeader.clipChildren = false
+                column?.clipChildren = false
+                unclipped = true
+            }
+            timestamp.apply(progress, target?.timestamp, opening)
+            arrow.apply(progress, target?.arrow, opening)
+            thumbnail.apply(progress, target?.thumbnail, opening)
+        }
+
+        fun restore(opening: Boolean) {
+            timestamp.restore(opening)
+            arrow.restore(opening)
+            thumbnail.restore(opening)
+            if (unclipped) {
+                floatingHeader.clipChildren = headerClip
+                columnClip?.let { column?.clipChildren = it }
+            }
+        }
+    }
+
+    private inner class OpeningIcon(val start: FacePositions, val baseline: Float, val external: Boolean) {
         var progress = 0f
+        val right = RightFaceMotion(start)
     }
     private var openingIcon: OpeningIcon? = null
 
-    internal fun openingIconTop(): Float? =
-        if (isLaidOut && iconBox.isLaidOut && iconBox.height > 0)
-            localTextTop(iconBox) + iconBox.translationY else null
-
-    private fun beginOpeningIcon(start: Float?, external: Boolean = false) {
+    private fun beginOpeningIcon(start: FacePositions?, external: Boolean = false) {
         resetOpeningIcon()
         if (inlineLockDetails && start != null)
             openingIcon = OpeningIcon(start, iconBox.translationY, external)
@@ -129,17 +212,21 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val motion = openingIcon ?: return
         motion.progress = progress.coerceIn(0f, 1f)
         val natural = localTextTop(iconBox)
-        iconBox.translationY = FloatingCardAppearance.closingTextPosition(
-            motion.start, natural + motion.baseline, motion.progress) - natural
+        motion.start.iconTop?.let { start ->
+            iconBox.translationY = FloatingCardAppearance.closingTextPosition(
+                start, natural + motion.baseline, motion.progress) - natural
+        }
+        motion.right.apply(motion.progress, opening = true)
     }
 
     private fun resetOpeningIcon() {
         val motion = openingIcon ?: return
         openingIcon = null
         iconBox.translationY = motion.baseline
+        motion.right.restore(opening = true)
     }
 
-    internal fun applyStackOpeningIcon(start: Float?, progress: Float) {
+    internal fun applyStackOpeningIcon(start: FacePositions?, progress: Float) {
         // A tapped reveal or individual expansion already owns the icon.
         if (!inlineLockDetails || current?.redacted != false ||
             heightMorph.running || mainFoldFullHeight > 0 || tapClose != null || start == null) return
@@ -241,8 +328,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
         private val iconEnd = compact.localTextTop(compact.iconBox)
         private val label = ClosingTextPart(app)
         private val header = ClosingTextPart(floatingHeader)
-        private val timestamp = ClosingTextPart(time)
-        private val arrow = ClosingTextPart(chevron)
+        private val right = openingFacePositions()?.let { RightFaceMotion(it) }
+        private val rightTarget = compact.openingFacePositions()
         private val detailRow = ClosingTextPart(more)
         private val detailClip = ClosingTextPart(details)
         private val headerStart = localTextTop(floatingHeader) + header.originalY
@@ -261,8 +348,6 @@ class CardView(context: Context, private val cb: CardCallbacks,
             ?: (headerEnd + headerEndHeight)
         private val bodyHeight = details.height
         private val bodyEndHeight = compactPreview?.height ?: 0
-        private val timeDelta = compact.time.top - time.top
-        private val arrowDelta = compact.chevron.top - chevron.top
         private val originalBodyX = detailBody.translationX
         // Only match a real expanded body to its compact text preview. Do
         // not shift pictures, inbox rows, progress indicators or buttons.
@@ -294,11 +379,9 @@ class CardView(context: Context, private val cb: CardCallbacks,
                 .coerceIn(0f, headerHeight.toFloat())
             header.view.translationY = y - localTextTop(floatingHeader)
             header.clipHeight(kotlin.math.round(visibleHeader).toInt())
-            // Multiline titles can shrink to a single line. Keep the timestamp
-            // and arrow moving with their compact row rather than cutting them
-            // off at their original expanded vertical-center positions.
-            timestamp.view.translationY = timestamp.originalY + timeDelta * p
-            arrow.view.translationY = arrow.originalY + arrowDelta * p
+            // Match the real compact right-hand geometry on the same clock,
+            // accounting for the header's own translation above.
+            right?.apply(p, rightTarget, opening = false)
             if (app.visibility == VISIBLE) {
                 val gap = (y - localTextTop(app) - label.originalY).coerceAtLeast(0f)
                 label.clipHeight(kotlin.math.round(minOf(labelHeight * (1f - p), gap)).toInt())
@@ -326,8 +409,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
             icon.restore()
             label.restore()
             header.restore()
-            timestamp.restore()
-            arrow.restore()
+            right?.restore(opening = false)
             detailRow.restore()
             detailClip.restore()
             detailBody.translationX = originalBodyX
@@ -812,7 +894,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     internal fun setDepthPressed(pressed: Boolean) { depthEffect?.pressed(pressed) }
     /** Only an explicit group tap supplies a compact height to a new
      * live, non-redacted expanded card. No changes to swipe-fold previews. */
-    internal fun beginTappedReveal(start: Int, iconStart: Float? = null, shapeStart: Float? = null) {
+    internal fun beginTappedReveal(start: Int, iconStart: FacePositions? = null, shapeStart: Float? = null) {
         if (inlineLockDetails && cardExpanded && current?.redacted == false &&
             replyIndex < 0 && start > 0) {
             // Arm before the new row's first measure, even when attachment
@@ -1039,7 +1121,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
             else if (cardExpanded != expanded) {
                 val shapeStart = openingShapeRadius()
                 if (expanded && isAttachedToWindow && isLaidOut) {
-                    val iconStart = openingIconTop()
+                    val iconStart = openingFacePositions()
                     if (heightMorph.beginOpening(height)) {
                         beginOpeningIcon(iconStart)
                         beginShapeMotion(0, shapeStart)
