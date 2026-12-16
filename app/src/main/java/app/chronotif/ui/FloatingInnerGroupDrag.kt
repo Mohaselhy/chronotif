@@ -24,7 +24,7 @@ internal class FloatingInnerGroupDrag(
     private data class Original(val top: Float, val height: Int, val alpha: Float, val z: Float)
     private data class MotionRow(val baselineAlpha: Float, val baselineZ: Float)
     private class Drag(val id: String, val anchor: Float, val old: Map<View, Original>,
-        val closing: Boolean, val viewportTop: Float, val openingIconTop: Float?, val openingShapeRadius: Float?,
+        val closing: Boolean, val viewportTop: Float, val openingIconTop: CardView.FacePositions?, val openingShapeRadius: Float?,
         val openingHeight: Int) {
         var openingFace: CardView? = null
         var tapOpeningPending = false
@@ -82,7 +82,7 @@ internal class FloatingInnerGroupDrag(
             .filter { it.isShown && it.height > 0 }
             .associateWith { Original(top(it), it.height, it.alpha, it.translationZ) }
         val d = Drag(id, top(anchor), old, closing, top(viewport) + viewport.paddingTop,
-            if (closing) null else anchor.openingIconTop(),
+            if (closing) null else anchor.openingFacePositions(),
             if (closing) null else anchor.openingShapeRadius(), anchor.height)
         drag = d
         observer = viewport.viewTreeObserver.also { it.addOnPreDrawListener(preDraw) }
