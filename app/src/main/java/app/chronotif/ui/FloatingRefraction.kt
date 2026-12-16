@@ -110,6 +110,13 @@ internal object FloatingRefraction {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = this@Lens.shader }
         private val area = RectF()
         private val position = IntArray(2)
+        private var revealOriginX: Int? = null
+        private var revealOriginY = 0
+
+        internal fun setRevealOrigin(x: Int?, y: Int) {
+            revealOriginX = x
+            revealOriginY = y
+        }
         private var lastX = Int.MIN_VALUE
         private var lastY = Int.MIN_VALUE
         private val fallback = FloatingGlass.background(radius, fg, ripple, groupRgb)
@@ -160,7 +167,12 @@ internal object FloatingRefraction {
                 return
             }
             try {
-                owner.getLocationOnScreen(position)
+                val origin = revealOriginX
+                if (origin == null) owner.getLocationOnScreen(position)
+                else {
+                    position[0] = origin
+                    position[1] = revealOriginY
+                }
                 lastX = position[0]
                 lastY = position[1]
                 val screen = owner.context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds

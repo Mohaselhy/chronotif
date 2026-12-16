@@ -5,6 +5,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FloatingCardAppearanceTest {
+    @Test fun compactRevealOnlyExposesUncoveredStrip() {
+        assertEquals(0f to 0f, FloatingCardAppearance.compactRevealSpan(320f, 0f, 0f))
+        assertEquals(0f to 80f, FloatingCardAppearance.compactRevealSpan(320f, 80f, 80f))
+        assertEquals(240f to 320f, FloatingCardAppearance.compactRevealSpan(320f, -80f, 240f))
+        assertEquals(0f to 320f, FloatingCardAppearance.compactRevealSpan(320f, 400f, 400f))
+        assertEquals(0f to 320f, FloatingCardAppearance.compactRevealSpan(320f, -400f, -80f))
+        assertEquals(0f to 0f, FloatingCardAppearance.compactRevealSpan(0f, 10f, 10f))
+    }
+    @Test fun compactRevealReversesWithoutOvershoot() {
+        for (dx in 320 downTo 1) {
+            assertEquals(dx.toFloat(), FloatingCardAppearance.compactRevealSpan(
+                320f, dx.toFloat(), dx.toFloat()).second, 0f)
+        }
+    }
+
     private fun radius(shape: Int, height: Int, expanded: Boolean = false, width: Int = 320) =
         FloatingCardAppearance.radius(shape, 22f, 30f, 36f, width, height, expanded)
 

@@ -140,6 +140,15 @@ internal object FloatingCardAppearance {
         return (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
     }
 
+    /** Exposed horizontal strip in the original stationary card coordinates.
+     * The moving edge already includes the live matrix/tilt. */
+    fun compactRevealSpan(width: Float, displacement: Float, movingEdge: Float): Pair<Float, Float> {
+        if (width <= 0f || !width.isFinite() || !displacement.isFinite() ||
+            !movingEdge.isFinite() || displacement == 0f) return 0f to 0f
+        val edge = movingEdge.coerceIn(0f, width)
+        return if (displacement > 0f) 0f to edge else edge to width
+    }
+
     /** Keep camera rotation small and proportional to the visible horizontal displacement. */
     fun swipeTilt(displacement: Float, width: Int, depth: Int): Float {
         if (width <= 0 || !displacement.isFinite()) return 0f

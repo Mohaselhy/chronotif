@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r26n-liquid-glass-motion"
+                versionNameSuffix = "-custom-stage13x-r26o-compact-peel-reveal"
             }
             isMinifyEnabled = true
             isShrinkResources = true
