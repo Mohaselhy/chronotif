@@ -20,6 +20,7 @@ internal class FloatingHeightMorph(private val view: View,
     private var animator: ValueAnimator? = null
     private var openingReveal = false
     private var seededReveal = false
+    private var faceOnlyAllowed = false
     val running: Boolean get() = from != null
     val seededOpening: Boolean get() = running && seededReveal
 
@@ -32,10 +33,11 @@ internal class FloatingHeightMorph(private val view: View,
 
     /** A newly disclosed group uses a different CardView. Start from the
      * old folded face's measured height before the new view's first draw. */
-    fun beginOpening(start: Int, seeded: Boolean = false): Boolean {
+    fun beginOpening(start: Int, seeded: Boolean = false, animateFaceOnly: Boolean = false): Boolean {
         cancel()
         if (start <= 0 || !ValueAnimator.areAnimatorsEnabled()) return false
         seededReveal = seeded
+        faceOnlyAllowed = animateFaceOnly
         return startAt(start, true)
     }
 
@@ -59,7 +61,7 @@ internal class FloatingHeightMorph(private val view: View,
             return natural
         }
         if (animator == null) {
-            if (!seededReveal && (start == natural || (openingReveal && start >= natural))) {
+            if (!seededReveal && !faceOnlyAllowed && (start == natural || (openingReveal && start >= natural))) {
                 complete()
                 return natural
             }
@@ -116,6 +118,7 @@ internal class FloatingHeightMorph(private val view: View,
         if (openingReveal) revealFrame(null, 0)
         openingReveal = false
         seededReveal = false
+        faceOnlyAllowed = false
         fraction = 0f
         target = 0
         limit = 0
