@@ -45,6 +45,7 @@ class GlassDrawable(
         invalidateSelf()
     }
 
+    private val gradientBounds = Rect()
     override fun onBoundsChange(bounds: Rect) {
         val r = RectF(bounds)
         shape.reset()
@@ -57,6 +58,10 @@ class GlassDrawable(
             p.reset()
             p.addRoundRect(inset(r, d), shrunk(d), Path.Direction.CW)
         }
+        // A radius-only morph reuses the existing gradients. Their stops
+        // depend on size, not curvature.
+        if (gradientBounds == bounds) return
+        gradientBounds.set(bounds)
         val h = r.height().coerceAtLeast(1f)
         // Brightest along the top and bottom edges, as light catches glass; the sides stay faint.
         // The bands are in dp so a tall card's sides fade as a short card's do.
