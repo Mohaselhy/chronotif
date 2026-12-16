@@ -89,10 +89,11 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
 
     // Reveal only newly uncovered pixels: no text shows through a
     // translucent front card, and the next notification never moves sideways.
-    private fun drawCompactReveal(canvas: Canvas, row: View, card: CardView): Boolean {
+    private fun prepareCompactRevealStrip(row: View, card: CardView): Boolean {
         val next = compactReveal ?: return false
         val dx = card.translationX
-        if (!card.swipe.inMotion || dx == 0f || next.width != card.width || next.height <= 0) return false
+        if (!app.chronotif.Prefs.swipeToClear || !card.swipe.inMotion || dx == 0f ||
+            next.width != card.width || next.height <= 0) return false
         val x = row.left.toFloat() + if (row === card) 0f else card.left + row.translationX
         val y = row.top.toFloat() + if (row === card) 0f else card.top + row.translationY
         compactRevealBounds.set(0f, 0f, card.width.toFloat(), card.height.toFloat())
@@ -100,14 +101,21 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         val edge = if (dx > 0) compactRevealBounds.left else compactRevealBounds.right
         val span = FloatingCardAppearance.compactRevealSpan(card.width.toFloat(), dx, edge)
         if (span.second <= span.first) return false
+        compactRevealStrip.set(x + span.first, y, x + span.second,
+            y + card.height + compactExtension)
+        return true
+    }
+
+    private fun drawCompactReveal(canvas: Canvas, row: View, card: CardView) {
+        val next = compactReveal ?: return
+        val x = row.left.toFloat() + if (row === card) 0f else card.left + row.translationX
+        val y = row.top.toFloat() + if (row === card) 0f else card.top + row.translationY
         val nextExtension = context.dp(FloatingCardAppearance.pilePeekHeight(
             compactRevealCount, app.chronotif.Prefs.floatingSamsungStyle))
         // Both faces share the existing bottom anchor, including the final
         // rear-extension size. Keep the real media and viewport untouched.
         val bottom = y + card.height + compactExtension - nextExtension
         val top = bottom - next.height
-        compactRevealStrip.set(x + span.first, y, x + span.second,
-            y + card.height + compactExtension)
         val saved = canvas.save()
         canvas.clipRect(compactRevealStrip)
         canvas.translate(x, top)
@@ -118,7 +126,6 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         compactRear.draw(canvas, next, 0f, 0f, (next.height + nextExtension).toFloat(),
             FloatingCardAppearance.pileLayers(compactRevealCount))
         canvas.restoreToCount(saved)
-        return true
     }
     // Media height morphs use a separate pin set. Never share or interfere
     // with the existing notification removal/stack reflow machinery.
@@ -266,9 +273,10 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
                 // Draw in the same local coordinate system as the live face.
                 // StackView's nested card owns the dismissal translation, tilt
                 // and alpha; a standalone CardView owns the row transform itself.
-                val peeling = compactReveal != null && card.swipe.inMotion && card.translationX != 0f &&
-                    compactReveal?.width == card.width && (compactReveal?.height ?: 0) > 0
+                val peeling = prepareCompactRevealStrip(row, card)
                 val saved = canvas.save()
+                // The old rear art must not bleed through the exposed glass face.
+                if (peeling) canvas.clipOutRect(compactRevealStrip)
                 canvas.translate(row.left.toFloat(), row.top.toFloat())
                 if (!peeling || row !== card) canvas.concat(row.matrix)
                 if (row !== card) {
