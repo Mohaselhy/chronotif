@@ -110,8 +110,28 @@ class CardView(context: Context, private val cb: CardCallbacks,
     // Capture the actual visible positions before the layout handoff. The
     // existing icon clock also carries the timestamp, chevron and thumbnail.
     internal data class FacePoint(val x: Float, val y: Float, val rotation: Float)
+    internal data class TextAnchor(val x: Float, val baseline: Float, val rtl: Boolean, val height: Int)
+    internal data class GlassFace(val icon: FacePoint?, val title: TextAnchor?, val body: TextAnchor?)
     internal data class FacePositions(val iconTop: Float?, val timestamp: FacePoint?,
-        val arrow: FacePoint?, val thumbnail: FacePoint?)
+        val arrow: FacePoint?, val thumbnail: FacePoint?, val glass: GlassFace? = null)
+
+    private fun usesGlassFaceMotion(): Boolean =
+        inlineLockDetails && !Prefs.floatingSamsungStyle && Prefs.floatingCardShape == 3
+
+    private fun textAnchor(view: android.widget.TextView): TextAnchor? {
+        val point = facePoint(view) ?: return null
+        val layout = view.layout ?: return null
+        if (layout.lineCount == 0) return null
+        val rtl = layout.getParagraphDirection(0) < 0
+        val x = point.x + view.compoundPaddingLeft - view.scrollX +
+            if (rtl) layout.getLineRight(0) else layout.getLineLeft(0)
+        return TextAnchor(x, point.y + view.baseline - view.scrollY, rtl, view.height)
+    }
+
+    private fun glassFace(): GlassFace? = if (usesGlassFaceMotion()) GlassFace(
+        facePoint(iconBox), textAnchor(title),
+        if (detailBody.visibility == VISIBLE && details.visibility == VISIBLE && more.visibility == VISIBLE)
+            textAnchor(detailBody) else textAnchor(body)) else null
 
     private fun facePoint(view: View): FacePoint? {
         if (view.visibility != VISIBLE || !view.isLaidOut || view.width <= 0 || view.height <= 0) return null
@@ -130,7 +150,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     internal fun openingFacePositions(): FacePositions? =
         if (isLaidOut && width > 0 && height > 0) FacePositions(
             if (iconBox.isLaidOut && iconBox.height > 0) localTextTop(iconBox) + iconBox.translationY else null,
-            facePoint(time), facePoint(chevron), facePoint(thumb)) else null
+            facePoint(time), facePoint(chevron), facePoint(thumb), glassFace()) else null
 
     // Use card-local physical positions, including moving ancestors. This
     // avoids both double-counting header translation and RTL coordinate jumps.
@@ -162,10 +182,74 @@ class CardView(context: Context, private val cb: CardCallbacks,
         }
     }
 
+    // Glass uses different compact and expanded insets. Track the visible
+    // first-line ink edge and baseline, not the TextView's layout bounds.
+    // All values are card-local geometry; no snapshots of notification text.
+    private inner class GlassTextPart(private val view: android.widget.TextView,
+        private val start: TextAnchor?) {
+        private val originalX = view.translationX
+        private val originalY = view.translationY
+        private val originalClip = view.clipBounds
+
+        fun apply(progress: Float, target: TextAnchor?, opening: Boolean, clipTitle: Boolean = false) {
+            val from = start ?: return
+            val live = textAnchor(view) ?: return
+            val end = if (opening) live.copy(
+                x = live.x - view.translationX + originalX,
+                baseline = live.baseline - view.translationY + originalY)
+                else target ?: return
+            if (from.rtl != end.rtl || live.rtl != end.rtl) return
+            val p = progress.coerceIn(0f, 1f)
+            view.translationX += FloatingCardAppearance.closingTextPosition(from.x, end.x, p) - live.x
+            // The existing closing body row already keeps its text below
+            // the header. Only opening or the title needs independent Y.
+            if (opening || view === title) {
+                view.translationY += FloatingCardAppearance.closingTextPosition(
+                    from.baseline, end.baseline, p) - live.baseline
+            }
+            if (clipTitle) {
+                val h = FloatingCardAppearance.closingTextPosition(
+                    from.height.toFloat(), end.height.toFloat(), p).toInt().coerceIn(0, view.height)
+                val clip = android.graphics.Rect(0, 0, view.width, h)
+                originalClip?.let { if (!clip.intersect(it)) clip.setEmpty() }
+                view.clipBounds = clip
+            }
+        }
+
+        fun restore() {
+            view.translationX = originalX
+            view.translationY = originalY
+            view.clipBounds = originalClip
+        }
+    }
+
+    private inner class GlassFaceMotion(start: GlassFace) {
+        private val icon = RightFacePart(iconBox, start.icon)
+        private val titlePart = GlassTextPart(title, start.title)
+        private val previewPart = GlassTextPart(body, start.body)
+        private val detailPart = GlassTextPart(detailBody, start.body)
+
+        fun apply(progress: Float, target: GlassFace?, opening: Boolean) {
+            icon.apply(progress, target?.icon, opening)
+            titlePart.apply(progress, target?.title, opening, clipTitle = opening)
+            if (detailBody.visibility == VISIBLE && details.visibility == VISIBLE && more.visibility == VISIBLE)
+                detailPart.apply(progress, target?.body, opening)
+            else previewPart.apply(progress, target?.body, opening)
+        }
+
+        fun restore(opening: Boolean) {
+            icon.restore(opening)
+            titlePart.restore()
+            previewPart.restore()
+            detailPart.restore()
+        }
+    }
+
     private inner class RightFaceMotion(start: FacePositions) {
         private val timestamp = RightFacePart(time, start.timestamp)
         private val arrow = RightFacePart(chevron, start.arrow)
         private val thumbnail = RightFacePart(thumb, start.thumbnail)
+        private val glass = start.glass?.let { GlassFaceMotion(it) }
         // On opening the old timestamp can be above the new title band.
         // Relax only these child clips during the handoff; the card's live
         // drawing bounds and existing closing header clip remain authoritative.
@@ -183,9 +267,11 @@ class CardView(context: Context, private val cb: CardCallbacks,
             timestamp.apply(progress, target?.timestamp, opening)
             arrow.apply(progress, target?.arrow, opening)
             thumbnail.apply(progress, target?.thumbnail, opening)
+            glass?.apply(progress, target?.glass, opening)
         }
 
         fun restore(opening: Boolean) {
+            glass?.restore(opening)
             timestamp.restore(opening)
             arrow.restore(opening)
             thumbnail.restore(opening)
@@ -212,7 +298,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         val motion = openingIcon ?: return
         motion.progress = progress.coerceIn(0f, 1f)
         val natural = localTextTop(iconBox)
-        motion.start.iconTop?.let { start ->
+        if (motion.start.glass == null) motion.start.iconTop?.let { start ->
             iconBox.translationY = FloatingCardAppearance.closingTextPosition(
                 start, natural + motion.baseline, motion.progress) - natural
         }
@@ -371,7 +457,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
             advanceShapeMotion(2, p)
             // The icon is centered in the expanded header. Match its actual
             // compact position continuously, including multiline previews.
-            icon.view.translationY = FloatingCardAppearance.closingTextPosition(
+            if (!usesGlassFaceMotion()) icon.view.translationY = FloatingCardAppearance.closingTextPosition(
                 iconStart, iconEnd, p) - localTextTop(iconBox)
             val y = FloatingCardAppearance.closingTextPosition(headerStart, headerEnd, p)
             val visibleHeader = FloatingCardAppearance.closingTextPosition(
@@ -381,7 +467,6 @@ class CardView(context: Context, private val cb: CardCallbacks,
             header.clipHeight(kotlin.math.round(visibleHeader).toInt())
             // Match the real compact right-hand geometry on the same clock,
             // accounting for the header's own translation above.
-            right?.apply(p, rightTarget, opening = false)
             if (app.visibility == VISIBLE) {
                 val gap = (y - localTextTop(app) - label.originalY).coerceAtLeast(0f)
                 label.clipHeight(kotlin.math.round(minOf(labelHeight * (1f - p), gap)).toInt())
@@ -390,7 +475,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
                 // Use the existing closing fraction, with the physical
                 // paragraph edge captured from the final compact layout.
                 // No horizontal offset is applied during any opening.
-                detailBody.translationX = originalBodyX +
+                if (!usesGlassFaceMotion()) detailBody.translationX = originalBodyX +
                     FloatingCardAppearance.closingTextPosition(0f, bodyXDelta, p)
                 val bodyY = FloatingCardAppearance.closingBodyTop(
                     bodyStart, bodyEnd, y + visibleHeader, p)
@@ -402,6 +487,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
                     FloatingCardAppearance.closingTextPosition(
                         bodyHeight.toFloat(), bodyEndHeight.toFloat(), p)).toInt())
             }
+            right?.apply(p, rightTarget, opening = false)
         }
 
         fun restore() {
@@ -1122,7 +1208,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
                 val shapeStart = openingShapeRadius()
                 if (expanded && isAttachedToWindow && isLaidOut) {
                     val iconStart = openingFacePositions()
-                    if (heightMorph.beginOpening(height)) {
+                    if (heightMorph.beginOpening(height, animateFaceOnly = usesGlassFaceMotion())) {
                         beginOpeningIcon(iconStart)
                         beginShapeMotion(0, shapeStart)
                     }
