@@ -92,6 +92,10 @@ class NotifList(
         var tappedRevealHeight = 0
         var tappedRevealIconTop: CardView.FacePositions? = null
         var tappedRevealShapeRadius: Float? = null
+        // Compact swipe prediction only; never changes dismissal semantics.
+        var revealKeys: Set<String> = emptySet()
+        var revealCount = 0
+        var revealSafe = false
 
         companion object {
             operator fun invoke(id: String, make: () -> View, bind: (View) -> Unit) = Row(id, make, null) { v, _ -> bind(v) }
@@ -115,6 +119,49 @@ class NotifList(
     private val views = HashMap<String, View>()
     /** The look each card was last drawn with: see [Row.drawn]. */
     private val bound = HashMap<String, Any?>()
+    private var compactRevealId: String? = null
+    private var compactRevealView: View? = null
+    private var compactRevealLook: Any? = null
+
+    private fun updateCompactReveal(front: Row?, notifications: List<Row>, count: Int) {
+        val pile = container as? FloatingPileRows ?: return
+        val next = if (front != null && front.revealSafe && front.revealKeys.isNotEmpty() &&
+            notifications.none { it !== front && it.revealKeys.any(front.revealKeys::contains) }) {
+            val rest = notifications.filter { it !== front }
+            (rest.firstOrNull { it.id in pileIds } ?: rest.firstOrNull())
+                ?.takeIf { it.revealKeys.isNotEmpty() && it.id != "m:access" }
+        } else null
+        // Ambiguous overlapping conversation sections or partial group
+        // dismissal keep the established behavior, rather than showing a
+        // notification that the existing dismissal action may also remove.
+        if (next == null || front == null || front.id == "m:access") {
+            clearCompactReveal()
+            return
+        }
+        val same = compactRevealId == next.id
+        val v = compactRevealView?.takeIf { same } ?: next.make()
+        val look = next.look?.invoke()
+        if (!same || look == null || compactRevealLook != look) {
+            next.draw(v, look)
+            compactRevealLook = look
+        }
+        compactRevealId = next.id
+        compactRevealView = v
+        val face = when (v) {
+            is CardView -> v
+            is StackView -> v.card
+            else -> null
+        }
+        face?.applyGroupColourSlot(null)
+        pile.setCompactReveal(face, (count - front.revealCount).coerceAtLeast(1))
+    }
+
+    private fun clearCompactReveal() {
+        compactRevealId = null
+        compactRevealView = null
+        compactRevealLook = null
+        (container as? FloatingPileRows)?.setCompactReveal(null, 0)
+    }
     private val expanded = HashSet<String>()
     private data class TapReveal(val group: String, val height: Int, val iconTop: CardView.FacePositions?, val shapeRadius: Float?)
     private var tapReveal: TapReveal? = null
@@ -495,7 +542,11 @@ class NotifList(
                     it.content = contentOf(e, r)
                 }
             }
-            rows += Row.drawn("c:${e.key}", { CardView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { !floatingMotionSuspended }) }, look, ::drawCard)
+            rows += Row.drawn("c:${e.key}", { CardView(ctx, this, inlineLockDetails = floatingLock, expandedCardMaxHeight = expandedCardMaxHeight, allowHeightMorph = { !floatingMotionSuspended }) }, look, ::drawCard).also {
+                it.revealKeys = setOf(e.key)
+                it.revealCount = 1
+                it.revealSafe = e.clearable
+            }
         }
 
          val clearableOrdinary = all.filter { it.kind == Kind.NOTIFICATION && it.clearable }
@@ -798,7 +849,9 @@ class NotifList(
             if (front != null) compact += front
             else if (media.isEmpty() && runningRow != null) compact += runningRow
             reconcile(compact)
+            updateCompactReveal(front, notifications, visibleCount)
         } else {
+            clearCompactReveal()
             (container as? FloatingPileRows)?.setCompactStack(null, 0)
             if (floatingLock) {
                 val media = rows.firstOrNull { it.id.startsWith("mp:") || it.id.startsWith("ap:") }
@@ -1034,6 +1087,10 @@ class NotifList(
             }
             if (top.e.key !in pendingDismiss) v.card.swipe.reset(v.card)
             v.layoutParams = gap(8)
+        }.also {
+            it.revealKeys = entries.mapTo(HashSet()) { e -> e.key }
+            it.revealCount = stack.sumOf { p -> p.msgs?.size ?: 1 }
+            it.revealSafe = stack.all { p -> if (syncLockDismiss()) p.e.clearable else p.canClear }
         }
     }
 
@@ -1108,6 +1165,10 @@ class NotifList(
                 if (latest.attachment != null) v.card.showMorePhotos(msgs.count { it.attachment != null } - 1)
                 if (e.key !in pendingDismiss) v.card.swipe.reset(v.card)
                 v.layoutParams = gap(8)
+            }.also {
+                it.revealKeys = setOf(e.key)
+                it.revealCount = msgs.size
+                it.revealSafe = if (syncLockDismiss()) e.clearable else canClear
             }
         }
     }
@@ -1139,7 +1200,11 @@ class NotifList(
                 }
             }
         }
-        return Row.drawn("m:$stackId#${m.id}", make, look, ::drawMessage)
+        return Row.drawn("m:$stackId#${m.id}", make, look, ::drawMessage).also {
+            it.revealKeys = setOf(e.key)
+            it.revealCount = 1
+            it.revealSafe = !syncLockDismiss() || e.clearable
+        }
     }
 
     // --- Card callbacks ---------------------------------------------------------------
