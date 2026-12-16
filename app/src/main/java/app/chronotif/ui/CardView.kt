@@ -748,6 +748,17 @@ class CardView(context: Context, private val cb: CardCallbacks,
         viewTreeObserver.removeOnPreDrawListener(refractionPositionListener)
         if (refraction != null) viewTreeObserver.addOnPreDrawListener(refractionPositionListener)
     }
+    // A detached compact preview is drawn only inside the uncovered strip.
+    // Pass its real destination origin to the existing refraction lens.
+    internal fun drawCompactReveal(canvas: android.graphics.Canvas, screenX: Int, screenY: Int) {
+        if (android.os.Build.VERSION.SDK_INT >= 33) refraction?.setRevealOrigin(screenX, screenY)
+        try {
+            draw(canvas)
+        } finally {
+            if (android.os.Build.VERSION.SDK_INT >= 33) refraction?.setRevealOrigin(null, 0)
+        }
+    }
+
     internal val pileRadius: Float get() = appliedRadius
     internal val pileColour: Int get() = appliedColour
     private var depthEffect: FloatingCardDepth? = FloatingCardDepth(this, inlineLockDetails)
