@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r26p-rounded-peel"
+                versionNameSuffix = "-custom-stage13x-r26q-narrow-media-pill"
             }
             isMinifyEnabled = true
             isShrinkResources = true
