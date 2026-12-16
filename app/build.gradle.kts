@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r26l-compact-main-tap"
+                versionNameSuffix = "-custom-stage13x-r26m-right-face-motion"
             }
             isMinifyEnabled = true
             isShrinkResources = true
