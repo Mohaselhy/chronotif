@@ -67,7 +67,7 @@ class MediaPlayerViewTest {
         assertFalse(player.floatingMediaExpanded)
         val host = player.getChildAt(0) as android.view.ViewGroup
         val bar = host.getChildAt(host.childCount - 1)
-        org.junit.Assert.assertEquals(activity.dp(144), bar.width)
+        org.junit.Assert.assertEquals(activity.dp(108), bar.width)
         org.junit.Assert.assertEquals(width, bar.right)
         org.junit.Assert.assertEquals(width, host.width)
         // All three faces occupy the same fixed capsule, even when invisible.
@@ -80,7 +80,7 @@ class MediaPlayerViewTest {
         val buttons = bar as android.view.ViewGroup
         org.junit.Assert.assertEquals(3, buttons.childCount)
         for (i in 0 until buttons.childCount) {
-            org.junit.Assert.assertEquals(activity.dp(48), buttons.getChildAt(i).width)
+            org.junit.Assert.assertEquals(activity.dp(36), buttons.getChildAt(i).width)
         }
         bar.performClick()
         assertFalse(player.floatingMediaExpanded)

@@ -33,6 +33,10 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         layoutDirection = View.LAYOUT_DIRECTION_LTR
+        youtube.setPadding(context.dp(COMPACT_ICON_PADDING_DP), youtube.paddingTop,
+            context.dp(COMPACT_ICON_PADDING_DP), youtube.paddingBottom)
+        music.setPadding(context.dp(COMPACT_ICON_PADDING_DP), music.paddingTop,
+            context.dp(COMPACT_ICON_PADDING_DP), music.paddingBottom)
         addView(youtube, LinearLayout.LayoutParams(0, -1, 1f))
         addView(MediaPillGlyph(context).apply {
             ink = FloatingGlass.text(Palette(context).text)
@@ -351,7 +355,8 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
 
     companion object {
         internal const val HEIGHT_DP = 56
-        internal const val WIDTH_DP = 144
+        internal const val WIDTH_DP = 108
+        internal const val COMPACT_ICON_PADDING_DP = 8
         internal fun swipeProgress(dx: Float, width: Float): Float =
             if (width > 0f) (abs(dx) / width).coerceIn(0f, 1f) else 0f
         internal fun swipeDirection(dx: Float, dy: Float, reveal: Float, slop: Float): Int {

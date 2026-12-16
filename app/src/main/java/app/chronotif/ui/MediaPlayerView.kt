@@ -84,7 +84,8 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         setImageResource(R.drawable.ic_media_play)
         imageTintList = ColorStateList.valueOf(Color.WHITE)
         scaleType = ImageView.ScaleType.FIT_CENTER
-        setPadding(dp(14), dp(18), dp(14), dp(18))
+        setPadding(dp(FloatingActionPills.COMPACT_ICON_PADDING_DP), dp(18),
+            dp(FloatingActionPills.COMPACT_ICON_PADDING_DP), dp(18))
         background = Ui.pressable(0, dp(FloatingActionPills.HEIGHT_DP / 2).toFloat(), 0x33FFFFFF)
         contentDescription = context.getString(R.string.media_play)
         isEnabled = false
@@ -214,6 +215,9 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             mediaBar.orientation = HORIZONTAL
             mediaBar.gravity = Gravity.CENTER_VERTICAL
             mediaBar.layoutDirection = LAYOUT_DIRECTION_LTR
+            youtubeButton.setPadding(dp(FloatingActionPills.COMPACT_ICON_PADDING_DP),
+                youtubeButton.paddingTop, dp(FloatingActionPills.COMPACT_ICON_PADDING_DP),
+                youtubeButton.paddingBottom)
             mediaBar.addView(youtubeButton, LayoutParams(0, -1, 1f))
             mediaBar.addView(pillGlyph, LayoutParams(0, -1, 1f))
             mediaBar.addView(pillPlay, LayoutParams(0, -1, 1f))
