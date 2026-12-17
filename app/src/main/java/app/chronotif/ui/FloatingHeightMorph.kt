@@ -21,6 +21,59 @@ internal class FloatingHeightMorph(private val view: View,
     private var openingReveal = false
     private var seededReveal = false
     private var faceOnlyAllowed = false
+    private var interactive = false
+    private var fingerDistance = 0f
+    private var fingerMinimum = 1f
+    private var interactiveEnd: ((Boolean) -> Unit)? = null
+    val interactiveOpening: Boolean get() = running && interactive
+
+    fun beginInteractiveOpening(start: Int, minimumTravel: Float): Boolean {
+        if (!beginOpening(start, animateFaceOnly = true)) return false
+        interactive = true
+        fingerMinimum = minimumTravel.coerceAtLeast(1f)
+        return true
+    }
+
+    fun updateInteractiveOpening(distance: Float) {
+        if (!interactiveOpening || animator != null) return
+        fingerDistance = distance.coerceAtLeast(0f)
+        if (target > 0) fraction = FloatingCardAppearance.individualCloseProgress(
+            fingerDistance, (target - (from ?: target)).toFloat(), fingerMinimum)
+        view.requestLayout()
+        view.invalidate()
+    }
+
+    fun settleInteractiveOpening(commit: Boolean, end: (Boolean) -> Unit) {
+        val start = from ?: return
+        if (!interactive || animator != null) return
+        interactiveEnd = end
+        val goal = if (commit) 1f else 0f
+        val a = ValueAnimator.ofFloat(fraction, goal).apply {
+            duration = Motion.ms((260f * kotlin.math.abs(goal - fraction)).toLong().coerceIn(80L, 260L))
+            interpolator = android.view.animation.DecelerateInterpolator(1.5f)
+        }
+        animator = a
+        a.addUpdateListener {
+            if (animator === a) {
+                fraction = it.animatedValue as Float
+                shapeFrame(fraction)
+                revealFrame(fraction, kotlin.math.abs(target - start))
+                view.requestLayout()
+                view.invalidate()
+            }
+        }
+        a.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                if (animator !== a) return
+                val callback = interactiveEnd
+                cancel()
+                callback?.invoke(commit)
+                view.requestLayout()
+                view.invalidate()
+            }
+        })
+        a.start()
+    }
     val running: Boolean get() = from != null
     val seededOpening: Boolean get() = running && seededReveal
 
@@ -59,6 +112,16 @@ internal class FloatingHeightMorph(private val view: View,
         if (!ValueAnimator.areAnimatorsEnabled()) {
             complete()
             return natural
+        }
+        if (interactive && animator == null) {
+            target = natural
+            limit = cap
+            fraction = FloatingCardAppearance.individualCloseProgress(
+                fingerDistance, (natural - start).toFloat(), fingerMinimum)
+            lastHeight = FloatingCardAppearance.morphHeight(start, natural, cap, fraction)
+            shapeFrame(fraction)
+            revealFrame(fraction, kotlin.math.abs(natural - start))
+            return lastHeight
         }
         if (animator == null) {
             if (!seededReveal && !faceOnlyAllowed && (start == natural || (openingReveal && start >= natural))) {
@@ -119,6 +182,10 @@ internal class FloatingHeightMorph(private val view: View,
         openingReveal = false
         seededReveal = false
         faceOnlyAllowed = false
+        interactive = false
+        fingerDistance = 0f
+        fingerMinimum = 1f
+        interactiveEnd = null
         fraction = 0f
         target = 0
         limit = 0
