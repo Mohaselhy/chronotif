@@ -13,7 +13,10 @@ class FloatingLowerOpeningAnchorTest {
     }
 
     @Test fun lowerOverflowingCardsUseBottomAnchor() {
-        assertTrue(FloatingLowerOpeningAnchor.needsAnchor(80, 200, 30, 650))
+        assertTrue(FloatingLowerOpeningAnchor.needsAnchor(80, 200, 25, 650))
+        assertFalse(FloatingLowerOpeningAnchor.needsAnchor(80, 200, 26, 650))
+        assertFalse(FloatingLowerOpeningAnchor.needsAnchor(80, 600, 200, 650))
+        assertFalse(FloatingLowerOpeningAnchor.needsAnchor(80, 600, 100, 650))
         assertTrue(FloatingLowerOpeningAnchor.needsAnchor(80, 180, 0, 650))
         assertTrue(FloatingLowerOpeningAnchor.needsAnchor(80, 180, -20, 650))
         assertFalse(FloatingLowerOpeningAnchor.needsAnchor(80, 180, -80, 650))
