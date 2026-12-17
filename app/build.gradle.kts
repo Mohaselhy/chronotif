@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r26q-narrow-media-pill"
+                versionNameSuffix = "-custom-stage13x-r26u-clean-individual-gestures"
             }
             isMinifyEnabled = true
             isShrinkResources = true
