@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r26x-individual-edge-only"
+                versionNameSuffix = "-custom-stage13x-r26y-native-credential-guard"
             }
             isMinifyEnabled = true
             isShrinkResources = true
