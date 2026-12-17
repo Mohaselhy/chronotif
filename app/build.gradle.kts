@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r26u-clean-individual-gestures"
+                versionNameSuffix = "-custom-stage13x-r26v-gentle-reading-handoff"
             }
             isMinifyEnabled = true
             isShrinkResources = true

@@ -728,6 +728,53 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var mediaUpClaimed = false
         private var readingGesture = false
         private var readingBody: CardDetailScroll? = null
+        // Only distance left over from a real reading body is damped.
+        private val readingHandoff = FloatingReadingHandoff(ctx.dp(24).toFloat())
+        private var handoffBody: CardDetailScroll? = null
+
+        override fun onNestedScrollAccepted(child: View, target: View, axes: Int) {
+            if (target is CardDetailScroll) {
+                handoffBody = target
+                readingHandoff.reset()
+            }
+            super.onNestedScrollAccepted(child, target, axes)
+        }
+
+        override fun onNestedScroll(target: View, dxConsumed: Int, dyConsumed: Int,
+            dxUnconsumed: Int, dyUnconsumed: Int) {
+            if (target is CardDetailScroll && target.ownsReadingGesture() && expanded()) {
+                if (handoffBody !== target) {
+                    handoffBody = target
+                    readingHandoff.reset()
+                }
+                // Consumed reading motion is untouched. Only unconsumed
+                // edge travel is reduced before the native parent scroll.
+                if (dyUnconsumed == 0 && dyConsumed != 0) readingHandoff.reset()
+                val damped = readingHandoff.transfer(dyUnconsumed)
+                super.onNestedScroll(target, dxConsumed, dyConsumed, dxUnconsumed, damped)
+            } else {
+                super.onNestedScroll(target, dxConsumed, dyConsumed, dxUnconsumed, dyUnconsumed)
+            }
+        }
+
+        override fun onNestedFling(target: View, velocityX: Float, velocityY: Float,
+            consumed: Boolean): Boolean {
+            // A fling still owned by the message keeps its native speed.
+            // Only a fling handed off to the list receives the speed limit.
+            val inherited = !consumed && target is CardDetailScroll &&
+                target.ownsReadingGesture() && expanded()
+            val y = if (inherited) FloatingReadingHandoff.flingVelocity(
+                velocityY, context.dp(1000).toFloat()) else velocityY
+            return super.onNestedFling(target, velocityX, y, consumed)
+        }
+
+        override fun onStopNestedScroll(target: View) {
+            if (handoffBody === target) {
+                handoffBody = null
+                readingHandoff.reset()
+            }
+            super.onStopNestedScroll(target)
+        }
         private var headerDrag = false
         private var startedOnCard = false
         private var cardSideFold = false
@@ -994,6 +1041,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         override fun onDetachedFromWindow() {
             if (viewTreeObserver.isAlive) viewTreeObserver.removeOnPreDrawListener(mainAlignmentDraw)
             removeCallbacks(recoverInnerDrag)
+            handoffBody = null
+            readingHandoff.reset()
             individualGestureTarget?.abortIndividualSwipeClose()
             individualGestureTarget?.abortIndividualSwipeOpen()
             individualGestureSettling?.abortIndividualSwipeClose()
