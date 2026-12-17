@@ -8,7 +8,9 @@ internal object FloatingLowerOpeningAnchor {
     fun lowerCard(compactHeight: Int, bottomGap: Int, viewportHeight: Int): Boolean =
         compactHeight > 0 && viewportHeight > 0 &&
             bottomGap > -compactHeight &&
-            viewportHeight - bottomGap - compactHeight / 2 >= viewportHeight / 2
+            // Measure the compact card's center within the visible stack.
+            // Only the final tenth qualifies, even if a middle card overflows.
+            20L * bottomGap + 10L * compactHeight <= 2L * viewportHeight
 
     fun needsAnchor(compactHeight: Int, targetHeight: Int, bottomGap: Int,
         viewportHeight: Int): Boolean =
