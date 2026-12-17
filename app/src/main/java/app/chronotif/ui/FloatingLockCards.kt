@@ -2045,7 +2045,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             val half = context.dp(24).toFloat()
             val pillHeight = context.dp(3).toFloat()
             val center = (left + right) / 2f
-            val pillTop = (top - pillHeight - context.dp(2)).coerceAtLeast(0f)
+            val pillTop = (top - pillHeight - context.dp(6)).coerceAtLeast(0f)
             boundaryPaint.color = red
             boundaryPaint.alpha = 255
             boundaryRect.set(center - half, pillTop, center + half, pillTop + pillHeight)

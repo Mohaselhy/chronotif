@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r26z-top-boundary-long-middle-fold"
+                versionNameSuffix = "-custom-stage13x-r27a-top-pill-clearance"
             }
             isMinifyEnabled = true
             isShrinkResources = true
