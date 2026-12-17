@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27a-top-pill-clearance"
+                versionNameSuffix = "-custom-stage13x-r27b-lower-card-opening-anchor"
             }
             isMinifyEnabled = true
             isShrinkResources = true

@@ -710,6 +710,60 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var individualGestureX = 0f
         private var individualGestureY = 0f
         private var individualGestureSettling: CardView? = null
+        private data class OpeningAnchor(val card: CardView, val identity: Pair<String, Any?>,
+            val startHeight: Int, val startGap: Int, val startViewport: Int,
+            var targetHeight: Int = 0)
+        private var openingAnchor: OpeningAnchor? = null
+        private val openingCardLocation = IntArray(2)
+        private val openingViewportLocation = IntArray(2)
+
+        private fun openingBottomGap(card: CardView): Int {
+            card.getLocationInWindow(openingCardLocation)
+            getLocationInWindow(openingViewportLocation)
+            return openingViewportLocation[1] + height - openingCardLocation[1] - card.height
+        }
+
+        private fun beginIndividualOpening(card: CardView): Boolean {
+            val gap = openingBottomGap(card)
+            val start = card.height
+            val viewport = height
+            val identity = card.swipeIdentity()
+            if (!card.beginIndividualSwipeOpen()) return false
+            openingAnchor = if (FloatingLowerOpeningAnchor.lowerCard(start, gap, viewport))
+                OpeningAnchor(card, identity, start, gap, viewport) else null
+            return true
+        }
+
+        private fun alignIndividualOpening() {
+            val anchor = openingAnchor ?: return
+            val card = anchor.card
+            if (!expanded() || folding() || innerDrag.active || !card.isAttachedToWindow ||
+                card.parent !== getChildAt(0) || !card.isShown || card.swipeIdentity() != anchor.identity) {
+                openingAnchor = null
+                return
+            }
+            if (anchor.targetHeight == 0) {
+                val target = card.individualSwipeOpenTargetHeight
+                if (target == null) {
+                    if (!card.individualSwipeOpening) openingAnchor = null
+                    return
+                }
+                if (!FloatingLowerOpeningAnchor.needsAnchor(anchor.startHeight, target,
+                        anchor.startGap, anchor.startViewport)) {
+                    openingAnchor = null
+                    return
+                }
+                anchor.targetHeight = target
+            }
+            val desiredGap = FloatingLowerOpeningAnchor.gap(anchor.startGap, anchor.startHeight,
+                anchor.targetHeight, card.height)
+            val correction = desiredGap - openingBottomGap(card)
+            // Scroll the actual list during the same layout traversal. No row
+            // translation, synthetic gesture, or separate settle animation.
+            if (correction != 0) scrollTo(scrollX, (scrollY + correction).coerceAtLeast(0))
+            // Apply once to the authoritative final layout after commit/cancel.
+            if (!card.individualSwipeOpening) openingAnchor = null
+        }
         private var groupSwipeTarget: CardView? = null
         private var groupSwipeIdentity: Pair<String, Any?>? = null
         private var groupSwipeClaimed = false
@@ -944,6 +998,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 val rows = getChildAt(0) as? android.view.ViewGroup
                 if (rows != null) transition.alignClosingRows(rows, height)
             }
+            alignIndividualOpening()
             (parent as? View)?.invalidate()
         }
 
@@ -1212,6 +1267,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 individualGestureClaimed = false
                 individualOpening = false
                 individualGestureSettling = null
+                openingAnchor = null
                 if (!expanded() || folding() || hitsMedia(e)) return false
                 val card = hitCard(this, e) ?: return false
                 if (!centerOfCard(card, e) || !LockPolicy.allowsFloatingCards(context)) return false
@@ -1297,7 +1353,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 MotionEvent.ACTION_MOVE -> {
                     if (maxOf(abs(dx), abs(travel)) <= slop) return false
                     if (travel <= slop || travel <= abs(dx) * 1.5f ||
-                        !(if (individualOpening) card.beginIndividualSwipeOpen()
+                        !(if (individualOpening) beginIndividualOpening(card)
                         else card.beginIndividualSwipeClose())) {
                         clear()
                         return false
@@ -1318,7 +1374,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     // Fast release without a qualifying MOVE still belongs
                     // to the original individual direction and touch zone.
                     if (travel >= dp(32) && travel > abs(dx) * 1.5f &&
-                        (if (individualOpening) card.beginIndividualSwipeOpen()
+                        (if (individualOpening) beginIndividualOpening(card)
                          else card.beginIndividualSwipeClose())) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
