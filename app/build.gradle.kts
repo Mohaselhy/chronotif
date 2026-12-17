@@ -74,6 +74,10 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // Robolectric also fetches instrumented Android jars at test runtime.
+        unitTests.all {
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
+        }
     }
 
     lint {
