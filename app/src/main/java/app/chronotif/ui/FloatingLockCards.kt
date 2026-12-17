@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.res.Configuration
 import android.database.ContentObserver
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.Region
@@ -778,6 +781,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var startedOnCard = false
         private var cardSideFold = false
         private var openGroupCenterFold = false
+        private var middleFoldOrigin = false
+        private var middleFoldEligible = false
         private var startX = 0f
         private var startY = 0f
         private var downTime = 0L
@@ -855,6 +860,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             // tiny flick must not bypass this threshold. Other swipes are unchanged.
             if (!opening && cardSideFold &&
                 !FloatingMainFoldGate.longEnough(vertical, pileSlop, dp(16).toFloat())) return false
+            if (!opening && middleFoldOrigin &&
+                !FloatingMainFoldGate.longEnough(vertical, pileSlop, dp(48).toFloat())) return false
             return FloatingCascadeTiming.releaseSwipe(vertical, e.rawX - x, pileSlop,
                 e.eventTime - downTime, dp(FloatingCascadeTiming.PILE_RELEASE_DP).toFloat(),
                 dp(FloatingCascadeTiming.PILE_FLICK_DP_PER_SEC).toFloat(),
@@ -937,10 +944,36 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 val rows = getChildAt(0) as? android.view.ViewGroup
                 if (rows != null) transition.alignClosingRows(rows, height)
             }
+            (parent as? View)?.invalidate()
+        }
+
+        // Drawing-only boundary feedback; never changes list geometry or input.
+        fun boundaryFeedbackEligible(): Boolean = expanded() && !folding() && !innerDrag.active
+
+        fun topBoundaryCard(): CardView? {
+            if (!boundaryFeedbackEligible() || canScrollVertically(-1)) return null
+            var first: CardView? = null
+            var firstY = Int.MAX_VALUE
+            val at = IntArray(2)
+            fun visit(view: View) {
+                if (!view.isShown || view.alpha <= 0f) return
+                if (view is CardView) {
+                    if (!view.swipe.dismissing && view.width > 0 && view.height > 0) {
+                        view.getLocationInWindow(at)
+                        if (at[1] < firstY) { firstY = at[1]; first = view }
+                    }
+                } else if (view is android.view.ViewGroup) {
+                    for (i in 0 until view.childCount) visit(view.getChildAt(i))
+                }
+            }
+            getChildAt(0)?.let { visit(it) }
+            return first
         }
 
         override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
             super.onScrollChanged(l, t, oldl, oldt)
+            if (middleFoldOrigin && t != 0) middleFoldEligible = false
+            if (t != oldt) (parent as? View)?.invalidate()
             if (expanded() && t != oldt && deliberateListScroll) {
                 postOnAnimation {
                     if (isAttachedToWindow && expanded() && !folding() && !innerDrag.active) {
@@ -1508,7 +1541,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // already open group may fold the main pile. A folded nested group
         // still owns its center-down disclosure gesture.
         private fun mainFoldAllowed(): Boolean =
-            !individualOpening &&
+            !individualOpening && (!middleFoldOrigin || middleFoldEligible) &&
                 FloatingMainFoldGate.allows(hasOpenSubstack(), cardSideFold, openGroupCenterFold)
 
         // A short, deliberate flick from the card outside its reading region
@@ -1720,6 +1753,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             if (e.actionMasked == MotionEvent.ACTION_DOWN && !liveDrag) {
                 cardSideFold = false
                 openGroupCenterFold = false
+                middleFoldOrigin = false
+                middleFoldEligible = false
                 // The next DOWN owns a new direction; a rejected compact
                 // center-down remains reserved until this fresh touch.
                 if (!individualGestureClaimed) individualOpening = false
@@ -1892,6 +1927,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     startX = e.rawX
                     startY = e.rawY
                     atTop = collapseEdgeAvailable()
+                    middleFoldOrigin = !cardSideFold
+                    // Middle-origin scrolling owns the entire stream if it
+                    // started away from the top or in a reading body.
+                    middleFoldEligible = FloatingMainFoldGate.middleEligible(atTop, readingGesture)
                     collapseIntent.reset(0f, false)
                     gesture = 0
                     single = true
@@ -1914,10 +1953,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     // scroll position. Ordinary reading/list drags retain the
                     // edge handoff when there is still content to scroll.
                     val edgeNow = collapseEdgeAvailable()
+                    if (middleFoldOrigin && !edgeNow) middleFoldEligible = false
                     if (!edgeNow || !atTop) resetCollapseOrigin(e)
                     atTop = edgeNow
                     if (expanded() && mainFoldAllowed() && edgeNow && !mediaTouch && groupSwipeTarget == null &&
-                        verticalIntent(e.rawY - y, e.rawX - x)) {
+                        verticalIntent(e.rawY - y, e.rawX - x) &&
+                        (!middleFoldOrigin || releaseSwipe(e, false))) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
                         super.dispatchTouchEvent(cancel)
@@ -1968,6 +2009,49 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private val windowLocation = IntArray(2)
         private var appliedTouchBounds: Rect? = null
         private var touchBoundsApplied = false
+        private val boundaryPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val boundaryRect = RectF()
+        private val boundaryCardLocation = IntArray(2)
+        private val boundaryRootLocation = IntArray(2)
+        private val boundaryFeedback = FloatingTopBoundaryFeedback()
+
+        override fun dispatchDraw(canvas: Canvas) {
+            super.dispatchDraw(canvas)
+            val viewport = getChildAt(0) as? CardScroll
+            val eligible = viewport?.boundaryFeedbackEligible() == true
+            val atTop = eligible && viewport?.canScrollVertically(-1) == false
+            val now = android.os.SystemClock.uptimeMillis()
+            val pulse = boundaryFeedback.update(eligible, atTop, now, ValueAnimator.areAnimatorsEnabled())
+            val card = if (atTop) viewport?.topBoundaryCard() else null
+            if (card == null) return
+            card.getLocationInWindow(boundaryCardLocation)
+            getLocationInWindow(boundaryRootLocation)
+            val left = (boundaryCardLocation[0] - boundaryRootLocation[0]).toFloat()
+            val top = (boundaryCardLocation[1] - boundaryRootLocation[1]).toFloat()
+            val right = left + card.width
+            val bottom = top + card.height
+            if (bottom <= 0f || top >= height || right <= 0f || left >= width) return
+            val red = Color.rgb(232, 58, 65)
+            if (pulse > 0f) {
+                boundaryRect.set(left, top, right, bottom)
+                boundaryPaint.color = red
+                boundaryPaint.alpha = (80 * pulse).toInt()
+                val save = canvas.save()
+                canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
+                canvas.drawRoundRect(boundaryRect, context.dp(18).toFloat(), context.dp(18).toFloat(), boundaryPaint)
+                canvas.restoreToCount(save)
+            }
+            // Use the existing top gutter, never add a row or enlarge the window.
+            val half = context.dp(24).toFloat()
+            val pillHeight = context.dp(3).toFloat()
+            val center = (left + right) / 2f
+            val pillTop = (top - pillHeight - context.dp(2)).coerceAtLeast(0f)
+            boundaryPaint.color = red
+            boundaryPaint.alpha = 255
+            boundaryRect.set(center - half, pillTop, center + half, pillTop + pillHeight)
+            canvas.drawRoundRect(boundaryRect, pillHeight / 2f, pillHeight / 2f, boundaryPaint)
+            if (boundaryFeedback.animating(now)) postInvalidateOnAnimation()
+        }
         private val touchRegionDraw = ViewTreeObserver.OnPreDrawListener {
             syncTouchRegion()
             true
@@ -1984,6 +2068,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 viewTreeObserver.removeOnPreDrawListener(touchRegionDraw)
             appliedTouchBounds = null
             touchBoundsApplied = false
+            boundaryFeedback.reset()
             super.onDetachedFromWindow()
         }
 
@@ -2038,6 +2123,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
 internal object FloatingMainFoldGate {
     fun allows(openSubstack: Boolean, cardSideOrigin: Boolean, openGroupCenterOrigin: Boolean = false): Boolean =
         !openSubstack || cardSideOrigin || openGroupCenterOrigin
+
+    fun middleEligible(atTopOnDown: Boolean, readingBody: Boolean): Boolean =
+        atTopOnDown && !readingBody
 
     fun longEnough(vertical: Float, slop: Float, requiredTravel: Float): Boolean =
         vertical - slop >= requiredTravel
