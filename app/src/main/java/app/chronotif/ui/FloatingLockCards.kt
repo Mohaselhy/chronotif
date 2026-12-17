@@ -1134,7 +1134,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 val card = hitCard(this, e) ?: return false
                 if (!centerOfCard(card, e) || !LockPolicy.allowsFloatingCards(context)) return false
                 individualOpening = card.canStartIndividualSwipeOpen()
-                if (!individualOpening && !card.canStartIndividualSwipeClose()) return false
+                // Freeze the bottom-fifth and reading-boundary decision at
+                // DOWN: moving through the zone later cannot claim the swipe.
+                if (!individualOpening && !card.canStartIndividualSwipeCloseAt(e.rawY)) return false
                 individualCloseTarget = card
                 individualCloseIdentity = card.swipeIdentity()
                 individualCloseX = e.rawX
@@ -1270,6 +1272,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     findReadingBody(this, e) != null || hitsMedia(e)) return false
                 val card = hitCard(this, e) ?: return false
                 if (card.groupToggle() == null || card.swipe.dismissing) return false
+                // Expanded scrollable members must not fall through to
+                // whole-group collapse when the individual close zone rejects
+                // their initial touch. Reading/list scrolling keeps priority.
+                if (card.hasScrollableExpandedBody()) return false
                 // Both inner-group gestures are restricted to the center 50%.
                 // The sides are reserved for ordinary scrolling even on folded groups.
                 if (!centerOfCard(card, e)) return false
