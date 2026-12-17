@@ -5,27 +5,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FloatingCardAppearanceTest {
-    @Test fun tallIndividualCloseIsLimitedToBottomFifth() {
-        assertFalse(FloatingCardAppearance.individualCloseZone(0f, 500))
-        assertFalse(FloatingCardAppearance.individualCloseZone(250f, 500))
-        assertFalse(FloatingCardAppearance.individualCloseZone(399.9f, 500))
-        assertTrue(FloatingCardAppearance.individualCloseZone(400f, 500))
-        assertTrue(FloatingCardAppearance.individualCloseZone(499.9f, 500))
-        assertFalse(FloatingCardAppearance.individualCloseZone(500f, 500))
-    }
-
-    @Test fun shortIndividualCloseAlsoRequiresBottomFifth() {
-        for (y in listOf(0f, 50f, 79.9f))
-            assertFalse(FloatingCardAppearance.individualCloseZone(y, 100))
-        assertTrue(FloatingCardAppearance.individualCloseZone(80f, 100))
-        assertTrue(FloatingCardAppearance.individualCloseZone(99.9f, 100))
-        assertFalse(FloatingCardAppearance.individualCloseZone(-1f, 100))
-        assertFalse(FloatingCardAppearance.individualCloseZone(100f, 100))
-        assertFalse(FloatingCardAppearance.individualCloseZone(0f, 0))
-        assertFalse(FloatingCardAppearance.individualCloseZone(Float.NaN, 100))
-    }
-
-    @Test fun individualCloseTracksFingerAndReverses() {
+    @Test fun individualOpeningTracksFingerAndReverses() {
         assertEquals(0f, FloatingCardAppearance.individualCloseProgress(-20f, 200f, 32f), 0f)
         assertEquals(.5f, FloatingCardAppearance.individualCloseProgress(100f, 200f, 32f), 0f)
         assertEquals(.25f, FloatingCardAppearance.individualCloseProgress(50f, 200f, 32f), 0f)

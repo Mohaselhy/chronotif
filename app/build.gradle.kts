@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r26v-gentle-reading-handoff"
+                versionNameSuffix = "-custom-stage13x-r26w-downward-expansion-only"
             }
             isMinifyEnabled = true
             isShrinkResources = true

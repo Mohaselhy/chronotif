@@ -1043,9 +1043,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             removeCallbacks(recoverInnerDrag)
             handoffBody = null
             readingHandoff.reset()
-            individualGestureTarget?.abortIndividualSwipeClose()
             individualGestureTarget?.abortIndividualSwipeOpen()
-            individualGestureSettling?.abortIndividualSwipeClose()
             individualGestureSettling?.abortIndividualSwipeOpen()
             individualGestureTarget = null
             individualGestureSettling = null
@@ -1168,12 +1166,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             return FloatingInnerGroupTiming.centerSwipe(e.rawX - at[0], card.width.toFloat())
         }
 
-        // A compact individual opens on center-down; a fully read
-        // expanded individual closes on center-up. Capture direction and
-        // boundary eligibility once at touch-down.
+        // Only compact individuals own center-down expansion. Expanded
+        // individuals keep native reading/list scrolling in both directions.
         private fun routeIndividualGesture(e: MotionEvent): Boolean {
             if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-                individualGestureTarget?.abortIndividualSwipeClose()
                 individualGestureTarget?.abortIndividualSwipeOpen()
                 individualGestureTarget = null
                 individualGestureIdentity = null
@@ -1184,9 +1180,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 val card = hitCard(this, e) ?: return false
                 if (!centerOfCard(card, e) || !LockPolicy.allowsFloatingCards(context)) return false
                 individualOpening = card.canStartIndividualSwipeOpen()
-                // Freeze the bottom-fifth and reading-boundary decision at
-                // DOWN: moving through the zone later cannot claim the swipe.
-                if (!individualOpening && !card.canStartIndividualSwipeCloseAt(e.rawY)) return false
+                if (!individualOpening) return false
                 individualGestureTarget = card
                 individualGestureIdentity = card.swipeIdentity()
                 individualGestureX = e.rawX
@@ -1199,16 +1193,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 expanded() && !folding() && card.swipeIdentity() == individualGestureIdentity &&
                 LockPolicy.allowsFloatingCards(context)
             val dx = e.rawX - individualGestureX
-            val direction = if (individualOpening) 1f else -1f
-            val travel = (e.rawY - individualGestureY) * direction
+            val travel = e.rawY - individualGestureY
             fun update(target: CardView) {
-                if (individualOpening) target.updateIndividualSwipeOpen(travel)
-                else target.updateIndividualSwipeClose(travel)
+                target.updateIndividualSwipeOpen(travel)
             }
             fun release(target: CardView, commit: Boolean) {
                 individualGestureSettling = target
-                if (individualOpening) target.releaseIndividualSwipeOpen(commit)
-                else target.releaseIndividualSwipeClose(commit)
+                target.releaseIndividualSwipeOpen(commit)
             }
             fun clear(consumed: Boolean = claimed) {
                 individualGestureTarget = null
@@ -1226,8 +1217,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             }
             if (claimed) {
                 if (!valid || card == null ||
-                    !(if (individualOpening) card.individualSwipeOpening else card.individualSwipeClosing)) {
-                    card?.abortIndividualSwipeClose()
+                    !card.individualSwipeOpening) {
                     card?.abortIndividualSwipeOpen()
                     // Even if live content was replaced, never send the tail
                     // of a cancelled child stream into a second gesture.
@@ -1243,7 +1233,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     MotionEvent.ACTION_UP -> {
                         update(card)
                         val commit = FloatingInnerGroupTiming.commit(travel.coerceAtLeast(0f),
-                            verticalMotion.velocityAt(e.eventTime) * direction, dp(32).toFloat(),
+                            verticalMotion.velocityAt(e.eventTime), dp(32).toFloat(),
                             dp(12).toFloat(), dp(650).toFloat())
                         release(card, commit)
                         clear()
@@ -1265,8 +1255,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 MotionEvent.ACTION_MOVE -> {
                     if (maxOf(abs(dx), abs(travel)) <= slop) return false
                     if (travel <= slop || travel <= abs(dx) * 1.5f ||
-                        !(if (individualOpening) card.beginIndividualSwipeOpen()
-                        else card.beginIndividualSwipeClose())) {
+                        !card.beginIndividualSwipeOpen()) {
                         clear()
                         return false
                     }
@@ -1283,11 +1272,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
-                    // Fast release without a qualifying MOVE still belongs
-                    // to the original individual direction and touch zone.
+                    // A fast center-down release retains the original
+                    // compact-card opening intent even without a MOVE.
                     if (travel >= dp(32) && travel > abs(dx) * 1.5f &&
-                        (if (individualOpening) card.beginIndividualSwipeOpen()
-                         else card.beginIndividualSwipeClose())) {
+                        card.beginIndividualSwipeOpen()) {
                         val cancel = MotionEvent.obtain(e)
                         cancel.action = MotionEvent.ACTION_CANCEL
                         super.dispatchTouchEvent(cancel)
@@ -1316,12 +1304,11 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 groupOpenId = null
                 groupDirection = 0
                 groupCloseEnabled = false
-                if ((individualGestureTarget != null && !individualOpening) || !expanded() ||
-                    findReadingBody(this, e) != null || hitsMedia(e)) return false
+                if (!expanded() || findReadingBody(this, e) != null || hitsMedia(e)) return false
                 val card = hitCard(this, e) ?: return false
                 if (card.groupToggle() == null || card.swipe.dismissing) return false
-                // A rejected individual edge gesture must not collapse an
-                // entire substack instead, even on a short expanded member.
+                // Upward scrolling on an expanded individual must not
+                // fall through to whole-substack collapse.
                 if (card.isExpandedIndividualCard()) return false
                 // Both inner-group gestures are restricted to the center 50%.
                 // The sides are reserved for ordinary scrolling even on folded groups.
@@ -1780,8 +1767,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             if (individualGestureClaimed && routeIndividualGesture(e)) return true
             // Let the short release settle reach its endpoint; a fresh touch
             // must not snap the card open or undo an accepted collapse.
-            if (individualGestureSettling?.individualSwipeClosing == true ||
-                individualGestureSettling?.individualSwipeOpening == true) {
+            if (individualGestureSettling?.individualSwipeOpening == true) {
                 if (e.actionMasked == MotionEvent.ACTION_DOWN) consumeDragTail = true
                 return true
             }
