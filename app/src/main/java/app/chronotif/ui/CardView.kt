@@ -652,6 +652,19 @@ class CardView(context: Context, private val cb: CardCallbacks,
             (!details.reading || !details.canScrollVertically(1)) &&
             ValueAnimator.areAnimatorsEnabled() && isLaidOut && height > 0
 
+    // Detect a genuinely scrollable reading body even when it is already
+    // at its bottom, where canScrollVertically(1) alone would return false.
+    internal fun hasScrollableExpandedBody(): Boolean =
+        inlineLockDetails && cardExpanded && details.ownsReadingGesture()
+
+    internal fun canStartIndividualSwipeCloseAt(rawY: Float): Boolean {
+        if (!canStartIndividualSwipeClose()) return false
+        val location = IntArray(2)
+        getLocationOnScreen(location)
+        return FloatingCardAppearance.individualCloseZone(
+            hasScrollableExpandedBody(), rawY - location[1], height)
+    }
+
     internal fun beginIndividualSwipeClose(): Boolean {
         if (!canStartIndividualSwipeClose()) return false
         val e = entry ?: return false
