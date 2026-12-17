@@ -575,7 +575,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
             current?.redacted == false && replyIndex < 0 && tapOverride == null &&
             tapClose == null && !heightMorph.running && mainFoldFullHeight == 0 &&
             groupOpeningFullHeight == 0 && !swipe.inMotion && allowHeightMorph() &&
-            !details.canScrollVertically(1) && isLaidOut && height > 0
+            (!details.reading || !details.canScrollVertically(1)) &&
+            ValueAnimator.areAnimatorsEnabled() && isLaidOut && height > 0
 
     internal fun beginIndividualSwipeClose(): Boolean {
         if (!canStartIndividualSwipeClose()) return false
