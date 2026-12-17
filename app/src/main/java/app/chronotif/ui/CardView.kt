@@ -607,6 +607,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     internal val individualSwipeOpening: Boolean get() = individualOpenPreview
+    internal val individualSwipeOpenTargetHeight: Int? get() = heightMorph.interactiveTargetHeight
 
     internal fun updateIndividualSwipeOpen(distance: Float) {
         if (individualOpenPreview) heightMorph.updateInteractiveOpening(distance)
