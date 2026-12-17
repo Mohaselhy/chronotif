@@ -26,6 +26,8 @@ internal class FloatingHeightMorph(private val view: View,
     private var fingerMinimum = 1f
     private var interactiveEnd: ((Boolean) -> Unit)? = null
     val interactiveOpening: Boolean get() = running && interactive
+    val interactiveTargetHeight: Int? get() = if (interactiveOpening && target > 0 && limit > 0)
+        minOf(target, limit) else null
 
     fun beginInteractiveOpening(start: Int, minimumTravel: Float): Boolean {
         if (!beginOpening(start, animateFaceOnly = true)) return false
