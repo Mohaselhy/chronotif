@@ -1230,7 +1230,29 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     update(card)
                     return true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL,
+                MotionEvent.ACTION_UP -> {
+                    // A fast compact-card down swipe may arrive without a
+                    // qualifying MOVE. Give it the same individual endpoint
+                    // rather than letting the main-pile fallback close.
+                    if (individualOpening && travel >= dp(32) && travel > abs(dx) * 1.5f &&
+                        card.beginIndividualSwipeOpen()) {
+                        val cancel = MotionEvent.obtain(e)
+                        cancel.action = MotionEvent.ACTION_CANCEL
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        cancelSwipe()
+                        groupSwipeTarget = null
+                        groupSwipeIdentity = null
+                        update(card)
+                        release(card, true)
+                        single = false
+                        gesture = 0
+                        clear()
+                        return true
+                    }
+                    clear()
+                }
+                MotionEvent.ACTION_CANCEL,
                 MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> clear()
             }
             return false
