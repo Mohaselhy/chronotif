@@ -140,6 +140,13 @@ internal object FloatingCardAppearance {
         return (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
     }
 
+    /** Measured row contracts one pixel per upward finger pixel; a
+     * face-only close still has a useful minimum interactive travel. */
+    fun individualCloseProgress(distance: Float, heightDelta: Float, minimumTravel: Float): Float {
+        if (!distance.isFinite() || !heightDelta.isFinite() || !minimumTravel.isFinite()) return 0f
+        return (distance / maxOf(heightDelta, minimumTravel, 1f)).coerceIn(0f, 1f)
+    }
+
     /** Exposed horizontal strip in the original stationary card coordinates.
      * The moving edge already includes the live matrix/tilt. */
     fun compactRevealSpan(width: Float, displacement: Float, movingEdge: Float): Pair<Float, Float> {
