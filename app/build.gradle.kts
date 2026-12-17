@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27b-lower-card-opening-anchor"
+                versionNameSuffix = "-custom-stage13x-r27c-bottom-ten-percent-opening"
             }
             isMinifyEnabled = true
             isShrinkResources = true
