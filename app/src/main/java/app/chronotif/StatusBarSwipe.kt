@@ -80,6 +80,7 @@ class StatusBarSwipe : AccessibilityService() {
     private var receiverRegistered = false
     private val floatingCards by lazy { FloatingLockCards(this) }
     private val foreground = app.chronotif.core.ForegroundExclusions()
+    private val credentialWindow = app.chronotif.core.CredentialWindowGuard()
     private var foregroundEventsEnabled = false
 
     private fun foregroundSuppressed(): Boolean =
@@ -94,7 +95,10 @@ class StatusBarSwipe : AccessibilityService() {
         info.eventTypes = if (wanted) AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED else 0
         setServiceInfo(info)
         foregroundEventsEnabled = wanted
-        if (!wanted) foreground.reset()
+        if (!wanted) {
+            foreground.reset()
+            credentialWindow.reset()
+        }
     }
 
     @SuppressLint("RtlHardcoded")
@@ -144,9 +148,11 @@ class StatusBarSwipe : AccessibilityService() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_OFF) {
                 foreground.reset()
+                credentialWindow.reset()
                 floatingCards.hideAll()
                 hide()
             } else {
+                if (intent.action == Intent.ACTION_USER_PRESENT) credentialWindow.reset()
                 refresh()
                 if (intent.action == Intent.ACTION_SCREEN_ON) floatingCards.recheckWake { refresh() }
             }
@@ -157,6 +163,7 @@ class StatusBarSwipe : AccessibilityService() {
         instance = this
         foregroundEventsEnabled = false
         foreground.reset()
+        credentialWindow.reset()
         if (!receiverRegistered) {
             registerReceiver(
                 screenReceiver,
@@ -194,9 +201,11 @@ class StatusBarSwipe : AccessibilityService() {
         val name = event.className?.toString() ?: return
         // Read package/class metadata only. Never infer that the shade is open
         // from a generic SystemUI window.
+        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        val credentialChanged = credentialWindow.observe(pkg, name, locked)
         val keyguard = pkg == "com.android.systemui" &&
             (name.startsWith("com.android.keyguard.") || name.startsWith("com.android.systemui.keyguard.")) &&
-            getSystemService(KeyguardManager::class.java).isKeyguardLocked
+            locked
         val cls = if (name.startsWith(".")) pkg + name else name
         val trackForeground = Prefs.floatingForegroundExclusions && Prefs.floatingForegroundApps.isNotEmpty()
         val activity = trackForeground && pkg != "com.android.systemui" && runCatching {
@@ -210,7 +219,13 @@ class StatusBarSwipe : AccessibilityService() {
         val returnedToLock = keyguard && name.substringAfterLast('.') in setOf(
             "KeyguardStatusView", "KeyguardClockSwitch", "KeyguardHostView",
             "KeyguardStatusBarView", "KeyguardRootView")
-        if (returnedToLock) {
+        if (credentialWindow.active) {
+            // Remove both card and media windows immediately; delayed refreshes
+            // also respect the same guard. Never intercept credential touches.
+            if (credentialChanged) refresh()
+            return
+        }
+        if (returnedToLock || credentialChanged) {
             refresh()
             floatingCards.recheckWake { refresh() }
         } else if (before != foregroundSuppressed()) refresh()
@@ -233,7 +248,7 @@ class StatusBarSwipe : AccessibilityService() {
     fun refresh() {
         configureForegroundEvents()
         if (!Prefs.floatingForegroundExclusions || Prefs.floatingForegroundApps.isEmpty()) foreground.reset()
-        floatingCards.refresh(ownUiShown == 0 && !foregroundSuppressed())
+        floatingCards.refresh(ownUiShown == 0 && !foregroundSuppressed() && !credentialWindow.active)
         // A pull keeps its strip until the finger lifts, though the panel it brings in is showing.
         if (view?.pulling == true) return
         when {
@@ -337,6 +352,7 @@ class StatusBarSwipe : AccessibilityService() {
         if (instance === this) instance = null
         foregroundEventsEnabled = false
         foreground.reset()
+        credentialWindow.reset()
         floatingCards.destroy()
         hide()
         if (receiverRegistered) {
