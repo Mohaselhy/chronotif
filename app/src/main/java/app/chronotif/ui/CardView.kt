@@ -503,7 +503,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     private class TapClose(val start: Int, val target: Int, val actionAlpha: Float,
-        val textMotion: ClosingTextMotion, val applyCompact: () -> Unit) {
+        val textMotion: ClosingTextMotion, val interactive: Boolean, val applyCompact: () -> Unit) {
         var fraction = 0f
         var liveHeight = start
         var animator: ValueAnimator? = null
@@ -518,7 +518,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     private fun startIndividualTapClose(e: Entry, c: Content, s: Style,
-        newSince: Long, today: Ui.Today, cardId: String, time: Long): Boolean {
+        newSince: Long, today: Ui.Today, cardId: String, time: Long,
+        interactive: Boolean = false): Boolean {
         if (!isAttachedToWindow || !isLaidOut || width <= 0 || height <= 0 ||
             replyIndex >= 0 || mainFoldFullHeight > 0 || !ValueAnimator.areAnimatorsEnabled()) return false
         val compact = CardView(context, cb, inlineLockDetails = true,
@@ -532,10 +533,11 @@ class CardView(context: Context, private val cb: CardCallbacks,
         if (target <= 0 || target > height) return false
         heightMorph.cancel()
         compact.layout(0, 0, compact.measuredWidth, target)
-        val state = TapClose(height, target, actions.alpha, ClosingTextMotion(compact)) {
+        val state = TapClose(height, target, actions.alpha, ClosingTextMotion(compact), interactive) {
             bind(e, c, s, false, -1, today, newSince, cardId, time)
         }
         tapClose = state
+        if (interactive) return true
         val clock = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = Motion.ms(260L)
             interpolator = android.view.animation.DecelerateInterpolator(1.5f)
@@ -642,10 +644,83 @@ class CardView(context: Context, private val cb: CardCallbacks,
         invalidate()
     }
 
+    internal fun canStartIndividualSwipeClose(): Boolean =
+        inlineLockDetails && cardExpanded && parent is FloatingPileRows &&
+            current?.redacted == false && replyIndex < 0 && tapOverride == null &&
+            !individualOpenPreview && tapClose == null && !heightMorph.running && mainFoldFullHeight == 0 &&
+            groupOpeningFullHeight == 0 && !swipe.inMotion && allowHeightMorph() &&
+            (!details.reading || !details.canScrollVertically(1)) &&
+            ValueAnimator.areAnimatorsEnabled() && isLaidOut && height > 0
+
     // A compact grouped member can collapse its group, but an expanded
     // individual must never fall through to that group gesture.
     internal fun isExpandedIndividualCard(): Boolean =
         inlineLockDetails && cardExpanded && parent is FloatingPileRows
+
+    internal fun canStartIndividualSwipeCloseAt(rawY: Float): Boolean {
+        if (!canStartIndividualSwipeClose()) return false
+        val location = IntArray(2)
+        getLocationOnScreen(location)
+        return FloatingCardAppearance.individualCloseZone(rawY - location[1], height)
+    }
+
+    internal fun beginIndividualSwipeClose(): Boolean {
+        if (!canStartIndividualSwipeClose()) return false
+        val e = entry ?: return false
+        val c = current ?: return false
+        val s = style ?: return false
+        return startIndividualTapClose(e, c, s, boundNewSince, Ui.Today(), id, at, interactive = true)
+    }
+
+    internal val individualSwipeClosing: Boolean get() = tapClose?.interactive == true
+
+    internal fun updateIndividualSwipeClose(distance: Float) {
+        val state = tapClose?.takeIf { it.interactive } ?: return
+        applyIndividualCloseFrame(state, FloatingCardAppearance.individualCloseProgress(
+            distance, (state.start - state.target).toFloat(), dp(32).toFloat()))
+    }
+
+    internal fun releaseIndividualSwipeClose(commit: Boolean) {
+        val state = tapClose?.takeIf { it.interactive } ?: return
+        state.animator?.cancel()
+        if (tapClose !== state) return
+        val goal = if (commit) 1f else 0f
+        val clock = ValueAnimator.ofFloat(state.fraction, goal).apply {
+            duration = Motion.ms((260f * kotlin.math.abs(goal - state.fraction)).toLong().coerceIn(80L, 260L))
+            interpolator = android.view.animation.DecelerateInterpolator(1.5f)
+        }
+        state.animator = clock
+        clock.addUpdateListener {
+            if (tapClose === state) applyIndividualCloseFrame(state, it.animatedValue as Float)
+        }
+        clock.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                if (tapClose !== state || state.animator !== animation) return
+                val e = entry
+                val cardId = id
+                cancelIndividualTapClose()
+                // Commit only through the authoritative list callback, which
+                // rechecks the current lock policy and changes this card alone.
+                // No second tap-close or generic height animation is armed.
+                if (commit && e != null && cardExpanded && isAttachedToWindow &&
+                    current?.redacted == false) {
+                    finishingTapClose = true
+                    try { cb.onToggleExpand(e, cardId) }
+                    finally { finishingTapClose = false }
+                }
+                requestLayout()
+                invalidate()
+            }
+        })
+        clock.start()
+    }
+
+    internal fun abortIndividualSwipeClose() {
+        if (!individualSwipeClosing) return
+        cancelIndividualTapClose()
+        requestLayout()
+        invalidate()
+    }
 
     private fun cancelIndividualTapClose(): TapClose? {
         tapCloseArmed = false
@@ -660,6 +735,13 @@ class CardView(context: Context, private val cb: CardCallbacks,
 
     private fun finishIndividualTapClose() {
         val state = cancelIndividualTapClose() ?: return
+        // Detachment or a host transition must not commit an interactive
+        // gesture. Only its explicit release may change the logical state.
+        if (state.interactive) {
+            requestLayout()
+            invalidate()
+            return
+        }
         // Bind the compact content before the terminal layout, not a frame
         // later. The old expanded bind must never replay after a new bind.
         finishingTapClose = true
