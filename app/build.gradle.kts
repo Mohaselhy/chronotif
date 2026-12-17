@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r26r-individual-boundary-close"
+                versionNameSuffix = "-custom-stage13x-r26s-individual-swipe-open"
             }
             isMinifyEnabled = true
             isShrinkResources = true
