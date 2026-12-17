@@ -5,6 +5,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FloatingCardAppearanceTest {
+    @Test fun scrollableIndividualCloseIsLimitedToBottomFifth() {
+        assertFalse(FloatingCardAppearance.individualCloseZone(true, 0f, 500))
+        assertFalse(FloatingCardAppearance.individualCloseZone(true, 250f, 500))
+        assertFalse(FloatingCardAppearance.individualCloseZone(true, 399.9f, 500))
+        assertTrue(FloatingCardAppearance.individualCloseZone(true, 400f, 500))
+        assertTrue(FloatingCardAppearance.individualCloseZone(true, 499.9f, 500))
+        assertFalse(FloatingCardAppearance.individualCloseZone(true, 500f, 500))
+    }
+
+    @Test fun shortIndividualCloseKeepsFullHeightOrigin() {
+        for (y in listOf(0f, 50f, 99.9f))
+            assertTrue(FloatingCardAppearance.individualCloseZone(false, y, 100))
+        assertFalse(FloatingCardAppearance.individualCloseZone(false, -1f, 100))
+        assertFalse(FloatingCardAppearance.individualCloseZone(false, 100f, 100))
+        assertFalse(FloatingCardAppearance.individualCloseZone(true, 0f, 0))
+        assertFalse(FloatingCardAppearance.individualCloseZone(true, Float.NaN, 100))
+    }
+
     @Test fun individualCloseTracksFingerAndReverses() {
         assertEquals(0f, FloatingCardAppearance.individualCloseProgress(-20f, 200f, 32f), 0f)
         assertEquals(.5f, FloatingCardAppearance.individualCloseProgress(100f, 200f, 32f), 0f)

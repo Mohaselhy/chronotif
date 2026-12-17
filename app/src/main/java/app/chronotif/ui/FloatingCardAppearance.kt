@@ -140,6 +140,13 @@ internal object FloatingCardAppearance {
         return (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
     }
 
+    /** A scrollable expanded card reserves its upper four fifths for
+     * reading/list scrolling. Evaluate only the original touch-down. */
+    fun individualCloseZone(scrollable: Boolean, localY: Float, cardHeight: Int): Boolean {
+        if (cardHeight <= 0 || !localY.isFinite() || localY < 0f || localY >= cardHeight) return false
+        return !scrollable || localY >= cardHeight * .8f
+    }
+
     /** Measured row contracts one pixel per upward finger pixel; a
      * face-only close still has a useful minimum interactive travel. */
     fun individualCloseProgress(distance: Float, heightDelta: Float, minimumTravel: Float): Float {
