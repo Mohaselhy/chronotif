@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FloatingCardAppearanceTest {
+    @Test fun individualCloseTracksFingerAndReverses() {
+        assertEquals(0f, FloatingCardAppearance.individualCloseProgress(-20f, 200f, 32f), 0f)
+        assertEquals(.5f, FloatingCardAppearance.individualCloseProgress(100f, 200f, 32f), 0f)
+        assertEquals(.25f, FloatingCardAppearance.individualCloseProgress(50f, 200f, 32f), 0f)
+        assertEquals(1f, FloatingCardAppearance.individualCloseProgress(300f, 200f, 32f), 0f)
+        assertEquals(.5f, FloatingCardAppearance.individualCloseProgress(16f, 0f, 32f), 0f)
+    }
+
     @Test fun compactRevealOnlyExposesUncoveredStrip() {
         assertEquals(0f to 0f, FloatingCardAppearance.compactRevealSpan(320f, 0f, 0f))
         assertEquals(0f to 80f, FloatingCardAppearance.compactRevealSpan(320f, 80f, 80f))
