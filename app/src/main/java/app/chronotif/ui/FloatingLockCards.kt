@@ -1124,8 +1124,6 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 individualCloseTarget = null
                 individualCloseIdentity = null
                 individualCloseClaimed = false
-                // A new touch cancels only a still-settling individual gesture.
-                individualCloseSettling?.abortIndividualSwipeClose()
                 individualCloseSettling = null
                 if (!expanded() || folding() || hitsMedia(e)) return false
                 val card = hitCard(this, e) ?: return false
@@ -1159,11 +1157,15 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 }
             }
             if (claimed) {
-                if (!valid || card?.individualSwipeClosing != true) {
+                if (!valid || card == null || !card.individualSwipeClosing) {
                     card?.abortIndividualSwipeClose()
                     // Even if live content was replaced, never send the tail
                     // of a cancelled child stream into a second gesture.
-                    if (e.actionMasked != MotionEvent.ACTION_MOVE) clear()
+                    if (e.actionMasked != MotionEvent.ACTION_MOVE) {
+                        if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN ||
+                            e.actionMasked == MotionEvent.ACTION_POINTER_UP) consumeDragTail = true
+                        clear()
+                    }
                     return true
                 }
                 when (e.actionMasked) {
@@ -1681,6 +1683,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 return true
             }
             if (individualCloseClaimed && routeIndividualClose(e)) return true
+            // Let the short release settle reach its endpoint; a fresh touch
+            // must not snap the card open or undo an accepted collapse.
+            if (individualCloseSettling?.individualSwipeClosing == true) {
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) consumeDragTail = true
+                return true
+            }
+            individualCloseSettling = null
             if (routeInnerDrag(e)) return true
             if (folding()) return true
             if (routeMediaUpSwipe(e)) return true
