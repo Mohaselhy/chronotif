@@ -637,6 +637,11 @@ object Prefs {
         get() = sp.getBoolean("floating_lock_sync_dismiss", false)
         set(v) = sp.edit().putBoolean("floating_lock_sync_dismiss", v).apply()
 
+    /** Optional individual bottom-edge fold; scrolling remains the default. */
+    var floatingSwipeClose: Boolean
+        get() = sp.getBoolean("floating_swipe_close", false)
+        set(v) = sp.edit().putBoolean("floating_swipe_close", v).apply()
+
     /** Appearance of floating notification cards only. */
     /** Screenshot-matched preset. Stored custom appearance remains untouched. */
     var floatingSamsungStyle: Boolean

@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27d-fit-card-scroll-priority"
+                versionNameSuffix = "-custom-stage13x-r27e-optional-edge-collapse"
             }
             isMinifyEnabled = true
             isShrinkResources = true
