@@ -113,7 +113,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
     internal data class TextAnchor(val x: Float, val baseline: Float, val rtl: Boolean, val height: Int)
     internal data class GlassFace(val icon: FacePoint?, val title: TextAnchor?, val body: TextAnchor?)
     internal data class FacePositions(val iconTop: Float?, val timestamp: FacePoint?,
-        val arrow: FacePoint?, val thumbnail: FacePoint?, val glass: GlassFace? = null)
+        val arrow: FacePoint?, val thumbnail: FacePoint?, val glass: GlassFace? = null,
+        val titleAnchor: TextAnchor? = null, val appLabel: FacePoint? = null)
 
     private fun usesGlassFaceMotion(): Boolean =
         inlineLockDetails && !Prefs.floatingSamsungStyle && Prefs.floatingCardShape == 3
@@ -150,7 +151,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
     internal fun openingFacePositions(): FacePositions? =
         if (isLaidOut && width > 0 && height > 0) FacePositions(
             if (iconBox.isLaidOut && iconBox.height > 0) localTextTop(iconBox) + iconBox.translationY else null,
-            facePoint(time), facePoint(chevron), facePoint(thumb), glassFace()) else null
+            facePoint(time), facePoint(chevron), facePoint(thumb), glassFace(),
+            textAnchor(title), facePoint(app)) else null
 
     // Use card-local physical positions, including moving ancestors. This
     // avoids both double-counting header translation and RTL coordinate jumps.
@@ -250,6 +252,31 @@ class CardView(context: Context, private val cb: CardCallbacks,
         private val arrow = RightFacePart(chevron, start.arrow)
         private val thumbnail = RightFacePart(thumb, start.thumbnail)
         private val glass = start.glass?.let { GlassFaceMotion(it) }
+        private val revealAppLabel = start.appLabel == null
+        // Glass already owns the title's physical first-line motion.
+        // Other faces need that same handoff when the app-name row appears.
+        private val titleReveal = if (start.glass == null && revealAppLabel)
+            GlassTextPart(title, start.titleAnchor) else null
+        private val appAlpha = app.alpha
+        private val appClip = app.clipBounds
+        private var appLabelAnimated = false
+
+        private fun applyAppLabel(progress: Float) {
+            if (!revealAppLabel || app.visibility != VISIBLE) return
+            appLabelAnimated = true
+            val p = progress.coerceIn(0f, 1f)
+            app.alpha = appAlpha * p
+            val labelPoint = facePoint(app)
+            val titlePoint = facePoint(title)
+            if (labelPoint != null && titlePoint != null) {
+                val h = FloatingCardAppearance.openingLabelHeight(
+                    app.height, titlePoint.y - labelPoint.y, p)
+                val clip = android.graphics.Rect(0, 0, app.width, h)
+                appClip?.let { if (!clip.intersect(it)) clip.setEmpty() }
+                app.clipBounds = clip
+            }
+        }
+
         // On opening the old timestamp can be above the new title band.
         // Relax only these child clips during the handoff; the card's live
         // drawing bounds and existing closing header clip remain authoritative.
@@ -268,10 +295,21 @@ class CardView(context: Context, private val cb: CardCallbacks,
             arrow.apply(progress, target?.arrow, opening)
             thumbnail.apply(progress, target?.thumbnail, opening)
             glass?.apply(progress, target?.glass, opening)
+            if (opening && revealAppLabel && app.visibility == VISIBLE) {
+                titleReveal?.apply(progress, null, opening = true, clipTitle = true)
+                applyAppLabel(progress)
+            }
         }
 
         fun restore(opening: Boolean) {
             glass?.restore(opening)
+            if (opening) {
+                titleReveal?.restore()
+                if (appLabelAnimated) {
+                    app.alpha = appAlpha
+                    app.clipBounds = appClip
+                }
+            }
             timestamp.restore(opening)
             arrow.restore(opening)
             thumbnail.restore(opening)
@@ -413,6 +451,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
         private val iconStart = localTextTop(iconBox) + icon.originalY
         private val iconEnd = compact.localTextTop(compact.iconBox)
         private val label = ClosingTextPart(app)
+        private val labelAlpha = app.alpha
         private val header = ClosingTextPart(floatingHeader)
         private val right = openingFacePositions()?.let { RightFaceMotion(it) }
         private val rightTarget = compact.openingFacePositions()
@@ -470,6 +509,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
             if (app.visibility == VISIBLE) {
                 val gap = (y - localTextTop(app) - label.originalY).coerceAtLeast(0f)
                 label.clipHeight(kotlin.math.round(minOf(labelHeight * (1f - p), gap)).toInt())
+                app.alpha = labelAlpha * (1f - p)
             }
             if (hasBody) {
                 // Use the existing closing fraction, with the physical
@@ -494,6 +534,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
             clearShapeMotion(2)
             icon.restore()
             label.restore()
+            app.alpha = labelAlpha
             header.restore()
             right?.restore(opening = false)
             detailRow.restore()

@@ -5,6 +5,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FloatingCardAppearanceTest {
+    @Test fun appLabelRevealTracksHeaderSpaceAndReversal() {
+        assertEquals(0, FloatingCardAppearance.openingLabelHeight(20, 30f, 0f))
+        assertEquals(0, FloatingCardAppearance.openingLabelHeight(20, -4f, .5f))
+        assertEquals(6, FloatingCardAppearance.openingLabelHeight(20, 6f, .5f))
+        assertEquals(10, FloatingCardAppearance.openingLabelHeight(20, 30f, .5f))
+        assertEquals(20, FloatingCardAppearance.openingLabelHeight(20, 30f, 1f))
+        assertEquals(10, FloatingCardAppearance.openingLabelHeight(20, 30f, .5f))
+        assertEquals(0, FloatingCardAppearance.openingLabelHeight(20, 30f, 0f))
+    }
+
     @Test fun tallIndividualCloseIsLimitedToBottomFifth() {
         assertFalse(FloatingCardAppearance.individualCloseZone(0f, 500))
         assertFalse(FloatingCardAppearance.individualCloseZone(250f, 500))

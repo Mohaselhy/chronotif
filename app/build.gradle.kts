@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27e-optional-edge-collapse"
+                versionNameSuffix = "-custom-stage13x-r27f-app-label-reveal"
             }
             isMinifyEnabled = true
             isShrinkResources = true
