@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27f-app-label-reveal"
+                versionNameSuffix = "-custom-stage13x-r27g-compact-reveal-pill-touch"
             }
             isMinifyEnabled = true
             isShrinkResources = true
