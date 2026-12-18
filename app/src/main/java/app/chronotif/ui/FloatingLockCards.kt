@@ -713,7 +713,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var individualGestureSettling: CardView? = null
         private data class OpeningAnchor(val card: CardView, val identity: Pair<String, Any?>,
             val startHeight: Int, val startGap: Int, val startViewport: Int,
-            val safeViewport: Int, val bottomAnchor: Boolean)
+            val safeViewport: Int, val bottomAnchor: Boolean, var targetHeight: Int = 0)
         private var openingAnchor: OpeningAnchor? = null
         private val openingCardLocation = IntArray(2)
         private val openingViewportLocation = IntArray(2)
@@ -751,11 +751,17 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 return
             }
             val animating = card.individualOpeningAnimating || card.individualSwipeOpening
-            val target = card.individualOpeningTargetHeight ?: if (!animating && card.individualExpanded)
-                card.height else {
-                if (!animating) openingAnchor = null
-                return
+            val target = card.individualOpeningTargetHeight ?: when {
+                !animating && card.individualExpanded -> card.height
+                // A cancelled swipe can finish on the compact bind before
+                // its last measured frame. Restore the original alignment.
+                !animating && anchor.targetHeight > 0 -> anchor.targetHeight
+                else -> {
+                    if (!animating) openingAnchor = null
+                    return
+                }
             }
+            anchor.targetHeight = target
             val desiredGap = FloatingLowerOpeningAnchor.visibleGap(anchor.startHeight, target,
                 anchor.startGap, anchor.startViewport, anchor.safeViewport, card.height,
                 anchor.bottomAnchor)
