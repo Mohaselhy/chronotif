@@ -9,6 +9,10 @@ class FloatingTopBoundaryFeedbackTest {
         assertTrue(FloatingMainFoldGate.middleEligible(true, false))
         assertFalse(FloatingMainFoldGate.middleEligible(false, false))
         assertFalse(FloatingMainFoldGate.middleEligible(true, true))
+        assertFalse(FloatingMainFoldGate.middleEligible(true, false, enabled = false))
+        assertFalse(FloatingMainFoldGate.middleEligible(true, false, disabledGroupOrigin = true))
+        assertTrue(FloatingMainFoldGate.middleEligible(true, false, enabled = true, disabledGroupOrigin = false))
+        assertTrue(FloatingMainFoldGate.allows(true, true, false))
         assertFalse(FloatingMainFoldGate.longEnough(47f, 3f, 48f))
         assertTrue(FloatingMainFoldGate.longEnough(51f, 3f, 48f))
     }

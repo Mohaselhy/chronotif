@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27g-compact-reveal-pill-touch"
+                versionNameSuffix = "-custom-stage13x-r27h-gesture-toggles"
             }
             isMinifyEnabled = true
             isShrinkResources = true
