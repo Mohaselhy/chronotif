@@ -382,6 +382,10 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         android.widget.Toast.makeText(context, "Not enough room for the media player", android.widget.Toast.LENGTH_SHORT).show()
     }
 
+    internal fun compactPillTouchBoundsInWindow(): android.graphics.Rect? =
+        if (floatingLock && !usesFullMediaViewport && !mediaHeightChanging)
+            actionPills.compactTouchBoundsInWindow() else null
+
     internal fun hitsFloatingMedia(rawX: Float, rawY: Float): Boolean {
         if (!mediaExpanded && actionPills.hitsPill(rawX, rawY)) return true
         val target = if (mediaExpanded) this else mediaBar
