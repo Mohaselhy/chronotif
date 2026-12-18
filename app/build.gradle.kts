@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27c-bottom-ten-percent-opening"
+                versionNameSuffix = "-custom-stage13x-r27d-fit-card-scroll-priority"
             }
             isMinifyEnabled = true
             isShrinkResources = true
