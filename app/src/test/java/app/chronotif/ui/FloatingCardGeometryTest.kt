@@ -4,6 +4,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FloatingCardGeometryTest {
+    @Test fun compactPeelGrowsAndReversesOnHorizontalClock() {
+        assertEquals(0, FloatingCompactPeel.growth(80, 140, 0f, 300))
+        assertEquals(30, FloatingCompactPeel.growth(80, 140, 50f, 300))
+        assertEquals(60, FloatingCompactPeel.growth(80, 140, 100f, 300))
+        assertEquals(60, FloatingCompactPeel.growth(80, 140, -300f, 300))
+        assertEquals(30, FloatingCompactPeel.growth(80, 140, -50f, 300))
+        assertEquals(0, FloatingCompactPeel.growth(80, 140, 0f, 300))
+        assertEquals(0, FloatingCompactPeel.growth(140, 80, 150f, 300))
+        assertEquals(0, FloatingCompactPeel.growth(80, 80, 150f, 300))
+    }
+
+    @Test fun shorterCompactHandoffKeepsOldExtentThenContracts() {
+        assertEquals(60, FloatingCompactPeel.handoff(200, 140, 0f))
+        assertEquals(30, FloatingCompactPeel.handoff(200, 140, .5f))
+        assertEquals(0, FloatingCompactPeel.handoff(200, 140, 1f))
+        assertEquals(0, FloatingCompactPeel.handoff(140, 200, 0f))
+    }
+
     @Test fun unknownSensorReservesLowerArea() {
         val g = FloatingCardGeometry.calculate(1080, 2340, 36, null)!!
         assertTrue(g.bottom <= 1638)
