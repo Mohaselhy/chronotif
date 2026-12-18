@@ -1284,6 +1284,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 val card = hitCard(this, e) ?: return false
                 if (!centerOfCard(card, e) || !LockPolicy.allowsFloatingCards(context)) return false
                 individualOpening = card.canStartIndividualSwipeOpen()
+                // Preserve the compact center-down reservation even when
+                // expansion is disabled: it must not become a main fold.
+                if (individualOpening && !Prefs.floatingSwipeOpenIndividual) return false
                 if (!individualOpening && (!Prefs.floatingSwipeClose ||
                         findReadingBody(this, e) != null ||
                         !card.canStartIndividualSwipeCloseAt(e.rawY))) return false
@@ -1415,7 +1418,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 groupSwipeClaimed = false
                 groupOpenId = null
                 groupDirection = 0
-                if (!expanded() || findReadingBody(this, e) != null || hitsMedia(e)) return false
+                if (!Prefs.floatingSwipeOpenGroup || !expanded() ||
+                    findReadingBody(this, e) != null || hitsMedia(e)) return false
                 val card = hitCard(this, e) ?: return false
                 if (card.tapOverride == null || card.swipe.dismissing) return false
                 // Only folded substacks own this route. Upward gestures on
@@ -2002,7 +2006,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     middleFoldOrigin = !cardSideFold
                     // Middle-origin scrolling owns the entire stream if it
                     // started away from the top or in a reading body.
-                    middleFoldEligible = FloatingMainFoldGate.middleEligible(atTop, readingGesture)
+                    // Disabled group disclosure must not turn into an
+                    // accidental whole-stack collapse from that same face.
+                    val disabledGroupOrigin = !Prefs.floatingSwipeOpenGroup &&
+                        card?.parent is StackView && card?.tapOverride != null
+                    middleFoldEligible = FloatingMainFoldGate.middleEligible(atTop, readingGesture,
+                        Prefs.floatingSwipeMiddleFold, disabledGroupOrigin)
                     collapseIntent.reset(0f, false)
                     gesture = 0
                     single = true
@@ -2223,8 +2232,9 @@ internal object FloatingMainFoldGate {
     fun allows(openSubstack: Boolean, cardSideOrigin: Boolean, openGroupCenterOrigin: Boolean = false): Boolean =
         !openSubstack || cardSideOrigin || openGroupCenterOrigin
 
-    fun middleEligible(atTopOnDown: Boolean, readingBody: Boolean): Boolean =
-        atTopOnDown && !readingBody
+    fun middleEligible(atTopOnDown: Boolean, readingBody: Boolean,
+        enabled: Boolean = true, disabledGroupOrigin: Boolean = false): Boolean =
+        enabled && atTopOnDown && !readingBody && !disabledGroupOrigin
 
     fun longEnough(vertical: Float, slop: Float, requiredTravel: Float): Boolean =
         vertical - slop >= requiredTravel
