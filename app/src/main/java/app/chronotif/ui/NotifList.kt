@@ -1241,8 +1241,13 @@ class NotifList(
         // A latest message card can be open under the notification's key (focus); closing closes both.
         val wasOpen = expanded.remove(id) or (id.startsWith("${e.key}#") && expanded.remove(e.key))
         if (floatingLock) floatingMotion?.stop()
-        if (!wasOpen) expanded += id
-        else {
+        if (!wasOpen) {
+            if (floatingLock && !floatingMotionSuspended) {
+                for (i in 0 until container.childCount)
+                    (container.getChildAt(i) as? CardView)?.armIndividualTapOpen(e, id)
+            }
+            expanded += id
+        } else {
             if (floatingLock && !floatingMotionSuspended) {
                 // Only the individual toggle callback arms this close. Group
                 // taps and swipes have their own existing animation paths.
