@@ -359,7 +359,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             // gravity window, producing the short-pile up/down flash. The child
             // still wraps, remains bottom aligned, and owns every gesture.
             val root = StableStackWindow(context, g.bottom - g.top,
-                compactTouchOnly = { !expanded && !folding }).apply {
+                compactTouchOnly = { !expanded && !folding },
+                allowPillPassThrough = { !folding }).apply {
                 setBackgroundColor(Color.TRANSPARENT)
                 addView(scroll, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
             }
@@ -984,7 +985,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             }
             // Only an explicitly expanded media player may grow beyond the
             // original folded-notification height. The sensor/status bounds stay fixed.
-            val cap = FloatingMediaViewport.cap(maxHeight, collapsedHeight, expanded(), openMedia, collapseCap)
+            val baseCap = FloatingMediaViewport.cap(maxHeight, collapsedHeight, expanded(), openMedia, collapseCap)
+            val extra = if (!expanded() && !folding() && !openMedia)
+                (rows as? FloatingPileRows)?.compactPeelRoom ?: 0 else 0
+            val cap = minOf(maxHeight, baseCap + extra)
             val available = View.MeasureSpec.getSize(h).takeIf { it > 0 } ?: maxHeight
             val mode = if (collapseCap != null && transition.holdsClosingViewport())
                 View.MeasureSpec.EXACTLY else View.MeasureSpec.AT_MOST
@@ -2066,7 +2070,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
     /** Stable bounded surface; only the child viewport changes size. */
     private class StableStackWindow(ctx: Context, private val safeHeight: Int,
-        private val compactTouchOnly: () -> Boolean) : FrameLayout(ctx) {
+        private val compactTouchOnly: () -> Boolean,
+        private val allowPillPassThrough: () -> Boolean) : FrameLayout(ctx) {
 
         // Android 13+ exposes an input region independently of the visual
         // surface. Preserve the stable full-height window and all child
@@ -2075,7 +2080,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // shadows and their existing gesture padding.
         private val viewportLocation = IntArray(2)
         private val windowLocation = IntArray(2)
-        private var appliedTouchBounds: Rect? = null
+        private var appliedTouchBounds: Region? = null
         private var touchBoundsApplied = false
         private val boundaryPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val boundaryRect = RectF()
@@ -2162,10 +2167,36 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             // Resetting to null may leave the previous compact insets active
             // on some devices. Never rely on that reset to recover input.
             val bounds = StableExpandedSurface.touchBounds(width, height, compactBounds)
-            if (!forceFull && touchBoundsApplied && bounds == appliedTouchBounds) return
+            val region = Region(bounds)
+            // The capsule is intentionally right-aligned inside a wide row.
+            // Release the transparent remainder to the native lockscreen,
+            // without moving the media, shrinking the surface or changing
+            // an already-delivered Android touch stream.
+            if (!forceFull && allowPillPassThrough() && viewport is CardScroll) {
+                val rows = viewport.getChildAt(0) as? LinearLayout
+                if (rows != null) {
+                    getLocationInWindow(windowLocation)
+                    val at = IntArray(2)
+                    for (i in 0 until rows.childCount) {
+                        val row = rows.getChildAt(i)
+                        if (!row.isShown || row.height <= 0) continue
+                        val pill = when (row) {
+                            is FloatingActionPills -> row.compactTouchBoundsInWindow()
+                            is MediaPlayerView -> row.compactPillTouchBoundsInWindow()
+                            else -> null
+                        } ?: continue
+                        pill.offset(-windowLocation[0], -windowLocation[1])
+                        row.getLocationInWindow(at)
+                        val top = at[1] - windowLocation[1]
+                        val band = Rect(0, top, width, top + row.height)
+                        StableExpandedSurface.releasePillGutters(region, band, pill)
+                    }
+                }
+            }
+            if (!forceFull && touchBoundsApplied && region == appliedTouchBounds) return
             try {
-                surface.setTouchableRegion(Region(bounds))
-                appliedTouchBounds = bounds
+                surface.setTouchableRegion(region)
+                appliedTouchBounds = Region(region)
                 touchBoundsApplied = true
             } catch (_: RuntimeException) {
                 // Unsupported vendor behavior must not break the visual
@@ -2214,6 +2245,16 @@ internal object StableExpandedSurface {
             viewportWidth <= 0 || viewportHeight <= 0) return null
         val bounds = Rect(left, top, left + viewportWidth, top + viewportHeight)
         return if (bounds.intersect(0, 0, windowWidth, windowHeight)) bounds else null
+    }
+
+    /** Subtract only empty space on the media row. Never add input area. */
+    fun releasePillGutters(region: Region, band: Rect, pill: Rect) {
+        if (band.isEmpty || pill.isEmpty || !Rect.intersects(band, pill)) return
+        val hit = Region(region)
+        hit.op(pill, Region.Op.INTERSECT)
+        hit.op(band, Region.Op.INTERSECT)
+        region.op(band, Region.Op.DIFFERENCE)
+        region.op(hit, Region.Op.UNION)
     }
 
     fun height(safeHeight: Int, measureMode: Int, available: Int): Int? {

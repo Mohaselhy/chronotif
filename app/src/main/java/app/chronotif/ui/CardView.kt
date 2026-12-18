@@ -994,7 +994,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     var onSwiped: () -> Unit = { entry?.let(cb::onDismiss) }
     val swipe = SwipeDismiss({ swipeAllowed() }, { onSwiped() }, resist = { !Prefs.swipeToClear }).apply {
         floatingMotion = inlineLockDetails
-        if (inlineLockDetails) onMotionFrame = { (parent as? FloatingPileRows)?.invalidate() }
+        if (inlineLockDetails) onMotionFrame = { (parent as? FloatingPileRows)?.onCompactSwipeFrame() }
         depth = { if (inlineLockDetails) Prefs.floatingCardDepth else 0 }
     }
 
@@ -1908,7 +1908,7 @@ class StackView(context: Context, cb: CardCallbacks, private val inlineLockDetai
             invalidate()
             // The outer compact extension is painted by the pile, not this
             // wrapper. Invalidate both display lists on every swipe frame.
-            (parent as? FloatingPileRows)?.invalidate()
+            (parent as? FloatingPileRows)?.onCompactSwipeFrame()
         }
         // Slivers sit below the card rather than behind it: the card is translucent.
         sliver2.background = pal.sliver(2, dp(12).toFloat())

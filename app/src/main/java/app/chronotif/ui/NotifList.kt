@@ -153,7 +153,7 @@ class NotifList(
             else -> null
         }
         face?.applyGroupColourSlot(null)
-        pile.setCompactReveal(face, (count - front.revealCount).coerceAtLeast(1))
+        pile.setCompactReveal(face, (count - front.revealCount).coerceAtLeast(1), next.id)
     }
 
     private fun clearCompactReveal() {

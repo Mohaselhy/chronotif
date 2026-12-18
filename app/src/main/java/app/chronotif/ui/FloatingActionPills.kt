@@ -264,6 +264,15 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
             y >= at[1] && y < at[1] + child.height
     }
 
+    /** Stable capsule geometry, not the animated incoming child's translation. */
+    fun compactTouchBoundsInWindow(): android.graphics.Rect? {
+        if (expandedMedia || !isShown || !isLaidOut || face.width <= 0 || face.height <= 0) return null
+        val at = IntArray(2)
+        getLocationInWindow(at)
+        return android.graphics.Rect(at[0] + face.left, at[1] + face.top,
+            at[0] + face.right, at[1] + face.bottom)
+    }
+
     fun hitsPill(x: Float, y: Float): Boolean =
         hit(viewFor(mode), x, y) || (incoming != null && hit(viewFor(origin), x, y))
 
