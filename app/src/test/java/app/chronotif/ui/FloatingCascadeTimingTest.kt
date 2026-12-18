@@ -6,6 +6,19 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class FloatingCascadeTimingTest {
+    @Test fun closingTravelSurvivesMissingStaleAndEqualCompactHeight() {
+        assertEquals(420, FloatingCascadeTiming.closingTravel(600, 180, 80))
+        assertEquals(300, FloatingCascadeTiming.closingTravel(600, 0, 80))
+        assertEquals(80, FloatingCascadeTiming.closingTravel(600, 600, 80))
+        assertEquals(80, FloatingCascadeTiming.closingTravel(600, 700, 80))
+        assertEquals(80, FloatingCascadeTiming.closingTravel(600, 590, 80))
+        assertEquals(40, FloatingCascadeTiming.closingTravel(40, 90, 80))
+        val travel = FloatingCascadeTiming.closingTravel(600, 600, 80)
+        assertEquals(.25f, FloatingCascadeTiming.dragProgress(20f, travel), .001f)
+        assertEquals(.75f, FloatingCascadeTiming.dragProgress(60f, travel), .001f)
+        assertEquals(.25f, FloatingCascadeTiming.dragProgress(20f, travel), .001f)
+    }
+
     @Test fun anyCardSideFoldAllowsOpenGroupsAndRequiresLongerTravel() {
         assertTrue(FloatingMainFoldGate.allows(true, true))
         assertFalse(FloatingMainFoldGate.allows(true, false))
