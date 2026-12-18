@@ -1590,6 +1590,15 @@ class SetupActivity : Activity() {
                     Prefs.floatingLockMedia = it
                     StatusBarSwipe.instance?.refresh()
                 }
+                toggle(R.string.floating_swipe_open_individual, R.string.floating_swipe_open_individual_desc, { Prefs.floatingSwipeOpenIndividual }) {
+                    Prefs.floatingSwipeOpenIndividual = it
+                }
+                toggle(R.string.floating_swipe_open_group, R.string.floating_swipe_open_group_desc, { Prefs.floatingSwipeOpenGroup }) {
+                    Prefs.floatingSwipeOpenGroup = it
+                }
+                toggle(R.string.floating_swipe_middle_fold, R.string.floating_swipe_middle_fold_desc, { Prefs.floatingSwipeMiddleFold }) {
+                    Prefs.floatingSwipeMiddleFold = it
+                }
                 toggle(R.string.floating_swipe_close, R.string.floating_swipe_close_desc, { Prefs.floatingSwipeClose }) {
                     Prefs.floatingSwipeClose = it
                 }
