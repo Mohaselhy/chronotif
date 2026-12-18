@@ -44,6 +44,23 @@ internal object FloatingRemovalAnchor {
     }
 }
 
+/** The folded preview gets real space on the existing horizontal clock. */
+internal object FloatingCompactPeel {
+    fun growth(outgoing: Int, incoming: Int, translation: Float, width: Int): Int {
+        if (outgoing <= 0 || incoming <= 0 || width <= 0 || !translation.isFinite()) return 0
+        val p = (kotlin.math.abs(translation) / width * 3f).coerceIn(0f, 1f)
+        return kotlin.math.round((incoming - outgoing).coerceAtLeast(0) * p).toInt()
+    }
+
+    // A shorter incoming card cannot clip the still-visible outgoing face.
+    // Contract only after the authoritative row swap, keeping its bottom fixed.
+    fun handoff(oldExtent: Int, naturalExtent: Int, fraction: Float): Int {
+        if (oldExtent <= 0 || naturalExtent <= 0) return 0
+        return kotlin.math.round((oldExtent - naturalExtent).coerceAtLeast(0) *
+            (1f - fraction.coerceIn(0f, 1f))).toInt()
+    }
+}
+
 /** Floating list container. Removal is anchored at its bottom, not its top. */
 internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     // Only an explicit individual open asks the viewport to maintain visibility.
