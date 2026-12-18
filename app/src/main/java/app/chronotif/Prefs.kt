@@ -637,6 +637,19 @@ object Prefs {
         get() = sp.getBoolean("floating_lock_sync_dismiss", false)
         set(v) = sp.edit().putBoolean("floating_lock_sync_dismiss", v).apply()
 
+    /** Existing floating gestures are opt-out and retain their original defaults. */
+    var floatingSwipeOpenIndividual: Boolean
+        get() = sp.getBoolean("floating_swipe_open_individual", true)
+        set(v) = sp.edit().putBoolean("floating_swipe_open_individual", v).apply()
+
+    var floatingSwipeOpenGroup: Boolean
+        get() = sp.getBoolean("floating_swipe_open_group", true)
+        set(v) = sp.edit().putBoolean("floating_swipe_open_group", v).apply()
+
+    var floatingSwipeMiddleFold: Boolean
+        get() = sp.getBoolean("floating_swipe_middle_fold", true)
+        set(v) = sp.edit().putBoolean("floating_swipe_middle_fold", v).apply()
+
     /** Optional individual bottom-edge fold; scrolling remains the default. */
     var floatingSwipeClose: Boolean
         get() = sp.getBoolean("floating_swipe_close", false)
