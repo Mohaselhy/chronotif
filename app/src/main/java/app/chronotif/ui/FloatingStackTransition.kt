@@ -27,6 +27,9 @@ internal class FloatingStackTransition(private val view: View,
     private var cascadeAnimator: ValueAnimator? = null
     private var movingRows = emptyList<CascadeRow>()
     private var compactHeight = 0
+    // Closing converges live rows, not a measured compact viewport. Keep
+    // the previous height solely as a travel reference across invalidation.
+    private var lastCompactHeight = 0
     private var collapseAnimator: ValueAnimator? = null
     private var compactFrontTag: Any? = null
     private var compactIconTop: CardView.FacePositions? = null
@@ -77,6 +80,7 @@ internal class FloatingStackTransition(private val view: View,
 
     private fun rememberCompactAnchor() {
         compactHeight = view.height
+        lastCompactHeight = compactHeight
         val front = frontRow(visibleRows())
         compactFrontTag = front?.tag
         compactIconTop = (front?.let(::cardFace) as? CardView)?.openingFacePositions()
@@ -101,10 +105,16 @@ internal class FloatingStackTransition(private val view: View,
     fun beginDrag(opening: Boolean, maximum: Int, valid: () -> Boolean,
         change: (Boolean) -> Unit, finished: () -> Unit): Boolean {
         if (!view.isAttachedToWindow || !valid() || view.height <= 0) return false
-        if (!opening && (compactHeight <= 0 || compactHeight >= view.height)) return false
         cancel()
         if (opening) rememberCompactAnchor()
-        val session = Drag(opening, compactHeight, maximum, if (opening) 0 else view.scrollY,
+        // An invalidated or equal-height compact measurement must not turn
+        // a valid downward gesture into an immediate layout replacement.
+        // This synthetic height is a progress denominator ONLY for closing;
+        // the live viewport stays fixed and the real rows supply the target.
+        val travelCompact = if (opening) compactHeight else view.height -
+            FloatingCascadeTiming.closingTravel(view.height,
+                compactHeight.takeIf { it > 0 } ?: lastCompactHeight, view.dp(80))
+        val session = Drag(opening, travelCompact, maximum, if (opening) 0 else view.scrollY,
             valid, change, finished)
         drag = session
         if (!opening) {
@@ -378,12 +388,9 @@ internal class FloatingStackTransition(private val view: View,
         }
         if (opening == false) {
             val start = view.height
-            val target = compactHeight
-            if (target <= 0 || target >= start) {
-                change()
-                if (current()) finished()
-                return
-            }
+            // Live-row convergence does not require a valid compact height.
+            // Even after a notification refresh or with equal-height
+            // viewports, use the same existing release-only closing clock.
             // One clock drives live-row convergence. Keep the original
             // configured duration; the viewport no longer contracts.
             captureFoldRows()
@@ -428,6 +435,7 @@ internal class FloatingStackTransition(private val view: View,
         }
         if (opening == true) {
             compactHeight = view.height
+            lastCompactHeight = compactHeight
             val old = visibleRows()
             val front = frontRow(old)
             val oldTag = front?.tag
@@ -684,6 +692,17 @@ internal class FloatingCollapseIntent {
 }
 
 internal object FloatingCascadeTiming {
+    /** Physical convergence still needs a nonzero span when the measured
+     * compact height is missing or nearly as tall as the expanded list.
+     * This affects progress only, never gesture claim/release thresholds. */
+    fun closingTravel(full: Int, rememberedCompact: Int, minimum: Int): Int {
+        if (full <= 0) return 1
+        val floor = minimum.coerceIn(1, full)
+        val reference = if (rememberedCompact > 0) (full - rememberedCompact).coerceAtLeast(0)
+            else full / 2
+        return maxOf(floor, reference).coerceAtMost(full)
+    }
+
     fun reversibleTravel(previous: Float, previousInput: Float, input: Float, maximum: Float): Float =
         (previous + input.coerceAtLeast(0f) - previousInput.coerceAtLeast(0f))
             .coerceIn(0f, maximum.coerceAtLeast(0f))
