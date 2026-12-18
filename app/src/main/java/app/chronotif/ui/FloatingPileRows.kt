@@ -66,11 +66,80 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private val compactRevealCenter = FloatArray(2)
     private val compactRevealLocation = IntArray(2)
 
-    fun setCompactReveal(next: CardView?, count: Int) {
+    private var compactNextId: String? = null
+    private var compactSwipeExtra = 0
+    private var compactLayoutExtra = 0
+    private var compactHandoffHeight = 0
+    private var compactHandoffFraction = 1f
+    private var compactHandoffClock: android.animation.ValueAnimator? = null
+
+    // Reserve real vertical space above the front without resizing its face.
+    // The outer surface and bottom edge remain fixed.
+    internal val compactPeelRoom: Int get() = maxOf(compactSwipeExtra, compactLayoutExtra)
+
+    private fun compactRow(): View? = (0 until childCount).asSequence().map { getChildAt(it) }
+        .firstOrNull { it.tag == compactFront && it.isShown }
+
+    fun setCompactReveal(next: CardView?, count: Int, nextId: String? = null) {
         compactReveal = next
         compactRevealCount = count
+        compactNextId = nextId
         layoutCompactReveal()
+        onCompactSwipeFrame()
+    }
+
+    internal fun onCompactSwipeFrame() {
+        val front = compactRow()?.let(::compactFace)
+        val next = compactReveal
+        val extra = if (front != null && next != null && front.swipe.inMotion &&
+            app.chronotif.Prefs.swipeToClear && front.width > 0 && next.width == front.width &&
+            next.height > 0) {
+            val nextExtension = context.dp(FloatingCardAppearance.pilePeekHeight(
+                compactRevealCount, app.chronotif.Prefs.floatingSamsungStyle))
+            FloatingCompactPeel.growth(front.height + compactExtension,
+                next.height + nextExtension, front.translationX, front.width)
+        } else 0
+        if (extra != compactSwipeExtra) {
+            compactSwipeExtra = extra
+            requestLayout()
+        }
         invalidate()
+    }
+
+    private fun clearCompactHandoff() {
+        val clock = compactHandoffClock
+        compactHandoffClock = null
+        clock?.cancel()
+        compactHandoffHeight = 0
+        compactHandoffFraction = 1f
+    }
+
+    private fun startCompactHandoff() {
+        if (compactHandoffHeight <= 0 || compactHandoffClock != null) return
+        if (compactLayoutExtra <= 0 || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            clearCompactHandoff()
+            if (compactLayoutExtra > 0) requestLayout()
+            return
+        }
+        val a = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = Motion.ms(180L)
+            interpolator = android.view.animation.DecelerateInterpolator(1.5f)
+        }
+        compactHandoffClock = a
+        a.addUpdateListener {
+            if (compactHandoffClock === a) {
+                compactHandoffFraction = it.animatedValue as Float
+                requestLayout()
+            }
+        }
+        a.addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                if (compactHandoffClock !== a) return
+                clearCompactHandoff()
+                requestLayout()
+            }
+        })
+        a.start()
     }
 
     private fun compactFace(row: View?): CardView? = when (row) {
@@ -124,9 +193,16 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         compactRevealCenter[1] = h / 2f
         card.matrix.mapPoints(compactRevealCenter)
         val split = (x + compactRevealCenter[0]).coerceIn(x, x + w)
+        val nextExtension = context.dp(FloatingCardAppearance.pilePeekHeight(
+            compactRevealCount, app.chronotif.Prefs.floatingSamsungStyle))
+        val nextBottom = y + h + compactExtension - nextExtension
+        val nextTop = nextBottom - next.height
+        // The trailing-side mask follows the real additional layout room,
+        // rather than permanently clipping the taller incoming card at y.
+        val revealTop = minOf(y, maxOf(nextTop, y - compactLayoutExtra))
         compactRevealTrailingBounds.set(
-            if (dx > 0f) x else split, y,
-            if (dx > 0f) split else x + w, y + h)
+            if (dx > 0f) x else split, revealTop,
+            if (dx > 0f) split else x + w, maxOf(y + h, nextBottom))
         compactRevealMask.rewind()
         if (!compactRevealTrailingBounds.isEmpty) {
             compactRevealMask.addRect(compactRevealTrailingBounds, Path.Direction.CW)
@@ -283,8 +359,20 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     fun setCompactStack(front: String?, count: Int) {
         val changed = compactFront != front || compactCount != count
         if (compactFront != front || front == null) {
+            val outgoing = compactRow()?.let(::compactFace)
+            val handoff = front != null && front == compactNextId &&
+                outgoing?.swipe?.dismissing == true && height > 0
+            val oldExtent = height
+            clearCompactHandoff()
+            if (handoff) {
+                compactHandoffHeight = oldExtent
+                compactHandoffFraction = 0f
+            }
+            if (compactSwipeExtra != 0 || compactLayoutExtra != 0 || handoff) requestLayout()
+            compactSwipeExtra = 0
             compactReveal = null
             compactRevealCount = 0
+            compactNextId = null
         }
         compactFront = front
         compactCount = count
@@ -435,7 +523,14 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        naturalHeight = measuredHeight
+        val baseHeight = measuredHeight
+        // Keep this compact-only gap separate from the expanded-list reflow
+        // reserve: only rows above the front move as the next face appears.
+        compactLayoutExtra = if (compactFront != null && heldHeight == 0 && reserveExtent == 0) {
+            maxOf(compactSwipeExtra, FloatingCompactPeel.handoff(
+                compactHandoffHeight, baseHeight, compactHandoffFraction))
+        } else 0
+        naturalHeight = baseHeight + compactLayoutExtra
         // Measure all real rows naturally. Reserve only empty space above them;
         // do not remeasure or stretch the real card heights to fill the hold.
         val target = maxOf(naturalHeight, if (heldHeight > 0) heldHeight else reserveExtent)
@@ -452,8 +547,22 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        if (heldHeight == 0 && topReserve == 0) {
+            val front = compactRow()
+            if (front != null && compactLayoutExtra > 0) {
+                var reached = false
+                for (i in 0 until childCount) {
+                    val child = getChildAt(i)
+                    if (child === front) reached = true
+                    if (reached && child.visibility != View.GONE)
+                        child.offsetTopAndBottom(compactLayoutExtra)
+                }
+            }
+            layoutCompactReveal()
+            startCompactHandoff()
+            return
+        }
         layoutCompactReveal()
-        if (heldHeight == 0 && topReserve == 0) return
         // Explicit bottom-to-top layout. A shrinking removal spacer moves only
         // rows ABOVE the gap downward; rows below it keep their coordinates.
         // The measured height and ScrollView window remain stable during exit.
@@ -624,6 +733,10 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     override fun onDetachedFromWindow() {
         compactReveal = null
         compactRevealCount = 0
+        compactNextId = null
+        compactSwipeExtra = 0
+        compactLayoutExtra = 0
+        clearCompactHandoff()
         clearMediaPins()
         cancelRemovalReflow()
         super.onDetachedFromWindow()
