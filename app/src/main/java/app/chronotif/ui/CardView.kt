@@ -630,7 +630,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
             isLaidOut && height > 0
 
     internal fun beginIndividualSwipeOpen(): Boolean {
-        if (!canStartIndividualSwipeOpen()) return false
+        if (!Prefs.floatingSwipeOpenIndividual || !canStartIndividualSwipeOpen()) return false
         val e = entry ?: return false
         val c = current ?: return false
         val s = style ?: return false
@@ -660,7 +660,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
     internal val individualExpanded: Boolean get() = cardExpanded && current?.redacted == false
 
     internal fun updateIndividualSwipeOpen(distance: Float) {
-        if (individualOpenPreview) heightMorph.updateInteractiveOpening(distance)
+        if (individualOpenPreview && Prefs.floatingSwipeOpenIndividual)
+            heightMorph.updateInteractiveOpening(distance)
     }
 
     internal fun releaseIndividualSwipeOpen(commit: Boolean) {
@@ -669,8 +670,8 @@ class CardView(context: Context, private val cb: CardCallbacks,
             abortIndividualSwipeOpen()
             return
         }
-        heightMorph.settleInteractiveOpening(commit) { accepted ->
-            if (individualOpenPreview && accepted && isAttachedToWindow &&
+        heightMorph.settleInteractiveOpening(commit && Prefs.floatingSwipeOpenIndividual) { accepted ->
+            if (individualOpenPreview && accepted && Prefs.floatingSwipeOpenIndividual && isAttachedToWindow &&
                 current?.redacted == false) {
                 val e = entry
                 if (e != null) cb.onToggleExpand(e, id)
@@ -716,7 +717,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     internal fun beginIndividualSwipeClose(): Boolean {
-        if (!canStartIndividualSwipeClose()) return false
+        if (!Prefs.floatingSwipeClose || !canStartIndividualSwipeClose()) return false
         val e = entry ?: return false
         val c = current ?: return false
         val s = style ?: return false
@@ -727,15 +728,20 @@ class CardView(context: Context, private val cb: CardCallbacks,
 
     internal fun updateIndividualSwipeClose(distance: Float) {
         val state = tapClose?.takeIf { it.interactive } ?: return
+        if (!Prefs.floatingSwipeClose) return
         applyIndividualCloseFrame(state, FloatingCardAppearance.individualCloseProgress(
             distance, (state.start - state.target).toFloat(), dp(32).toFloat()))
     }
 
     internal fun releaseIndividualSwipeClose(commit: Boolean) {
         val state = tapClose?.takeIf { it.interactive } ?: return
-        state.animator?.cancel()
+        // Clear the old clock identity before cancel: Android also calls
+        // onAnimationEnd on cancellation.
+        val previous = state.animator
+        state.animator = null
+        previous?.cancel()
         if (tapClose !== state) return
-        val goal = if (commit) 1f else 0f
+        val goal = if (commit && Prefs.floatingSwipeClose) 1f else 0f
         val clock = ValueAnimator.ofFloat(state.fraction, goal).apply {
             duration = Motion.ms((260f * kotlin.math.abs(goal - state.fraction)).toLong().coerceIn(80L, 260L))
             interpolator = android.view.animation.DecelerateInterpolator(1.5f)
@@ -753,7 +759,7 @@ class CardView(context: Context, private val cb: CardCallbacks,
                 // Commit only through the authoritative list callback, which
                 // rechecks the current lock policy and changes this card alone.
                 // No second tap-close or generic height animation is armed.
-                if (commit && e != null && cardExpanded && isAttachedToWindow &&
+                if (goal == 1f && Prefs.floatingSwipeClose && e != null && cardExpanded && isAttachedToWindow &&
                     current?.redacted == false) {
                     finishingTapClose = true
                     try { cb.onToggleExpand(e, cardId) }
