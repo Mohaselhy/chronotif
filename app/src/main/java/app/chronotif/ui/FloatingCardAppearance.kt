@@ -253,6 +253,13 @@ internal object FloatingCardAppearance {
     fun closingTextPosition(start: Float, target: Float, progress: Float): Float =
         start + (target - start) * progress.coerceIn(0f, 1f)
 
+    /** Reveal the app label without painting across the moving sender title. */
+    fun openingLabelHeight(labelHeight: Int, titleGap: Float, progress: Float): Int {
+        val h = labelHeight.coerceAtLeast(0)
+        val p = progress.coerceIn(0f, 1f)
+        return kotlin.math.floor(minOf(h * p, titleGap.coerceAtLeast(0f), h.toFloat())).toInt()
+    }
+
     /** The body cannot travel through the still-visible header. */
     fun closingBodyTop(start: Float, target: Float, headerBottom: Float, progress: Float): Float =
         maxOf(headerBottom, closingTextPosition(start, target, progress))
