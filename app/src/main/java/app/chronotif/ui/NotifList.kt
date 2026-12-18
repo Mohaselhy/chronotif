@@ -306,6 +306,32 @@ class NotifList(
     }
 
     private val pendingDismiss = HashSet<String>()
+    private val pendingSubstackDismiss = FloatingSubstackDismissals<Entry>()
+    private var substackDismissTicket: Any? = null
+
+    /** Keep a released folded substack from being rebuilt between Android's
+     * individual removal callbacks. Only the explicitly requested members
+     * are temporarily omitted from this floating list. */
+    private fun dismissFoldedSubstack(action: () -> Unit) {
+        if (!floatingLock || floatingCollapsed || floatingMotionSuspended || source !== CardSource.Real) {
+            action()
+            return
+        }
+        val ticket = Any()
+        val previous = substackDismissTicket
+        substackDismissTicket = ticket
+        try {
+            action()
+        } finally {
+            substackDismissTicket = previous
+        }
+        // Local message hides are synchronous; system removal callbacks may
+        // arrive separately. One authoritative layout starts the old gap clock.
+        render()
+        container.postDelayed({
+            if (pendingSubstackDismiss.finish(ticket) && container.isAttachedToWindow) render()
+        }, 900L)
+    }
     private var replying: Pair<String, Int>? = null
     private var runningRevealed = false
 
@@ -481,6 +507,8 @@ class NotifList(
         val lock = if (onLock) LockPolicy.Snapshot(ctx) else null
         val all = source.visible().filter { e ->
             if (floatingLock && source === CardSource.Real && NotifStore.isFloatingChargingHidden(e)) return@filter false
+            if (floatingLock && !floatingCollapsed && e.clearable && pendingSubstackDismiss.hides(e.key, e))
+                return@filter false
             if (lock == null) return@filter true
             val v = LockPolicy.visibility(e, lock)
             vis[e.key] = v
@@ -1076,7 +1104,7 @@ class NotifList(
                 }
             }
             v.card.swipeAllowed = { stack.any { if (syncLockDismiss()) it.e.clearable else it.canClear } }
-            v.card.onSwiped = { clearSwiped(stack) }
+            v.card.onSwiped = { dismissFoldedSubstack { clearSwiped(stack) } }
             // App grouping may contain a conversation with multiple messages.
             // Its newest visible message is the folded preview, not a singleton.
             val msg = appStackPreviewMessage(top.msgs)
@@ -1159,7 +1187,11 @@ class NotifList(
                     }
                 }
                 v.card.swipeAllowed = { if (syncLockDismiss()) e.clearable else canClear }
-                v.card.onSwiped = { if (syncLockDismiss()) dismissAll(listOf(e)) else clear() }
+                v.card.onSwiped = {
+                    dismissFoldedSubstack {
+                        if (syncLockDismiss()) dismissAll(listOf(e)) else clear()
+                    }
+                }
                 v.card.bind(e, c.forMessage(latest), style, false, -1, today, id = "$stackId#top", at = latest.time)
                 // The thumbnail is the latest message's photo; "+n" counts the others inside.
                 if (latest.attachment != null) v.card.showMorePhotos(msgs.count { it.attachment != null } - 1)
@@ -1443,6 +1475,14 @@ class NotifList(
     private fun dismissAll(entries: List<Entry>) {
         val keys = entries.filter { it.clearable }.map { it.key }
         pendingDismiss += keys
+        substackDismissTicket?.let { ticket ->
+            for (e in entries) {
+                // Never hide a replacement notification, a non-clearable
+                // member or a notification not requested for dismissal.
+                if (e.clearable && !e.isSample && source.get(e.key) === e)
+                    pendingSubstackDismiss.track(e.key, e, ticket)
+            }
+        }
         source.dismissAll(entries)
         // If the system refused (or we lost the listener), bring the cards back.
         container.postDelayed({

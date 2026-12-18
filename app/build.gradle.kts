@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27h-gesture-toggles"
+                versionNameSuffix = "-custom-stage13x-r27i-substack-dismiss-handoff"
             }
             isMinifyEnabled = true
             isShrinkResources = true
