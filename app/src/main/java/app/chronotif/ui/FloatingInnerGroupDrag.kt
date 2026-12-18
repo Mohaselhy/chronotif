@@ -25,7 +25,7 @@ internal class FloatingInnerGroupDrag(
     private data class MotionRow(val baselineAlpha: Float, val baselineZ: Float)
     private class Drag(val id: String, val anchor: Float, val old: Map<View, Original>,
         val closing: Boolean, val viewportTop: Float, val openingIconTop: CardView.FacePositions?, val openingShapeRadius: Float?,
-        val openingHeight: Int) {
+        val openingHeight: Int, val commitAllowed: () -> Boolean) {
         var openingFace: CardView? = null
         var tapOpeningPending = false
         val touched = LinkedHashMap<View, MotionRow>()
@@ -75,15 +75,16 @@ internal class FloatingInnerGroupDrag(
         true
     }
 
-    fun start(id: String, anchor: CardView, closing: Boolean = false, detailId: String? = null): Boolean {
-        if (active || !viewport.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) return false
+    fun start(id: String, anchor: CardView, closing: Boolean = false, detailId: String? = null,
+        commitAllowed: () -> Boolean = { true }): Boolean {
+        if (!commitAllowed() || active || !viewport.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) return false
         val rows = viewport.getChildAt(0) as? FloatingPileRows ?: return false
         val old = (0 until rows.childCount).map { rows.getChildAt(it) }
             .filter { it.isShown && it.height > 0 }
             .associateWith { Original(top(it), it.height, it.alpha, it.translationZ) }
         val d = Drag(id, top(anchor), old, closing, top(viewport) + viewport.paddingTop,
             if (closing) null else anchor.openingFacePositions(),
-            if (closing) null else anchor.openingShapeRadius(), anchor.height)
+            if (closing) null else anchor.openingShapeRadius(), anchor.height, commitAllowed)
         drag = d
         observer = viewport.viewTreeObserver.also { it.addOnPreDrawListener(preDraw) }
         if (!open(id, closing, detailId)) {
@@ -300,9 +301,10 @@ internal class FloatingInnerGroupDrag(
         }
     }
 
-    fun release(commit: Boolean) {
+    fun release(requestCommit: Boolean) {
         val d = drag ?: return
         if (d.settling) return
+        val commit = requestCommit && d.commitAllowed()
         d.settling = true
         d.commit = commit
         d.fraction = if (d.drawn) d.fraction else FloatingInnerGroupTiming.progress(d.distance, viewport.dp(100).toFloat())
@@ -353,8 +355,9 @@ internal class FloatingInnerGroupDrag(
         viewport.invalidate()
     }
 
-    private fun complete(d: Drag, commit: Boolean) {
+    private fun complete(d: Drag, requestCommit: Boolean) {
         if (drag !== d) return
+        val commit = requestCommit && d.commitAllowed()
         // Keep terminal transforms on the old expanded rows until the real
         // folded rows replace them. Never restore the expanded group first.
         val pile = viewport.getChildAt(0) as? FloatingPileRows

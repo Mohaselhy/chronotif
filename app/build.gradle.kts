@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27i-substack-dismiss-handoff"
+                versionNameSuffix = "-custom-stage13x-r27j-gesture-switch-enforcement"
             }
             isMinifyEnabled = true
             isShrinkResources = true

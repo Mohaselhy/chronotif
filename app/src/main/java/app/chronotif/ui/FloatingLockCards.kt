@@ -682,7 +682,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var groupDirection = 0
         private val recoverInnerDrag = Runnable {
             if (innerDrag.active && !innerDrag.settling) {
-                innerDrag.release(innerDrag.distance >= dp(32))
+                innerDrag.release(Prefs.floatingSwipeOpenGroup && innerDrag.distance >= dp(32))
                 groupSwipeClaimed = false
             }
         }
@@ -708,6 +708,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var individualGestureTarget: CardView? = null
         private var individualGestureIdentity: Pair<String, Any?>? = null
         private var individualGestureClaimed = false
+        private var individualDownTime: Long? = null
         private var individualOpening = false
         private var individualGestureX = 0f
         private var individualGestureY = 0f
@@ -777,6 +778,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var groupSwipeTarget: CardView? = null
         private var groupSwipeIdentity: Pair<String, Any?>? = null
         private var groupSwipeClaimed = false
+        private var groupSwipeDownTime: Long? = null
         private var groupSwipeX = 0f
         private var groupSwipeY = 0f
         private var moved = false
@@ -975,7 +977,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             startedOnCard = false
             clearDepthPress()
             cancelSwipe()
-            transition.endDrag(advance)
+            transition.endDrag(advance && (dragOpening || !middleFoldOrigin || Prefs.floatingSwipeMiddleFold))
         }
 
         override fun onMeasure(w: Int, h: Int) {
@@ -1276,6 +1278,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 individualGestureTarget?.abortIndividualSwipeOpen()
                 individualGestureTarget = null
                 individualGestureIdentity = null
+                individualDownTime = null
                 individualGestureClaimed = false
                 individualOpening = false
                 individualGestureSettling = null
@@ -1292,13 +1295,16 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                         !card.canStartIndividualSwipeCloseAt(e.rawY))) return false
                 individualGestureTarget = card
                 individualGestureIdentity = card.swipeIdentity()
+                individualDownTime = e.downTime
                 individualGestureX = e.rawX
                 individualGestureY = e.rawY
                 return false
             }
             val card = individualGestureTarget
             val claimed = individualGestureClaimed
-            val valid = card != null && card.isAttachedToWindow && card.isShown &&
+            val enabled = if (individualOpening) Prefs.floatingSwipeOpenIndividual else Prefs.floatingSwipeClose
+            val valid = FloatingGestureSwitchGate.accepts(individualDownTime, e.downTime, enabled) &&
+                card != null && card.isAttachedToWindow && card.isShown &&
                 expanded() && !folding() && card.swipeIdentity() == individualGestureIdentity &&
                 LockPolicy.allowsFloatingCards(context)
             val dx = e.rawX - individualGestureX
@@ -1316,6 +1322,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             fun clear(consumed: Boolean = claimed) {
                 individualGestureTarget = null
                 individualGestureIdentity = null
+                individualDownTime = null
                 individualGestureClaimed = false
                 if (consumed) {
                     single = false
@@ -1328,6 +1335,14 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 }
             }
             if (claimed) {
+                if (!enabled && card != null) {
+                    // Return the preview using its existing settle animation.
+                    release(card, false)
+                    consumeDragTail = e.actionMasked != MotionEvent.ACTION_UP &&
+                        e.actionMasked != MotionEvent.ACTION_CANCEL
+                    clear()
+                    return true
+                }
                 if (!valid || card == null ||
                     !(if (individualOpening) card.individualSwipeOpening else card.individualSwipeClosing)) {
                     card?.abortIndividualSwipeClose()
@@ -1415,6 +1430,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             if (e.actionMasked == MotionEvent.ACTION_DOWN) {
                 groupSwipeTarget = null
                 groupSwipeIdentity = null
+                groupSwipeDownTime = null
                 groupSwipeClaimed = false
                 groupOpenId = null
                 groupDirection = 0
@@ -1432,6 +1448,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 if (groupOpenId == null) return false
                 groupSwipeTarget = card
                 groupSwipeIdentity = card.swipeIdentity()
+                groupSwipeDownTime = e.downTime
                 groupSwipeX = e.rawX
                 groupSwipeY = e.rawY
                 return false
@@ -1439,7 +1456,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             val target = groupSwipeTarget
             val dx = e.rawX - groupSwipeX
             val down = e.rawY - groupSwipeY
-            fun valid() = target != null && expanded() && target.isAttachedToWindow &&
+            fun valid() = FloatingGestureSwitchGate.accepts(groupSwipeDownTime, e.downTime,
+                Prefs.floatingSwipeOpenGroup) && target != null && expanded() && target.isAttachedToWindow &&
                 target.isShown && target.parent is StackView && target.tapOverride != null &&
                 !target.swipe.dismissing &&
                 target.swipeIdentity() == groupSwipeIdentity && LockPolicy.allowsFloatingCards(context)
@@ -1475,7 +1493,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 if (direction != 1) return false
                 claim()
                 groupDirection = direction
-                if (!innerDrag.start(id, card)) {
+                if (!innerDrag.start(id, card, commitAllowed = { Prefs.floatingSwipeOpenGroup })) {
                     // Retain the pre-existing release-only toggle if the
                     // group cannot safely enter interactive layout.
                     return true
@@ -1533,6 +1551,15 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private fun routeInnerDrag(e: MotionEvent): Boolean {
             if (!innerDrag.active) return false
             if (innerDrag.settling) return true
+            if (groupSwipeClaimed && !Prefs.floatingSwipeOpenGroup) {
+                removeCallbacks(recoverInnerDrag)
+                innerDrag.release(false)
+                groupSwipeClaimed = false
+                groupSwipeTarget = null
+                consumeDragTail = e.actionMasked != MotionEvent.ACTION_UP &&
+                    e.actionMasked != MotionEvent.ACTION_CANCEL
+                return true
+            }
             val distance = ((e.rawY - groupSwipeY) * groupDirection).coerceAtLeast(0f)
             when (e.actionMasked) {
                 MotionEvent.ACTION_MOVE -> {
@@ -1547,7 +1574,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     if (e.actionMasked == MotionEvent.ACTION_UP) innerDrag.update(distance)
                     val travel = innerDrag.distance
                     val velocity = verticalMotion.velocityAt(e.eventTime) * groupDirection
-                    val commit = LockPolicy.allowsFloatingCards(context) &&
+                    val commit = Prefs.floatingSwipeOpenGroup && LockPolicy.allowsFloatingCards(context) &&
                         FloatingInnerGroupTiming.commit(travel, velocity, dp(32).toFloat(),
                             dp(12).toFloat(), dp(650).toFloat())
                     innerDrag.release(commit)
@@ -1613,7 +1640,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         // already open group may fold the main pile. A folded nested group
         // still owns its center-down disclosure gesture.
         private fun mainFoldAllowed(): Boolean =
-            !individualOpening && (!middleFoldOrigin || middleFoldEligible) &&
+            !individualOpening && (!middleFoldOrigin || (middleFoldEligible && Prefs.floatingSwipeMiddleFold)) &&
                 FloatingMainFoldGate.allows(hasOpenSubstack(), cardSideFold, openGroupCenterFold)
 
         // A short, deliberate flick from the card outside its reading region
@@ -1829,7 +1856,18 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 middleFoldEligible = false
                 // The next DOWN owns a new direction; a rejected compact
                 // center-down remains reserved until this fresh touch.
-                if (!individualGestureClaimed) individualOpening = false
+                if (!individualGestureClaimed) {
+                    individualOpening = false
+                    individualGestureTarget = null
+                    individualGestureIdentity = null
+                    individualDownTime = null
+                }
+                if (!groupSwipeClaimed) {
+                    groupSwipeTarget = null
+                    groupSwipeIdentity = null
+                    groupSwipeDownTime = null
+                    groupOpenId = null
+                }
                 // A new touch owns ordinary scrolling. Do not keep a tap
                 // opening alignment active underneath it.
                 if (!individualGestureClaimed && individualGestureSettling?.individualSwipeOpening != true)
@@ -1839,6 +1877,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_CANCEL ||
                 e.actionMasked == MotionEvent.ACTION_UP) deliberateListScroll = false
             if (liveDrag) {
+                if (!dragOpening && middleFoldOrigin && !Prefs.floatingSwipeMiddleFold) {
+                    consumeDragTail = e.actionMasked != MotionEvent.ACTION_UP &&
+                        e.actionMasked != MotionEvent.ACTION_CANCEL
+                    finishLiveDrag(false)
+                    return true
+                }
                 lastDragEvent = android.os.SystemClock.uptimeMillis()
                 when (e.actionMasked) {
                     MotionEvent.ACTION_MOVE -> updateLiveDrag(e)
@@ -2224,6 +2268,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
     }
     private companion object { val WAKE_TOKEN = Any() }
+}
+
+/** A candidate belongs only to the touch stream that captured it. */
+internal object FloatingGestureSwitchGate {
+    fun accepts(capturedDownTime: Long?, eventDownTime: Long, enabled: Boolean): Boolean =
+        enabled && capturedDownTime != null && capturedDownTime == eventDownTime
 }
 
 /** Open groups normally block main folding. Card sides and central
