@@ -819,6 +819,12 @@
     <string name="floating_card_lift">Raise notification stack</string>
     <string name="floating_lock_media">Show media card</string>
     <string name="floating_lock_media_desc">Show media controls in the floating lock notifications. Turning this off hides them from both folded and expanded lists without changing playback or the regular notification panel.</string>
+    <string name="floating_swipe_open_individual">Swipe down to expand individual card</string>
+    <string name="floating_swipe_open_individual_desc">Expand a compact individual notification with the existing downward gesture in its center. Turn off to scroll instead; tapping still expands the card.</string>
+    <string name="floating_swipe_open_group">Swipe down to open a card group</string>
+    <string name="floating_swipe_open_group_desc">Open a folded notification group with the existing downward center gesture. Tapping still opens the group.</string>
+    <string name="floating_swipe_middle_fold">Swipe down from middle to collapse all cards</string>
+    <string name="floating_swipe_middle_fold_desc">Allow a deliberate downward swipe from the middle when the expanded list is already at its top. Turning off leaves the side-edge collapse gesture available.</string>
     <string name="floating_swipe_close">Swipe up from bottom edge to minimize card</string>
     <string name="floating_swipe_close_desc">Optional. Swipe upward from the bottom center of an expanded notification to minimize only that card. Message reading areas and other swipes keep their normal scrolling behavior.</string>
     <string name="floating_lock_sync_dismiss">Sync swipe dismissal with system</string>
