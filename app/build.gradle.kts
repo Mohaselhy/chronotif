@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27j-gesture-switch-enforcement"
+                versionNameSuffix = "-custom-stage13x-r27k-main-fold-continuity"
             }
             isMinifyEnabled = true
             isShrinkResources = true
