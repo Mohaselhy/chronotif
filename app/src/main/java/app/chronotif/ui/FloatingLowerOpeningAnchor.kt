@@ -18,6 +18,33 @@ internal object FloatingLowerOpeningAnchor {
             targetHeight > compactHeight &&
             targetHeight - compactHeight > bottomGap.coerceAtLeast(0)
 
+    /** Project ordinary bottom-gravity wrap before deciding whether to scroll.
+     * A fitting card gets the smallest final correction; oversized cards align
+     * their top with the safe viewport, leaving remaining content below. */
+    fun visibleGap(compactHeight: Int, targetHeight: Int, startGap: Int,
+        startViewport: Int, safeViewport: Int, liveHeight: Int,
+        bottomAnchor: Boolean): Int? {
+        if (compactHeight <= 0 || targetHeight <= 0 || startViewport <= 0 ||
+            safeViewport <= 0 || liveHeight <= 0) return null
+        val growth = targetHeight - compactHeight
+        val wrapRoom = (safeViewport - startViewport).coerceAtLeast(0)
+        fun naturalGap(cardHeight: Int): Int {
+            val delta = cardHeight - compactHeight
+            return startGap - delta + minOf(delta.coerceAtLeast(0), wrapRoom)
+        }
+        val projected = naturalGap(targetHeight)
+        val finalGap = when {
+            targetHeight > safeViewport -> safeViewport - targetHeight
+            bottomAnchor && growth > startGap.coerceAtLeast(0) && projected < 0 ->
+                startGap.coerceIn(0, safeViewport - targetHeight)
+            else -> projected.coerceIn(0, safeViewport - targetHeight)
+        }
+        if (finalGap == projected) return null
+        val progress = if (growth == 0) 1f else
+            ((liveHeight - compactHeight).toFloat() / growth).coerceIn(0f, 1f)
+        return naturalGap(liveHeight) + ((finalGap - projected) * progress).roundToInt()
+    }
+
     // An already clipped compact card is brought fully inside progressively,
     // not by an initial jump. Reversal returns to the original gap.
     fun gap(startGap: Int, compactHeight: Int, targetHeight: Int, liveHeight: Int): Int {

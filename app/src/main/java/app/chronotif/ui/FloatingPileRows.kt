@@ -46,6 +46,8 @@ internal object FloatingRemovalAnchor {
 
 /** Floating list container. Removal is anchored at its bottom, not its top. */
 internal class FloatingPileRows(context: Context) : LinearLayout(context) {
+    // Only an explicit individual open asks the viewport to maintain visibility.
+    var onIndividualTapOpening: ((CardView) -> Unit)? = null
     private var compactFront: String? = null
     private var compactCount = 0
     private val compactPaint = Paint(Paint.ANTI_ALIAS_FLAG)

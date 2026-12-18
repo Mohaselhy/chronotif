@@ -512,6 +512,13 @@ class CardView(context: Context, private val cb: CardCallbacks,
     private var tapClose: TapClose? = null
     private var finishingTapClose = false
 
+    internal fun armIndividualTapOpen(e: Entry, cardId: String) {
+        if (inlineLockDetails && !cardExpanded && !individualOpenPreview &&
+            entry?.key == e.key && id == cardId && current?.redacted == false &&
+            isAttachedToWindow && isLaidOut && height > 0)
+            (parent as? FloatingPileRows)?.onIndividualTapOpening?.invoke(this)
+    }
+
     internal fun armIndividualTapClose(e: Entry, cardId: String) {
         if (!finishingTapClose && inlineLockDetails && entry?.key == e.key && id == cardId && cardExpanded)
             tapCloseArmed = true
@@ -607,7 +614,9 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     internal val individualSwipeOpening: Boolean get() = individualOpenPreview
-    internal val individualSwipeOpenTargetHeight: Int? get() = heightMorph.interactiveTargetHeight
+    internal val individualOpeningTargetHeight: Int? get() = heightMorph.openingTargetHeight
+    internal val individualOpeningAnimating: Boolean get() = heightMorph.opening
+    internal val individualExpanded: Boolean get() = cardExpanded && current?.redacted == false
 
     internal fun updateIndividualSwipeOpen(distance: Float) {
         if (individualOpenPreview) heightMorph.updateInteractiveOpening(distance)
