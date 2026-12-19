@@ -314,13 +314,14 @@ class NotifList(
 
     private fun rememberActionRemoval(e: Entry) {
         if (!floatingLock || floatingCollapsed || floatingMotionSuspended ||
+            source !== CardSource.Real || !source.connected ||
             !container.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) return
         actionRemovalRequests.record(e.key, SystemClock.uptimeMillis())
     }
 
     private fun confirmedActionRows(): Set<String> {
         if (!floatingLock || floatingCollapsed || floatingMotionSuspended ||
-            !container.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) {
+            !source.connected || !container.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) {
             actionRemovalRequests.clear()
             return emptySet()
         }
@@ -1504,6 +1505,20 @@ class NotifList(
 
     private fun dismissAll(entries: List<Entry>) {
         val keys = entries.filter { it.clearable }.map { it.key }
+        // Section Clear and other explicit clear buttons share this path.
+        // Leave an active horizontal dismissal and its established clock alone.
+        if (floatingLock && !floatingCollapsed && substackDismissTicket == null) {
+            for (e in entries) if (e.clearable) {
+                val swiping = displayedRemovalKeys.any { (id, members) ->
+                    e.key in members && when (val row = views[id]) {
+                        is CardView -> row.swipe.inMotion
+                        is StackView -> row.card.swipe.inMotion
+                        else -> false
+                    }
+                }
+                if (!swiping) rememberActionRemoval(e)
+            }
+        }
         pendingDismiss += keys
         substackDismissTicket?.let { ticket ->
             for (e in entries) {
@@ -1770,6 +1785,7 @@ class NotifList(
                                 for (id in ids) {
                                     views.remove(id)?.let { if (it.parent === container) container.removeView(it) }
                                     bound.remove(id)
+                                    displayedRemovalKeys.remove(id)
                                     removalGaps.remove(id)
                                 }
                                 animatedGapIds = emptySet()
