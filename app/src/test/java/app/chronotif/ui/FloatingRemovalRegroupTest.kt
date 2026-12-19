@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FloatingRemovalRegroupTest {
+    @Test fun groupClearNeverCreditsTransientReplacementRows() {
+        assertTrue(FloatingRemovalRegroup.allowsReplacementCredit(true, false))
+        assertFalse(FloatingRemovalRegroup.allowsReplacementCredit(true, true))
+        assertFalse(FloatingRemovalRegroup.allowsReplacementCredit(false, false))
+        assertFalse(FloatingRemovalRegroup.allowsReplacementCredit(false, true))
+    }
+
     @Test fun ordinaryRemovalKeepsOriginalAnchorOrder() {
         assertEquals(emptyMap<String?, List<String>>(),
             FloatingRemovalRegroup.replacementBlocks(listOf("upper", "swipe", "lower"),
