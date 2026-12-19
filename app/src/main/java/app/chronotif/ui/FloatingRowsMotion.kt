@@ -13,6 +13,7 @@ import kotlin.math.abs
 internal class FloatingRowsMotion(private val rows: LinearLayout) {
     private data class Position(val visual: Float, val base: Int)
     private var previous: Map<View, Position>? = null
+    private var removalRegroup = false
     private var observer: ViewTreeObserver? = null
     private val active = HashMap<View, ObjectAnimator>()
     private var peekOwner: View? = null
@@ -21,8 +22,9 @@ internal class FloatingRowsMotion(private val rows: LinearLayout) {
     private val easing = DecelerateInterpolator(1.8f)
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
         val old = previous.orEmpty()
+        val exact = removalRegroup
         clearCapture()
-        if (rows.isAttachedToWindow && ValueAnimator.areAnimatorsEnabled()) animate(old)
+        if (rows.isAttachedToWindow && ValueAnimator.areAnimatorsEnabled()) animate(old, exact)
         else stop()
         true
     }
@@ -35,7 +37,8 @@ internal class FloatingRowsMotion(private val rows: LinearLayout) {
         else -> false
     }
 
-    fun beforeChange() {
+    fun beforeChange(exactRemoval: Boolean = false) {
+        if (exactRemoval && previous != null) clearCapture()
         if (previous != null || !rows.isAttachedToWindow || rows.height == 0 ||
             !ValueAnimator.areAnimatorsEnabled()) return
         val viewport = rows.parent as? View ?: return
@@ -57,11 +60,12 @@ internal class FloatingRowsMotion(private val rows: LinearLayout) {
         }
         if (old.isEmpty()) return
         previous = old
+        removalRegroup = exactRemoval
         observer = rows.viewTreeObserver.also { it.addOnPreDrawListener(preDraw) }
         rows.invalidate()
     }
 
-    private fun animate(old: Map<View, Position>) {
+    private fun animate(old: Map<View, Position>, exactRemoval: Boolean) {
         val viewport = rows.parent as? View ?: return
         viewport.getLocationOnScreen(origin)
         val top = origin[1]
@@ -85,7 +89,8 @@ internal class FloatingRowsMotion(private val rows: LinearLayout) {
             val child = rows.getChildAt(i)
             if (isPeek(child)) continue
             val y = rowTop + child.top
-            if (y >= bottom || y + child.height <= top) {
+            if ((y >= bottom || y + child.height <= top) &&
+                !(exactRemoval && child in old)) {
                 resetRow(child)
                 syncPeek(child)
                 continue
@@ -98,14 +103,18 @@ internal class FloatingRowsMotion(private val rows: LinearLayout) {
                 continue
             }
             val prior = old[child]
-            if (prior != null && abs(prior.base - y) <= 1) {
+            if (prior != null && !exactRemoval && abs(prior.base - y) <= 1) {
                 peek?.translationY = child.translationY
                 continue
             }
             val desired = prior?.let { it.visual - y } ?: FloatingCardAppearance.arrivalOffset(
                 y, extent, top, bottom, rows.dp(8).toFloat())
-            val dy = FloatingCardAppearance.boundedRowOffset(desired, y, extent, top, bottom,
-                rows.dp(48).toFloat())
+            // The old 48dp arrival cap is not sufficient when regrouping
+            // relocates a whole stack. Continue from its actual old screen
+            // position, but never keep an old view or a removed snapshot.
+            val dy = if (exactRemoval && prior != null) desired
+                else FloatingCardAppearance.boundedRowOffset(desired, y, extent, top, bottom,
+                    rows.dp(48).toFloat())
             resetRow(child)
             if (abs(dy) < 1f) {
                 peek?.translationY = 0f
@@ -148,6 +157,7 @@ internal class FloatingRowsMotion(private val rows: LinearLayout) {
         observer?.let { if (it.isAlive) it.removeOnPreDrawListener(preDraw) }
         observer = null
         previous = null
+        removalRegroup = false
     }
 
     /** Freeze at the visible position before sliding the entire list down. */
