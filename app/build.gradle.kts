@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27m-regroup-removal-continuity"
+                versionNameSuffix = "-custom-stage13x-r27n-group-clear-handoff"
             }
             isMinifyEnabled = true
             isShrinkResources = true
