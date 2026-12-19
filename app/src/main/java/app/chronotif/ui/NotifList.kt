@@ -57,6 +57,8 @@ class NotifList(
         val context: Context
         /** Something was launched; get out of the way. */
         fun launched()
+        /** The last content-free removal gap has finished on this exact list. */
+        fun floatingRemovalFinished(rows: LinearLayout) {}
         /** Run [action] now, or after the user unlocks (lock screen). */
         fun guarded(action: () -> Unit)
         /** Request native authentication for an explicit notification action, or hand off to SystemUI. */
@@ -306,6 +308,26 @@ class NotifList(
     }
 
     private val pendingDismiss = HashSet<String>()
+    // Only remember row IDs and a short action deadline, not old content.
+    private val displayedRemovalKeys = HashMap<String, Set<String>>()
+    private val actionRemovalRequests = FloatingActionRemovalRequests()
+
+    private fun rememberActionRemoval(e: Entry) {
+        if (!floatingLock || floatingCollapsed || floatingMotionSuspended ||
+            source !== CardSource.Real || !source.connected ||
+            !container.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) return
+        actionRemovalRequests.record(e.key, SystemClock.uptimeMillis())
+    }
+
+    private fun confirmedActionRows(): Set<String> {
+        if (!floatingLock || floatingCollapsed || floatingMotionSuspended ||
+            !source.connected || !container.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) {
+            actionRemovalRequests.clear()
+            return emptySet()
+        }
+        val removed = actionRemovalRequests.confirmed(SystemClock.uptimeMillis()) { source.get(it) == null }
+        return displayedRemovalKeys.filterValues { keys -> keys.any { it in removed } }.keys
+    }
     private val pendingSubstackDismiss = FloatingSubstackDismissals<Entry>()
     private var substackDismissTicket: Any? = null
 
@@ -459,6 +481,7 @@ class NotifList(
     internal fun prepareFloatingMotion() { if (!floatingMotionSuspended) floatingMotion?.beforeChange() }
     internal fun stopFloatingMotion() {
         floatingMotion?.stop()
+        actionRemovalRequests.clear()
         clearRemovalGaps()
     }
 
@@ -1311,12 +1334,20 @@ class NotifList(
                 return
             }
             if (Act.canRunFloatingAction(ctx, current, live)) {
-                // Do not retry a failed send or launch the shade; leave the card available.
+                // Observe the real listener removal; a delivered action is
+                // not itself proof that the notification was cleared.
+                rememberActionRemoval(current)
                 when (CardSource.Real.dispatchAction(host.context, current, live, showFailure = false)) {
                     Act.Sent.SENT -> Unit
-                    Act.Sent.OPENS -> host.launched()
-                    Act.Sent.FAILED -> android.widget.Toast.makeText(ctx,
-                        R.string.floating_action_unavailable, android.widget.Toast.LENGTH_SHORT).show()
+                    Act.Sent.OPENS -> {
+                        actionRemovalRequests.forget(current.key)
+                        host.launched()
+                    }
+                    Act.Sent.FAILED -> {
+                        actionRemovalRequests.forget(current.key)
+                        android.widget.Toast.makeText(ctx,
+                            R.string.floating_action_unavailable, android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
             } else {
                 // The host may use native unlock for supported actions, never the shade.
@@ -1474,6 +1505,20 @@ class NotifList(
 
     private fun dismissAll(entries: List<Entry>) {
         val keys = entries.filter { it.clearable }.map { it.key }
+        // Section Clear and other explicit clear buttons share this path.
+        // Leave an active horizontal dismissal and its established clock alone.
+        if (floatingLock && !floatingCollapsed && substackDismissTicket == null) {
+            for (e in entries) if (e.clearable) {
+                val swiping = displayedRemovalKeys.any { (id, members) ->
+                    e.key in members && when (val row = views[id]) {
+                        is CardView -> row.swipe.inMotion
+                        is StackView -> row.card.swipe.inMotion
+                        else -> false
+                    }
+                }
+                if (!swiping) rememberActionRemoval(e)
+            }
+        }
         pendingDismiss += keys
         substackDismissTicket?.let { ticket ->
             for (e in entries) {
@@ -1613,7 +1658,28 @@ class NotifList(
 
     // All removed rows become empty gaps in one transaction. One animator
     // contracts them together; never draw a snapshot of removed content.
-    private class RemovalGap(val id: String, var before: String?, var height: Int)
+    private data class RemovalSurface(val colour: Int, val radius: Float,
+        val left: Int, val right: Int, val topMargin: Int, val bottomMargin: Int)
+    private class RemovalGap(val id: String, var before: String?, var height: Int,
+        val surface: RemovalSurface? = null, val action: Boolean = false) {
+        val initialHeight = height
+    }
+    private fun removalSurface(row: View): RemovalSurface? {
+        val card = when (row) {
+            is CardView -> row
+            is StackView -> row.card
+            else -> return null
+        }
+        if (card.pileRadius <= 0f || row.width <= 0 || row.height <= 0) return null
+        val lp = row.layoutParams as? ViewGroup.MarginLayoutParams
+        val inset = if (row === card) 0 else card.left
+        val bottom = if (row === card) 0 else (row.height - card.bottom).coerceAtLeast(0)
+        val top = if (row === card) 0 else card.top
+        return RemovalSurface(card.removalSurfaceColour, card.pileRadius,
+            (lp?.leftMargin ?: 0) + inset, (lp?.rightMargin ?: 0) +
+                (row.width - inset - card.width).coerceAtLeast(0),
+            (lp?.topMargin ?: 0) + top, (lp?.bottomMargin ?: 0) + bottom)
+    }
     private val removalGaps = LinkedHashMap<String, RemovalGap>()
     private var gapSerial = 0
     private var removalAnimator: ValueAnimator? = null
@@ -1641,7 +1707,23 @@ class NotifList(
     }
 
     private fun gapRow(g: RemovalGap) = Row(g.id, {
-        View(ctx).apply {
+        val surface = g.surface
+        val spacer = if (surface == null) View(ctx) else object : View(ctx) {
+            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                val fraction = FloatingActionRemovalRequests.surfaceFraction(height, g.initialHeight)
+                val l = surface.left.toFloat()
+                val r = width - surface.right.toFloat()
+                val t = surface.topMargin.toFloat() * fraction
+                val b = height - surface.bottomMargin.toFloat() * fraction
+                if (fraction <= 0f || r <= l || b <= t) return
+                paint.color = surface.colour
+                paint.alpha = ((surface.colour ushr 24) * fraction).toInt()
+                val radius = minOf(surface.radius, (b - t) / 2f, (r - l) / 2f)
+                canvas.drawRoundRect(l, t, r, b, radius, radius, paint)
+            }
+        }
+        spacer.apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             isClickable = false
             isFocusable = false
@@ -1650,6 +1732,7 @@ class NotifList(
     }) { v ->
         if (v.layoutParams.height != g.height)
             v.layoutParams = LinearLayout.LayoutParams(-1, g.height)
+        if (g.surface != null) v.invalidate()
     }
 
     private fun animateRemovalGaps() {
@@ -1677,6 +1760,7 @@ class NotifList(
                         gap.height = h
                         views[gap.id]?.let { v ->
                             v.layoutParams = v.layoutParams.apply { height = h }
+                            if (gap.surface != null) v.invalidate()
                         }
                     }
                 }
@@ -1701,11 +1785,16 @@ class NotifList(
                                 for (id in ids) {
                                     views.remove(id)?.let { if (it.parent === container) container.removeView(it) }
                                     bound.remove(id)
+                                    displayedRemovalKeys.remove(id)
                                     removalGaps.remove(id)
                                 }
                                 animatedGapIds = emptySet()
                                 placed++
                                 (container as? FloatingPileRows)?.endRemovalReflow(settle = true)
+                                if (container.childCount == 0) {
+                                    container.visibility = View.INVISIBLE
+                                    host.floatingRemovalFinished(container)
+                                }
                             }
                         }
                     } else {
@@ -1722,9 +1811,10 @@ class NotifList(
         animator.start()
     }
 
-    private fun withRemovalGaps(rows: List<Row>): List<Row> {
+    private fun withRemovalGaps(rows: List<Row>, actionRows: Set<String>): List<Row> {
         if (!floatingLock || floatingCollapsed || floatingMotionSuspended ||
-            !container.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled() || rows.isEmpty()) {
+            !container.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled() ||
+            (rows.isEmpty() && actionRows.isEmpty() && removalGaps.values.none { it.action })) {
             clearRemovalGaps()
             return rows
         }
@@ -1751,7 +1841,7 @@ class NotifList(
         }
         val lastSwiped = old.indexOfLast { v ->
             val id = v.tag as? String
-            id != null && id !in wanted && isSwiped(v)
+            id != null && id !in wanted && (isSwiped(v) || id in actionRows)
         }
         val swipeRemoval = lastSwiped >= 0
         val pile = container as? FloatingPileRows
@@ -1777,7 +1867,9 @@ class NotifList(
             val h = (v.height + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)).coerceAtLeast(0)
             if (h == 0) continue
             val gapId = "removal-gap:${++gapSerial}"
-            removalGaps[gapId] = RemovalGap(gapId, nextSurvivor(i), h)
+            val action = id in actionRows && !isSwiped(v)
+            removalGaps[gapId] = RemovalGap(gapId, nextSurvivor(i), h,
+                if (action) removalSurface(v) else null, action)
         }
         if (removalGaps.isEmpty()) {
             // Ordinary same-order refreshes (notably Running progress) are
@@ -1804,16 +1896,17 @@ class NotifList(
             FloatingCardAppearance.mediaBadgePill(rows.map { it.id }) else null
         resume?.let(container::removeCallbacks)
         resume = null
-        // The last visible card has no surviving geometry to animate. Hide
-        // the empty content before releasing the reserve or requesting layout;
-        // the host closes the empty window immediately after this render.
-        if (floatingLock && rows.isEmpty()) {
+        val actionRows = confirmedActionRows()
+        // Preserve the approved immediate empty-swipe teardown. A confirmed
+        // action may instead finish its content-free surface animation.
+        if (floatingLock && rows.isEmpty() && actionRows.isEmpty() &&
+            removalGaps.values.none { it.action }) {
             container.visibility = View.INVISIBLE
             clearRemovalGaps()
             applyRows(emptyList(), emptySet())
             return
         }
-        val actual = withRemovalGaps(rows)
+        val actual = withRemovalGaps(rows, actionRows)
         applyRows(actual, actual.mapTo(HashSet()) { it.id })
         if (floatingLock && container.visibility == View.INVISIBLE) container.visibility = View.VISIBLE
         animateRemovalGaps()
@@ -1827,6 +1920,7 @@ class NotifList(
                 container.removeViewAt(i)
                 views.remove(id)
                 bound.remove(id)
+                displayedRemovalKeys.remove(id)
             }
         }
         // A whole list arriving at once doesn't animate in card by card.
@@ -1845,6 +1939,7 @@ class NotifList(
         val start = SystemClock.uptimeMillis()
         for (i in from until rows.size) {
             val r = rows[i]
+            if (floatingLock) displayedRemovalKeys[r.id] = r.revealKeys
             var v = views[r.id]
             if (!atomicInnerClose && removalGaps.isEmpty() &&
                 (container as? FloatingPileRows)?.atomicRemovalPending != true &&

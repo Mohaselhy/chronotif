@@ -983,6 +983,10 @@ class CardView(context: Context, private val cb: CardCallbacks,
     }
 
     internal val pileRadius: Float get() = appliedRadius
+    // Geometry and a flat surface colour only; no drawable, text, image,
+    // notification or live refraction is retained by a removal spacer.
+    internal val removalSurfaceColour: Int get() = appliedColour
+
     internal val pileColour: Int get() = appliedColour
     private var depthEffect: FloatingCardDepth? = FloatingCardDepth(this, inlineLockDetails)
     private var replyIndex = -1

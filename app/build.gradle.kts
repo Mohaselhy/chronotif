@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27k-main-fold-continuity"
+                versionNameSuffix = "-custom-stage13x-r27l-action-removal-motion"
             }
             isMinifyEnabled = true
             isShrinkResources = true
