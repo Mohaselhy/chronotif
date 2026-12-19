@@ -311,6 +311,16 @@ class NotifList(
     // Only remember row IDs and a short action deadline, not old content.
     private val displayedRemovalKeys = HashMap<String, Set<String>>()
     private val actionRemovalRequests = FloatingActionRemovalRequests()
+    private val releasedSwipeRows = FloatingActionRemovalRequests()
+
+    override fun onFloatingSwipeReleased(card: CardView) {
+        if (!floatingLock || floatingCollapsed || floatingMotionSuspended ||
+            !container.isAttachedToWindow || !source.connected) return
+        val row = (card.parent as? StackView) ?: card
+        if (row.parent !== container) return
+        val id = row.tag as? String ?: return
+        releasedSwipeRows.record(id, SystemClock.uptimeMillis())
+    }
 
     private fun rememberActionRemoval(e: Entry) {
         if (!floatingLock || floatingCollapsed || floatingMotionSuspended ||
@@ -482,6 +492,7 @@ class NotifList(
     internal fun stopFloatingMotion() {
         floatingMotion?.stop()
         actionRemovalRequests.clear()
+        releasedSwipeRows.clear()
         clearRemovalGaps()
     }
 
@@ -1811,6 +1822,34 @@ class NotifList(
         animator.start()
     }
 
+    private fun rowExtent(view: View, measured: Boolean = false): Int {
+        val lp = view.layoutParams as? ViewGroup.MarginLayoutParams
+        return ((if (measured) view.measuredHeight else view.height) +
+            (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)).coerceAtLeast(0)
+    }
+
+    // New group IDs are bound from the real, policy-filtered rows. Measure
+    // only the replacement views; retain no old notifications or snapshots.
+    private fun replacementExtent(row: Row): Int {
+        val v = views[row.id] ?: row.make().also { view ->
+            view.tag = row.id
+            views[row.id] = view
+            val look = row.look?.invoke()
+            row.draw(view, look)
+            bound[row.id] = look
+        }
+        val lp = v.layoutParams ?: LinearLayout.LayoutParams(-1, -2)
+        val margins = lp as? ViewGroup.MarginLayoutParams
+        val width = ViewGroup.getChildMeasureSpec(
+            View.MeasureSpec.makeMeasureSpec(container.width, View.MeasureSpec.EXACTLY),
+            container.paddingLeft + container.paddingRight +
+                (margins?.leftMargin ?: 0) + (margins?.rightMargin ?: 0), lp.width)
+        val height = ViewGroup.getChildMeasureSpec(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), 0, lp.height)
+        v.measure(width, height)
+        return rowExtent(v, measured = true)
+    }
+
     private fun withRemovalGaps(rows: List<Row>, actionRows: Set<String>): List<Row> {
         if (!floatingLock || floatingCollapsed || floatingMotionSuspended ||
             !container.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled() ||
@@ -1821,12 +1860,7 @@ class NotifList(
         val old = (0 until container.childCount).map { container.getChildAt(it) }
         val oldIds = old.mapNotNull { it.tag as? String }.filterNot { it.startsWith("removal-gap:") }
         val wanted = rows.map { it.id }.toHashSet()
-        // Only animate pure removal with unchanged survivor order. New arrivals,
-        // regrouping and arbitrary rearrangement use the normal immediate layout.
-        if (oldIds.filter { it in wanted } != rows.map { it.id }) {
-            clearRemovalGaps()
-            return rows
-        }
+        val released = releasedSwipeRows.confirmed(SystemClock.uptimeMillis()) { it !in wanted }
         fun nextSurvivor(index: Int): String? {
             for (i in index + 1 until old.size) {
                 val id = old[i].tag as? String
@@ -1841,17 +1875,23 @@ class NotifList(
         }
         val lastSwiped = old.indexOfLast { v ->
             val id = v.tag as? String
-            id != null && id !in wanted && (isSwiped(v) || id in actionRows)
+            id != null && id !in wanted && (isSwiped(v) || id in released || id in actionRows)
         }
         val swipeRemoval = lastSwiped >= 0
         val pile = container as? FloatingPileRows
-        // Capture the live screen position of every surviving row below
-        // the removed card, including Running cards and section labels.
-        if (swipeRemoval) {
-            val lower = old.drop(lastSwiped + 1).filter { v ->
-                (v.tag as? String) in wanted
-            }
-            pile?.beginRemovalReflow(lower)
+        val continuingRemoval = swipeRemoval || removalGaps.isNotEmpty()
+        val blocks = FloatingRemovalRegroup.replacementBlocks(oldIds, rows.map { it.id })
+        fun smoothReorderedRows(): List<Row> {
+            // Capture before clearing the previous hold: a surviving stack
+            // must start from its actual visible position, not its new layout.
+            if (continuingRemoval) floatingMotion?.beforeChange(exactRemoval = true)
+            clearRemovalGaps()
+            return rows
+        }
+        if (blocks == null) return smoothReorderedRows()
+        if (blocks.isNotEmpty() && !continuingRemoval) {
+            clearRemovalGaps()
+            return rows
         }
         for ((i, v) in old.withIndex()) {
             val id = v.tag as? String ?: continue
@@ -1863,13 +1903,36 @@ class NotifList(
             if (id in wanted || id.startsWith("removal-gap:")) continue
             // Include headings removed with the swiped card, so no second jump.
             if (!swipeRemoval || v.height <= 0) continue
-            val lp = v.layoutParams as? ViewGroup.MarginLayoutParams
-            val h = (v.height + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)).coerceAtLeast(0)
+            val h = rowExtent(v)
             if (h == 0) continue
             val gapId = "removal-gap:${++gapSerial}"
-            val action = id in actionRows && !isSwiped(v)
+            val action = id in actionRows && !isSwiped(v) && id !in released
             removalGaps[gapId] = RemovalGap(gapId, nextSurvivor(i), h,
                 if (action) removalSurface(v) else null, action)
+        }
+        // A newly regrouped row may occupy part of the removed group's
+        // old slot. Credit that extent before the first actual layout.
+        // The ordinary bottom-anchored gap clock now animates net shrink.
+        if (blocks.isNotEmpty()) {
+            val byId = rows.associateBy { it.id }
+            for ((anchor, replacements) in blocks) {
+                val gaps = removalGaps.values.filter { it.before == anchor }
+                if (gaps.isEmpty() || container.width <= 0) return smoothReorderedRows()
+                val credit = replacements.sumOf { replacementExtent(byId.getValue(it)) }
+                if (credit > gaps.sumOf { it.height }) return smoothReorderedRows()
+                val heights = FloatingRemovalRegroup.remainingGap(gaps.map { it.height }, credit)
+                for ((gap, height) in gaps.zip(heights)) gap.height = height
+                // Start from the credited heights even if gap IDs survived.
+                animatedGapIds = emptySet()
+            }
+        }
+        // Capture the live positions of surviving lower rows before placing
+        // new rows or moving a gap. Existing horizontal exit remains unchanged.
+        if (swipeRemoval && removalGaps.isNotEmpty()) {
+            val lower = old.drop(lastSwiped + 1).filter { v ->
+                (v.tag as? String) in wanted
+            }
+            pile?.beginRemovalReflow(lower)
         }
         if (removalGaps.isEmpty()) {
             // Ordinary same-order refreshes (notably Running progress) are
