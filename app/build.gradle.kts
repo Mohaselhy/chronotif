@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27l-action-removal-motion"
+                versionNameSuffix = "-custom-stage13x-r27m-regroup-removal-continuity"
             }
             isMinifyEnabled = true
             isShrinkResources = true
