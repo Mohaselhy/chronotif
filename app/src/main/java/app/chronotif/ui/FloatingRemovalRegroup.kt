@@ -4,6 +4,11 @@ package app.chronotif.ui
 /** Match unchanged row anchors across the listener's actual row reconciliation.
  * Replaced group IDs need not be retained as notification views. */
 internal object FloatingRemovalRegroup {
+    // A group-X clear may have transient replacements while its members
+    // are being removed. Those rows must not own a second geometry clock.
+    fun allowsReplacementCredit(continuingRemoval: Boolean, groupClearActive: Boolean): Boolean =
+        continuingRemoval && !groupClearActive
+
     fun replacementBlocks(old: List<String>, next: List<String>): Map<String?, List<String>>? {
         val oldSet = old.toHashSet()
         val nextSet = next.toHashSet()
