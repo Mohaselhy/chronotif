@@ -551,6 +551,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         observing = false
     }
     override fun launched() { hideAll() }
+    override fun floatingRemovalFinished(rows: LinearLayout) {
+        // Only the current empty list may close its own surface.
+        // Privacy/authentication/screen-off teardown remains immediate.
+        if (rowsView === rows && rows.childCount == 0) closePanel()
+    }
+
     override fun requestNotificationUnlock(e: app.chronotif.Entry) {
         if (!allowed()) return
         if (UnlockNotificationActivity.request(service, e)) {
