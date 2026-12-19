@@ -312,6 +312,31 @@ class NotifList(
     private val displayedRemovalKeys = HashMap<String, Set<String>>()
     private val actionRemovalRequests = FloatingActionRemovalRequests()
     private val releasedSwipeRows = FloatingActionRemovalRequests()
+    private val groupClearRows = FloatingActionRemovalRequests()
+    private var groupClearUntil = 0L
+
+    /** The X is a clear operation, not a group-fold operation. Leave the
+     * expanded group intact while Android/local message removals resolve.
+     * Only actually missing rows can enter the geometry handoff. */
+    private fun clearExpandedGroup(stackId: String, action: () -> Unit) {
+        if (!floatingLock || floatingCollapsed || floatingMotionSuspended ||
+            source !== CardSource.Real || !source.connected) {
+            openStacks -= stackId
+            action()
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        groupClearUntil = now + 2000L
+        val ids = openGroupRows[stackId].orEmpty() +
+            colourGroupIds.filterValues { it == stackId }.keys + "sh:$stackId"
+        for (id in ids) groupClearRows.record(id, now)
+        action()
+        // If Android refuses a member, leave the surviving group expanded.
+        // A completely removed group must not reopen a future notification.
+        container.postDelayed({
+            if ("sh:$stackId" !in views) openStacks -= stackId
+        }, 900L)
+    }
 
     override fun onFloatingSwipeReleased(card: CardView) {
         if (!floatingLock || floatingCollapsed || floatingMotionSuspended ||
@@ -493,6 +518,8 @@ class NotifList(
         floatingMotion?.stop()
         actionRemovalRequests.clear()
         releasedSwipeRows.clear()
+        groupClearRows.clear()
+        groupClearUntil = 0L
         clearRemovalGaps()
     }
 
@@ -1091,8 +1118,7 @@ class NotifList(
                         }
                     }
                 }) {
-                openStacks -= stackId
-                clear(stack)
+                clearExpandedGroup(stackId) { clear(stack) }
             }
             val first = rows.size
             stack.forEach { it.show(CardView.Style.FULL) }
@@ -1186,8 +1212,7 @@ class NotifList(
                 }
                 rows += stackHeader("sh:$stackId", c.title, canClear,
                     { closeGroupWithLiveMotion(stackId, close) }) {
-                    openStacks -= stackId
-                    clear()
+                    clearExpandedGroup(stackId, clear)
                 }
                 val first = rows.size
                 msgs.asReversed().forEach { rows += messageCard(stackId, e, c, it, it.id == newest, CardView.Style.FULL, today) }
@@ -1860,7 +1885,10 @@ class NotifList(
         val old = (0 until container.childCount).map { container.getChildAt(it) }
         val oldIds = old.mapNotNull { it.tag as? String }.filterNot { it.startsWith("removal-gap:") }
         val wanted = rows.map { it.id }.toHashSet()
-        val released = releasedSwipeRows.confirmed(SystemClock.uptimeMillis()) { it !in wanted }
+        val now = SystemClock.uptimeMillis()
+        val released = releasedSwipeRows.confirmed(now) { it !in wanted }
+        val clearedGroup = groupClearRows.confirmed(now) { it !in wanted }
+        val groupClearActive = now <= groupClearUntil && groupClearUntil > 0L
         fun nextSurvivor(index: Int): String? {
             for (i in index + 1 until old.size) {
                 val id = old[i].tag as? String
@@ -1875,24 +1903,26 @@ class NotifList(
         }
         val lastSwiped = old.indexOfLast { v ->
             val id = v.tag as? String
-            id != null && id !in wanted && (isSwiped(v) || id in released || id in actionRows)
+            id != null && id !in wanted &&
+                (isSwiped(v) || id in released || id in actionRows || id in clearedGroup)
         }
         val swipeRemoval = lastSwiped >= 0
         val pile = container as? FloatingPileRows
         val continuingRemoval = swipeRemoval || removalGaps.isNotEmpty()
         val blocks = FloatingRemovalRegroup.replacementBlocks(oldIds, rows.map { it.id })
-        fun smoothReorderedRows(): List<Row> {
-            // Capture before clearing the previous hold: a surviving stack
-            // must start from its actual visible position, not its new layout.
-            if (continuingRemoval) floatingMotion?.beforeChange(exactRemoval = true)
+        fun reconcileWithoutRemovalAnimation(): List<Row> {
+            // Never leave a separate row-translation clock competing with
+            // the bottom-anchor pins. If the real row topology cannot be
+            // reconciled with the existing gap, prefer a correct layout.
             clearRemovalGaps()
+            floatingMotion?.stop()
             return rows
         }
-        if (blocks == null) return smoothReorderedRows()
-        if (blocks.isNotEmpty() && !continuingRemoval) {
-            clearRemovalGaps()
-            return rows
-        }
+        if (blocks == null) return reconcileWithoutRemovalAnimation()
+        // Multi-member X clears can produce a short-lived replacement
+        // group. Do not premeasure or credit those intermediate rows.
+        if (blocks.isNotEmpty() && (!continuingRemoval || groupClearActive))
+            return reconcileWithoutRemovalAnimation()
         for ((i, v) in old.withIndex()) {
             val id = v.tag as? String ?: continue
             val existing = removalGaps[id]
@@ -1917,9 +1947,9 @@ class NotifList(
             val byId = rows.associateBy { it.id }
             for ((anchor, replacements) in blocks) {
                 val gaps = removalGaps.values.filter { it.before == anchor }
-                if (gaps.isEmpty() || container.width <= 0) return smoothReorderedRows()
+                if (gaps.isEmpty() || container.width <= 0) return reconcileWithoutRemovalAnimation()
                 val credit = replacements.sumOf { replacementExtent(byId.getValue(it)) }
-                if (credit > gaps.sumOf { it.height }) return smoothReorderedRows()
+                if (credit > gaps.sumOf { it.height }) return reconcileWithoutRemovalAnimation()
                 val heights = FloatingRemovalRegroup.remainingGap(gaps.map { it.height }, credit)
                 for ((gap, height) in gaps.zip(heights)) gap.height = height
                 // Start from the credited heights even if gap IDs survived.
