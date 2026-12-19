@@ -44,6 +44,8 @@ interface CardCallbacks {
     fun onAction(e: Entry, id: String, index: Int)
     fun onSendReply(e: Entry, id: String, index: Int, text: CharSequence)
     fun onDismiss(e: Entry)
+    /** Presentation-only marker for an actual completed horizontal exit. */
+    fun onFloatingSwipeReleased(card: CardView) {}
     /** Opens [items] full screen at [start], over the window that holds [anchor]. */
     fun onViewImages(anchor: View, e: Entry, items: List<Viewable>, start: Int)
     /** Holds the card showing [c] (sent at [at]) up on its own, over the window that holds [anchor]. */
@@ -1002,7 +1004,10 @@ class CardView(context: Context, private val cb: CardCallbacks,
     internal var allowLocalChargingDismiss = false
     var swipeAllowed: () -> Boolean = { entry?.clearable == true || allowLocalChargingDismiss }
     var onSwiped: () -> Unit = { entry?.let(cb::onDismiss) }
-    val swipe = SwipeDismiss({ swipeAllowed() }, { onSwiped() }, resist = { !Prefs.swipeToClear }).apply {
+    val swipe = SwipeDismiss({ swipeAllowed() }, {
+        if (inlineLockDetails) cb.onFloatingSwipeReleased(this)
+        onSwiped()
+    }, resist = { !Prefs.swipeToClear }).apply {
         floatingMotion = inlineLockDetails
         if (inlineLockDetails) onMotionFrame = { (parent as? FloatingPileRows)?.onCompactSwipeFrame() }
         depth = { if (inlineLockDetails) Prefs.floatingCardDepth else 0 }
