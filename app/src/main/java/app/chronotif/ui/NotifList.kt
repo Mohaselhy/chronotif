@@ -1921,7 +1921,7 @@ class NotifList(
         if (blocks == null) return reconcileWithoutRemovalAnimation()
         // Multi-member X clears can produce a short-lived replacement
         // group. Do not premeasure or credit those intermediate rows.
-        if (blocks.isNotEmpty() && (!continuingRemoval || groupClearActive))
+        if (blocks.isNotEmpty() && !FloatingRemovalRegroup.allowsReplacementCredit(continuingRemoval, groupClearActive))
             return reconcileWithoutRemovalAnimation()
         for ((i, v) in old.withIndex()) {
             val id = v.tag as? String ?: continue
