@@ -4,6 +4,23 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FloatingRecentIconsTest {
+    @Test fun runningIconsSurviveCollapsedAndExpandedRowMembership() {
+        val normal = listOf("chat", "download")
+        val running = listOf("termux")
+        assertEquals(setOf("chat", "download", "termux"),
+            FloatingRecentIcons.representedKeys(normal, running))
+        assertEquals(FloatingRecentIcons.representedKeys(normal, running),
+            FloatingRecentIcons.representedKeys(normal + running, running))
+    }
+
+    @Test fun capsuleWidthMorphHasExactEndpointsAndSmoothMidpoint() {
+        assertEquals(100, FloatingRecentIcons.morphWidth(100, 120, 0))
+        assertEquals(110, FloatingRecentIcons.morphWidth(100, 120, 90))
+        assertEquals(120, FloatingRecentIcons.morphWidth(100, 120, 180))
+        assertEquals(110, FloatingRecentIcons.morphWidth(120, 100, 90))
+        assertEquals(100, FloatingRecentIcons.morphWidth(120, 100, 500))
+    }
+
     @Test fun integratedBadgeLeavesRoomForTenSmallerIcons() {
         val badgeReserve = 16 + 2
         assertEquals(10 to 16, FloatingRecentIcons.fit(208 - badgeReserve, 10, 6, 2, 16, 11))
