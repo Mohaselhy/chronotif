@@ -2172,6 +2172,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         override fun dispatchDraw(canvas: Canvas) {
             super.dispatchDraw(canvas)
             val viewport = getChildAt(0) as? CardScroll
+            (viewport?.getChildAt(0) as? FloatingPileRows)?.recentIcons?.draw(canvas)
             val eligible = viewport?.boundaryFeedbackEligible() == true
             val atTop = eligible && viewport?.canScrollVertically(-1) == false
             val now = android.os.SystemClock.uptimeMillis()
@@ -2195,26 +2196,23 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 canvas.drawRoundRect(boundaryRect, context.dp(18).toFloat(), context.dp(18).toFloat(), boundaryPaint)
                 canvas.restoreToCount(save)
             }
-            // Use the existing top gutter, never add a row or enlarge the window.
-            val half = context.dp(24).toFloat()
-            val pillHeight = context.dp(3).toFloat()
-            val center = (left + right) / 2f
-            val pillTop = (top - pillHeight - context.dp(6)).coerceAtLeast(0f)
-            boundaryPaint.color = red
-            boundaryPaint.alpha = 255
-            boundaryRect.set(center - half, pillTop, center + half, pillTop + pillHeight)
-            canvas.drawRoundRect(boundaryRect, pillHeight / 2f, pillHeight / 2f, boundaryPaint)
+            // Keep the two boundary flashes, but no permanent red bar.
             if (boundaryFeedback.animating(now)) postInvalidateOnAnimation()
         }
         private val touchRegionDraw = ViewTreeObserver.OnPreDrawListener {
             syncTouchRegion()
+            val viewport = getChildAt(0) as? CardScroll
+            val rows = viewport?.getChildAt(0) as? FloatingPileRows
+            if (rows?.recentIcons?.prepare(this, viewport, rows) == true)
+                invalidate()
             true
         }
 
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
-            if (Build.VERSION.SDK_INT >= 33)
-                viewTreeObserver.addOnPreDrawListener(touchRegionDraw)
+            // Region changes remain SDK-gated in syncTouchRegion. Drawing
+            // the optional icons needs the same layout sample on older SDKs.
+            viewTreeObserver.addOnPreDrawListener(touchRegionDraw)
         }
 
         override fun onDetachedFromWindow() {

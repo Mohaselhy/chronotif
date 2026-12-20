@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27p-native-shade-touch"
+                versionNameSuffix = "-custom-stage13x-r27q-recent-icon-capsule"
             }
             isMinifyEnabled = true
             isShrinkResources = true

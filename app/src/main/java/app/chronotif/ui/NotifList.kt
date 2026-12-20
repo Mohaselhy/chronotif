@@ -896,6 +896,16 @@ class NotifList(
         val visibleCount = if (floatingLock) s.calls.size +
             priority.sumOf { it.msgs?.size ?: 1 } +
             fresh.sumOf { it.msgs?.size ?: 1 } + earlier.sumOf { it.msgs?.size ?: 1 } else 0
+        if (floatingLock) {
+            // Use the same filtered source and actual row membership as the
+            // cards, before reducing the list to the compact front. Do not
+            // expose hidden or redacted small icons, even briefly.
+            val represented = if (Prefs.floatingRecentAppIcons)
+                rows.flatMap { it.revealKeys }.toHashSet() else emptySet()
+            val entries = all.filter { it.key in represented &&
+                vis[it.key] == LockPolicy.Vis.SHOW }
+            (container as? FloatingPileRows)?.recentIcons?.bind(entries)
+        }
         if (floatingLock && floatingCollapsed) {
             // Keep the original priority/new Pile card and media above it. The window
             // wraps only these rows; the native keyguard remains responsible for the sensor.

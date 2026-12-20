@@ -637,6 +637,11 @@ object Prefs {
         get() = sp.getBoolean("floating_lock_sync_dismiss", false)
         set(v) = sp.edit().putBoolean("floating_lock_sync_dismiss", v).apply()
 
+    /** Drawing-only recent notification icon capsule. */
+    var floatingRecentAppIcons: Boolean
+        get() = sp.getBoolean("floating_recent_app_icons", false)
+        set(v) = sp.edit().putBoolean("floating_recent_app_icons", v).apply()
+
     /** Initial outer pile layout only; manual folds remain available. */
     var floatingStartInMainStack: Boolean
         get() = sp.getBoolean("floating_start_in_main_stack", true)

@@ -1590,6 +1590,9 @@ class SetupActivity : Activity() {
                     Prefs.floatingLockMedia = it
                     StatusBarSwipe.instance?.refresh()
                 }
+                toggle(R.string.floating_recent_app_icons, R.string.floating_recent_app_icons_desc, { Prefs.floatingRecentAppIcons }) {
+                    Prefs.floatingRecentAppIcons = it
+                }
                 toggle(R.string.floating_start_in_main_stack, R.string.floating_start_in_main_stack_desc, { Prefs.floatingStartInMainStack }) {
                     Prefs.floatingStartInMainStack = it
                 }
