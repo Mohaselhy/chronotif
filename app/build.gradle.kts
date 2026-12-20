@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27o-initial-pile-layout"
+                versionNameSuffix = "-custom-stage13x-r27p-native-shade-touch"
             }
             isMinifyEnabled = true
             isShrinkResources = true

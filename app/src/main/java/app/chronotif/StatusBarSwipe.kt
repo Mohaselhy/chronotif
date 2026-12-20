@@ -81,6 +81,26 @@ class StatusBarSwipe : AccessibilityService() {
     private val floatingCards by lazy { FloatingLockCards(this) }
     private val foreground = app.chronotif.core.ForegroundExclusions()
     private val credentialWindow = app.chronotif.core.CredentialWindowGuard()
+    private val nativeShade = app.chronotif.core.NativeShadeState()
+
+    /** Read availability only: never execute an action or inspect window content. */
+    private fun sampleNativeShadeAction(): Boolean {
+        val before = nativeShade.open
+        if (!foregroundEventsEnabled ||
+            !getSystemService(PowerManager::class.java).isInteractive ||
+            !getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+            nativeShade.reset()
+        } else if (Build.VERSION.SDK_INT >= 31) {
+            runCatching { getSystemActions().any { it.id == GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE } }
+                .onSuccess { nativeShade.systemAction(it) }
+        }
+        return before != nativeShade.open
+    }
+
+    override fun onSystemActionsChanged() {
+        super.onSystemActionsChanged()
+        if (foregroundEventsEnabled) refresh()
+    }
     private var foregroundEventsEnabled = false
 
     private fun foregroundSuppressed(): Boolean =
@@ -98,6 +118,7 @@ class StatusBarSwipe : AccessibilityService() {
         if (!wanted) {
             foreground.reset()
             credentialWindow.reset()
+            nativeShade.reset()
         }
     }
 
@@ -149,10 +170,14 @@ class StatusBarSwipe : AccessibilityService() {
             if (intent.action == Intent.ACTION_SCREEN_OFF) {
                 foreground.reset()
                 credentialWindow.reset()
+                nativeShade.reset()
                 floatingCards.hideAll()
                 hide()
             } else {
-                if (intent.action == Intent.ACTION_USER_PRESENT) credentialWindow.reset()
+                if (intent.action == Intent.ACTION_USER_PRESENT) {
+                    credentialWindow.reset()
+                    nativeShade.reset()
+                }
                 refresh()
                 if (intent.action == Intent.ACTION_SCREEN_ON) floatingCards.recheckWake { refresh() }
             }
@@ -164,6 +189,7 @@ class StatusBarSwipe : AccessibilityService() {
         foregroundEventsEnabled = false
         foreground.reset()
         credentialWindow.reset()
+        nativeShade.reset()
         if (!receiverRegistered) {
             registerReceiver(
                 screenReceiver,
@@ -202,6 +228,14 @@ class StatusBarSwipe : AccessibilityService() {
         // Read package/class metadata only. Never infer that the shade is open
         // from a generic SystemUI window.
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        val shadeBefore = nativeShade.open
+        if (locked && pkg == "com.android.systemui") {
+            val pane = app.chronotif.core.NativeShadeState.explicitClass(name)
+            val disappeared = event.contentChangeTypes and AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED != 0
+            nativeShade.observe(pane, disappeared)
+        }
+        sampleNativeShadeAction()
+        val shadeChanged = shadeBefore != nativeShade.open
         val credentialChanged = credentialWindow.observe(pkg, name, locked)
         val keyguard = pkg == "com.android.systemui" &&
             (name.startsWith("com.android.keyguard.") || name.startsWith("com.android.systemui.keyguard.")) &&
@@ -228,7 +262,7 @@ class StatusBarSwipe : AccessibilityService() {
         if (returnedToLock || credentialChanged) {
             refresh()
             floatingCards.recheckWake { refresh() }
-        } else if (before != foregroundSuppressed()) refresh()
+        } else if (shadeChanged || before != foregroundSuppressed()) refresh()
     }
 
     /**
@@ -248,7 +282,9 @@ class StatusBarSwipe : AccessibilityService() {
     fun refresh() {
         configureForegroundEvents()
         if (!Prefs.floatingForegroundExclusions || Prefs.floatingForegroundApps.isEmpty()) foreground.reset()
-        floatingCards.refresh(ownUiShown == 0 && !foregroundSuppressed() && !credentialWindow.active)
+        sampleNativeShadeAction()
+        floatingCards.refresh(ownUiShown == 0 && !foregroundSuppressed() && !credentialWindow.active,
+            nativeShade.open)
         // A pull keeps its strip until the finger lifts, though the panel it brings in is showing.
         if (view?.pulling == true) return
         when {
@@ -353,6 +389,7 @@ class StatusBarSwipe : AccessibilityService() {
         foregroundEventsEnabled = false
         foreground.reset()
         credentialWindow.reset()
+        nativeShade.reset()
         floatingCards.destroy()
         hide()
         if (receiverRegistered) {

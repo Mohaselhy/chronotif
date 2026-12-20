@@ -27,6 +27,9 @@ internal class NativeShadeState {
         fun explicitClass(name: String): Pane {
             val n = name.substringAfterLast('.')
             return when (n) {
+                // Do not include the shared keyguard/shade window or generic
+                // layout containers: they are also present on the lockscreen.
+                "NotificationShadePanel", "NotificationShade" -> Pane.SHADE
                 "QSPanel", "QSFragment", "QuickSettingsPanel", "QuickSettingsContainer",
                 "SecQSPanel", "SecQuickSettingsPanel", "QuickPanel", "QuickPanelView" -> Pane.QUICK_SETTINGS
                 "KeyguardStatusView", "KeyguardClockSwitch", "KeyguardHostView",

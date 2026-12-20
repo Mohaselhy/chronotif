@@ -30,7 +30,7 @@ class CompactTouchBoundsTest {
         assertNull(StableExpandedSurface.compactTouchBounds(400, 800, 0, 810, 400, 220))
     }
     @Test
-    fun expansionExplicitlyRestoresFullInputAfterCompactRegion() {
+    fun transitionRestoresFullInputBeforeReturningToIdleViewport() {
         val compact = StableExpandedSurface.compactTouchBounds(400, 800, 0, 580, 400, 220)
         assertEquals(Rect(0, 580, 400, 800),
             StableExpandedSurface.touchBounds(400, 800, compact))
