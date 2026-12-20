@@ -4,6 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FloatingRecentIconsTest {
+    @Test fun integratedBadgeLeavesRoomForTenSmallerIcons() {
+        val badgeReserve = 16 + 2
+        assertEquals(10 to 16, FloatingRecentIcons.fit(208 - badgeReserve, 10, 6, 2, 16, 11))
+        assertEquals(10 to 13, FloatingRecentIcons.fit(180 - badgeReserve, 10, 6, 2, 16, 11))
+        assertEquals(0 to 0, FloatingRecentIcons.fit(35 - badgeReserve, 10, 6, 2, 16, 11))
+    }
+
     @Test fun tenIconsFitBesideMediaWhenSpacePermits() {
         assertEquals(10 to 18, FloatingRecentIcons.fit(240, 10, 8, 3, 18, 12))
     }
