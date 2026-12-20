@@ -156,6 +156,13 @@ internal object MediaAppShortcuts {
             lastPlayer(context) != null || samsungPlayers.any { canOpen(context, it) } ||
             Target.entries.any { sessions(context, it).isNotEmpty() }
 
+    /** Visual signal only; use the same allowed sessions as the existing
+     * shortcuts. No commands, app launches, or broader audio monitoring. */
+    internal fun hasPlayingShortcut(context: Context): Boolean =
+        Target.entries.any { kind ->
+            sessions(context, kind).any { state(it)?.state == PlaybackState.STATE_PLAYING }
+        }
+
     fun isPlaying(context: Context, kind: Target): Boolean {
         val target = sessions(context, kind).firstOrNull() ?: return false
         val active = playing(state(target))
