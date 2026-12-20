@@ -39,6 +39,16 @@ class NativeShadeStateTest {
         s.reset()
         assertFalse(s.open)
     }
+    @Test fun explicitShadeAndActionSignalsAreIndependent() {
+        val s = NativeShadeState()
+        s.observe(NativeShadeState.explicitClass("com.android.systemui.shade.NotificationShadePanel"))
+        assertTrue(s.open)
+        s.systemAction(true)
+        s.observe(Pane.LOCK)
+        assertTrue(s.open)
+        s.systemAction(false)
+        assertFalse(s.open)
+    }
     @Test fun genericSystemUiClassesAreNotTreatedAsOpenShade() {
         assertEquals(Pane.UNKNOWN, NativeShadeState.explicitClass("android.widget.FrameLayout"))
         assertEquals(Pane.UNKNOWN, NativeShadeState.explicitClass("com.android.systemui.shade.NotificationShadeWindowView"))
