@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27w-card-boundary-fit"
+                versionNameSuffix = "-custom-stage13x-r27x-whole-card-resting-viewport"
             }
             isMinifyEnabled = true
             isShrinkResources = true
