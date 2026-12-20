@@ -752,8 +752,11 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
 
         private fun boundaryFaces(): List<FloatingBoundaryFit.Row>? {
-            if (!isAttachedToWindow || !expanded() || folding() || liveDrag ||
-                innerDrag.active || individualGestureClaimed || individualGestureSettling != null ||
+            // Only apply the resting visual bounds where the existing native
+            // surface touch-region support can also release the clipped area.
+            if (Build.VERSION.SDK_INT < 33 || !isAttachedToWindow || !expanded() || folding() || liveDrag ||
+                innerDrag.active || individualGestureClaimed ||
+                individualGestureSettling?.let { it.individualSwipeOpening || it.individualSwipeClosing } == true ||
                 openingAnchor != null || isLayoutRequested) return null
             val rows = getChildAt(0) as? FloatingPileRows ?: return null
             if (rows.isLayoutRequested || rows.removalReflowHeld || rows.atomicRemovalPending ||
@@ -2269,7 +2272,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             // The separate draw-only icon strip must obey the same resting
             // boundary when it shares a media row with the viewport.
             val trim = viewport?.clipBounds
-            if (trim != null && rows != null && (0 until rows.childCount).any {
+            if (viewport != null && trim != null && rows != null && (0 until rows.childCount).any {
                     rows.getChildAt(it) is FloatingActionPills || rows.getChildAt(it) is MediaPlayerView
                 }) {
                 val save = canvas.save()
