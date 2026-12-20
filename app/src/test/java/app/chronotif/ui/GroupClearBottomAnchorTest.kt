@@ -14,6 +14,14 @@ class GroupClearBottomAnchorTest {
         assertEquals(600, FloatingRemovalAnchor.groupClearScroll(1200, 400, 600, 0))
     }
 
+    @Test fun onlyStrandedFittingReserveNeedsRecovery() {
+        org.junit.Assert.assertTrue(FloatingRemovalAnchor.strandedReserve(1200, 80, 600, 0))
+        org.junit.Assert.assertTrue(FloatingRemovalAnchor.strandedReserve(1200, 400, 600, 300))
+        org.junit.Assert.assertFalse(FloatingRemovalAnchor.strandedReserve(1200, 400, 600, 600))
+        org.junit.Assert.assertFalse(FloatingRemovalAnchor.strandedReserve(1200, 900, 600, 0))
+        org.junit.Assert.assertFalse(FloatingRemovalAnchor.strandedReserve(500, 500, 600, 0))
+    }
+
     @Test fun fittingOrBottomAlignedListKeepsItsBottomAnchor() {
         assertEquals(0, FloatingRemovalAnchor.groupClearScroll(500, 300, 600, 0))
         assertEquals(600, FloatingRemovalAnchor.groupClearScroll(1200, 900, 600, 600))

@@ -38,6 +38,12 @@ internal object FloatingRemovalAnchor {
         return maxOf(originalScroll, minOf(reserve, range)).coerceIn(0, range)
     }
 
+    // A settled reserve must not consume the only visible portion of a
+    // real list that fits inside the existing safe viewport.
+    fun strandedReserve(held: Int, natural: Int, viewport: Int, scroll: Int): Boolean =
+        natural > 0 && viewport > 0 && natural <= viewport &&
+            held > natural && scroll < (held - viewport).coerceAtLeast(0)
+
     fun handoff(oldHeight: Int, naturalHeight: Int, viewportHeight: Int, oldScroll: Int): Handoff {
         val shrink = (oldHeight - naturalHeight).coerceAtLeast(0)
         // A fitting list, or a list shrinking below the viewport while already
@@ -475,6 +481,24 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private var guardObserver: android.view.ViewTreeObserver? = null
     val removalReflowHeld: Boolean get() = heldHeight > 0
     val atomicRemovalPending: Boolean get() = guard != null
+    val hasSettledReserve: Boolean get() = topReserve > 0 && heldHeight == 0 &&
+        guard == null && lowerPins.isEmpty() && mediaPinOwner == null
+
+    // Called only at an idle, fully laid-out pre-draw. Drop the artificial
+    // extent and remeasure the real content at the same safe window bottom.
+    // This also covers a media-only list, with no CardView to trigger fitting.
+    fun recoverStrandedReserve(): Boolean {
+        val viewport = parent as? android.widget.ScrollView ?: return false
+        if (!hasSettledReserve || !FloatingRemovalAnchor.strandedReserve(
+                height, naturalHeight, viewport.height, viewport.scrollY)) return false
+        viewport.getLocationOnScreen(location)
+        val bottom = location[1] + viewport.height
+        topReserve = 0
+        reserveExtent = 0
+        innerCloseReserve = false
+        settleWindow(viewport, bottom, 0, innerHandoff = true)
+        return true
+    }
     private data class RowPin(val tag: Any?, val screenTop: Int, val baseline: Float)
     private val lowerPins = LinkedHashMap<View, RowPin>()
     private var pinObserver: android.view.ViewTreeObserver? = null
@@ -659,7 +683,10 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         // release path after the existing pin/scroll handoff settles.
         if (groupClear && naturalHeight <= viewport.height && topReserve > 0) {
             val target = (oldHeight - viewport.height).coerceAtLeast(0)
-            if (savedScroll != target) clearLowerPins()
+            // Once the survivors fit, the bottom-aligned layout owns the
+            // final positions. Even unchanged scroll can leave stale pins
+            // from a partly/off-screen lower row.
+            clearLowerPins()
             savedScroll = target
             innerCloseReserve = true
         }

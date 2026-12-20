@@ -756,10 +756,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 postDelayed(boundaryFit, 80L)
         }
 
-        private fun boundaryFaces(): List<FloatingBoundaryFit.Row>? {
-            // Only apply the resting visual bounds where the existing native
-            // surface touch-region support can also release the clipped area.
-            if (!Prefs.floatingWholeCardFit || Build.VERSION.SDK_INT < 33 || !isAttachedToWindow || !expanded() || folding() || liveDrag ||
+        private fun boundaryFaces(forReserveRecovery: Boolean = false): List<FloatingBoundaryFit.Row>? {
+            // Only apply optional resting visual bounds where the existing
+            // native surface touch-region support can release clipped areas.
+            // Recovery of a stale layout reserve is independent of that option.
+            if ((!forReserveRecovery && (!Prefs.floatingWholeCardFit || Build.VERSION.SDK_INT < 33)) ||
+                !isAttachedToWindow || !expanded() || folding() || liveDrag ||
                 innerDrag.active || individualGestureClaimed ||
                 individualGestureSettling?.let { it.individualSwipeOpening || it.individualSwipeClosing } == true ||
                 openingAnchor != null || isLayoutRequested) return null
@@ -1295,9 +1297,16 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     transition.alignClosingRows(it, height)
                 }
             }
-            checkBoundaryFit()
+            val pile = getChildAt(0) as? FloatingPileRows
+            val recovered = !boundaryTouchActive && pile?.hasSettledReserve == true &&
+                boundaryFaces(forReserveRecovery = true) != null &&
+                pile.recoverStrandedReserve()
+            if (recovered) {
+                clearBoundaryFit()
+                boundaryWasBusy = true
+            } else checkBoundaryFit()
             traceScrollGeometry()
-            true
+            !recovered
         }
 
         override fun onAttachedToWindow() {
