@@ -18,6 +18,11 @@ internal class FloatingRecentIcons(private val context: Context) {
     private var surface: Drawable? = null
     private var dirty = false
     private var started = 0L
+    private var membershipChanged = false
+    private var widthFrom = 0
+    private var widthTarget = 0
+    private var widthStarted = 0L
+    private val arriving = HashMap<String, Long>()
     private var alpha = 0
     private var size = 0
     private var count = 0
@@ -41,6 +46,9 @@ internal class FloatingRecentIcons(private val context: Context) {
         if (!Prefs.floatingRecentAppIcons) {
             if (glyphs.isNotEmpty()) dirty = true
             glyphs = emptyList()
+            arriving.clear()
+            widthTarget = 0
+            membershipChanged = false
             surface = null
             return
         }
@@ -62,8 +70,14 @@ internal class FloatingRecentIcons(private val context: Context) {
         }
         if (glyphs.map { it.token } != next.map { it.token }) {
             if (glyphs.isEmpty() && next.isNotEmpty()) started = SystemClock.uptimeMillis()
-            // Never keep removed/hidden app icons around for a fade-out.
+            val now = SystemClock.uptimeMillis()
+            val tokens = next.mapTo(HashSet()) { it.token }
+            arriving.keys.retainAll(tokens)
+            for (g in next) if (g.token !in cached) arriving[g.token] = now
+            // Never retain removed or newly private icons for a fade-out.
+            // Their space contracts smoothly instead.
             glyphs = next
+            membershipChanged = true
             dirty = true
         }
         if (next.isEmpty()) surface = null
@@ -79,6 +93,10 @@ internal class FloatingRecentIcons(private val context: Context) {
         val oldSize = size
         val oldCount = count
         val oldIntegrated = integratedBadge
+        val now = SystemClock.uptimeMillis()
+        val animate = android.animation.ValueAnimator.areAnimatorsEnabled()
+        arriving.entries.removeAll { !animate || now - it.value >= MORPH_MS }
+        var needsFrame = false
         integratedBadge = false
         box.setEmpty()
         clip.setEmpty()
@@ -132,9 +150,20 @@ internal class FloatingRecentIcons(private val context: Context) {
                     size = fit.second
                     integratedBadge = notificationCount > 0
                     val w = pad * 2 + reserve + count * size + (count - 1) * stepGap
-                    box.set(left, top, left + w, top + h)
-                    val fade = if (android.animation.ValueAnimator.areAnimatorsEnabled())
-                        ((SystemClock.uptimeMillis() - started) / 140f).coerceIn(0f, 1f) else 1f
+                    if (w != widthTarget) {
+                        widthFrom = if (animate && membershipChanged && !oldBox.isEmpty)
+                            oldBox.width().coerceAtMost(right - left) else w
+                        widthTarget = w
+                        widthStarted = now
+                    }
+                    val elapsed = now - widthStarted
+                    val displayWidth = if (animate) morphWidth(widthFrom, widthTarget, elapsed)
+                        .coerceAtMost(right - left) else w
+                    box.set(left, top, left + displayWidth, top + h)
+                    val fade = if (animate)
+                        ((now - started) / 140f).coerceIn(0f, 1f) else 1f
+                    needsFrame = animate && ((widthFrom != widthTarget && elapsed < MORPH_MS) ||
+                        fade < 1f || arriving.isNotEmpty())
                     alpha = (255 * opacity.coerceIn(0f, 1f) * fade).toInt()
                     if (!Rect.intersects(box, clip)) alpha = 0
                     // Do not replace the old counter with a clipped one.
@@ -148,7 +177,10 @@ internal class FloatingRecentIcons(private val context: Context) {
         val changed = dirty || box != oldBox || clip != oldClip || alpha != oldAlpha ||
             count != oldCount || size != oldSize || integratedBadge != oldIntegrated
         dirty = false
-        return changed
+        membershipChanged = false
+        if (box.isEmpty || alpha == 0 && !needsFrame) widthTarget = 0
+        if (needsFrame && root.isShown) root.postInvalidateOnAnimation()
+        return changed || needsFrame
     }
 
     fun draw(canvas: Canvas) {
@@ -158,6 +190,7 @@ internal class FloatingRecentIcons(private val context: Context) {
         canvas.clipRect(clip)
         val layer = canvas.saveLayerAlpha(box.left.toFloat(), box.top.toFloat(),
             box.right.toFloat(), box.bottom.toFloat(), alpha)
+        canvas.clipRect(box)
         bg.bounds = box
         bg.draw(canvas)
         var x = box.left + context.dp(6)
@@ -179,7 +212,12 @@ internal class FloatingRecentIcons(private val context: Context) {
         val y = box.centerY() - size / 2
         for (g in glyphs.take(count)) {
             g.drawable.setBounds(x, y, x + size, y + size)
+            val since = arriving[g.token]
+            val previousAlpha = g.drawable.alpha
+            if (since != null) g.drawable.alpha = (previousAlpha *
+                ((SystemClock.uptimeMillis() - since).toFloat() / MORPH_MS).coerceIn(0f, 1f)).toInt()
             g.drawable.draw(canvas)
+            if (since != null) g.drawable.alpha = previousAlpha
             x += size + context.dp(2)
         }
         canvas.restoreToCount(layer)
@@ -188,6 +226,16 @@ internal class FloatingRecentIcons(private val context: Context) {
 
     companion object {
         const val MAX_ICONS = 10
+        private const val MORPH_MS = 180L
+
+        internal fun representedKeys(rowKeys: Iterable<String>, runningKeys: Iterable<String>): Set<String> =
+            (rowKeys + runningKeys).toSet()
+
+        internal fun morphWidth(from: Int, to: Int, elapsed: Long): Int {
+            val t = (elapsed.toFloat() / MORPH_MS).coerceIn(0f, 1f)
+            val eased = t * t * (3f - 2f * t)
+            return (from + (to - from) * eased).toInt()
+        }
         /** Prefer all ten; reduce icon size before reducing count. */
         fun fit(width: Int, requested: Int, padding: Int, gap: Int,
             preferred: Int, minimum: Int): Pair<Int, Int> {
