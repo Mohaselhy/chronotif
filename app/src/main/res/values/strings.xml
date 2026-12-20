@@ -819,6 +819,8 @@
     <string name="floating_card_lift">Raise notification stack</string>
     <string name="floating_lock_media">Show media card</string>
     <string name="floating_lock_media_desc">Show media controls in the floating lock notifications. Turning this off hides them from both folded and expanded lists without changing playback or the regular notification panel.</string>
+    <string name="floating_recent_app_icons">Show recent app icons</string>
+    <string name="floating_recent_app_icons_desc">Display up to 10 recent distinct notification icons in a small capsule beside the media pill when space permits. Respects lock-screen privacy.</string>
     <string name="floating_start_in_main_stack">Start in main stack</string>
     <string name="floating_start_in_main_stack_desc">Show the folded main stack when lock-screen cards first appear. Turn off to start with the scrollable card list instead. App and conversation grouping and manual collapse are unchanged.</string>
     <string name="floating_swipe_open_individual">Swipe down to expand individual card</string>
