@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27y-fast-optional-fit-indicators"
+                versionNameSuffix = "-custom-stage13x-r27z-group-clear-bottom-anchor"
             }
             isMinifyEnabled = true
             isShrinkResources = true
