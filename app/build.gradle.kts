@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27n-group-clear-handoff"
+                versionNameSuffix = "-custom-stage13x-r27o-initial-pile-layout"
             }
             isMinifyEnabled = true
             isShrinkResources = true
