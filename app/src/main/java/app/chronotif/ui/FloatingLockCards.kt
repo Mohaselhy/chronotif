@@ -2013,6 +2013,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 e.actionMasked == MotionEvent.ACTION_UP) {
                 boundaryTouchActive = false
                 scheduleBoundaryFit()
+                (parent as? View)?.invalidate()
             }
             if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_MOVE ||
                 e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
