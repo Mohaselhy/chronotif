@@ -767,6 +767,13 @@ internal class OuterCountBadgeView(context: Context) : View(context) {
     private val ink = Rect()
     private var label = ""
     private var textSizeSp = 11f
+    // Only suppress painting, not the measured badge slot or its animation.
+    var integratedInIcons = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
 
     init {
         isClickable = false
@@ -784,7 +791,7 @@ internal class OuterCountBadgeView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (width <= 0 || height <= 0 || label.isEmpty()) return
+        if (integratedInIcons || width <= 0 || height <= 0 || label.isEmpty()) return
         val cx = width / 2f
         val cy = height / 2f
         val radius = minOf(cx, cy)
