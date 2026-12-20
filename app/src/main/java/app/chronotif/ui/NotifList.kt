@@ -900,8 +900,12 @@ class NotifList(
             // Use the same filtered source and actual row membership as the
             // cards, before reducing the list to the compact front. Do not
             // expose hidden or redacted small icons, even briefly.
+            // Running is a summary row in the compact pile, so it has no
+            // per-entry reveal keys there. Its eligible icons still belong
+            // in the capsule in both layouts; the red count remains unchanged.
             val represented = if (Prefs.floatingRecentAppIcons)
-                rows.flatMap { it.revealKeys }.toHashSet() else emptySet()
+                FloatingRecentIcons.representedKeys(rows.flatMap { it.revealKeys }, s.running.map { it.key })
+                else emptySet()
             val entries = all.filter { it.key in represented &&
                 vis[it.key] == LockPolicy.Vis.SHOW }
             (container as? FloatingPileRows)?.recentIcons?.bind(entries, visibleCount)
