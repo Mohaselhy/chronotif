@@ -658,7 +658,9 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         // no longer useful. Reuse the established bottom-aligned reserve
         // release path after the existing pin/scroll handoff settles.
         if (groupClear && naturalHeight <= viewport.height && topReserve > 0) {
-            savedScroll = (oldHeight - viewport.height).coerceAtLeast(0)
+            val target = (oldHeight - viewport.height).coerceAtLeast(0)
+            if (savedScroll != target) clearLowerPins()
+            savedScroll = target
             innerCloseReserve = true
         }
         settleWindow(viewport, savedBottom, savedScroll, innerHandoff = groupClear && innerCloseReserve)
