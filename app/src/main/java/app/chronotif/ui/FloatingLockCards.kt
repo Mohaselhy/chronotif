@@ -730,6 +730,57 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var heldFoldedCard: CardView? = null
         private var heldFoldedIdentity: Pair<String, Any?>? = null
         private var deliberateListScroll = false
+        // Resting alignment is armed only by an actual ordinary list drag.
+        // No competing clock during card/group/main-stack transitions.
+        private var boundaryFitPending = false
+        private var boundaryFitDownScroll = 0
+        private val boundaryFit = Runnable {
+            if (boundaryFitPending) {
+                boundaryFitPending = false
+                settleCardBoundaries()
+            }
+        }
+
+        private fun cancelBoundaryFit() {
+            boundaryFitPending = false
+            removeCallbacks(boundaryFit)
+        }
+
+        private fun scheduleBoundaryFit() {
+            removeCallbacks(boundaryFit)
+            postDelayed(boundaryFit, 180L)
+        }
+
+        private fun settleCardBoundaries() {
+            if (!isAttachedToWindow || !expanded() || folding() || liveDrag ||
+                innerDrag.active || individualGestureClaimed || individualGestureSettling != null ||
+                openingAnchor != null || isLayoutRequested) return
+            val rows = getChildAt(0) as? FloatingPileRows ?: return
+            if (rows.isLayoutRequested || rows.removalReflowHeld || rows.atomicRemovalPending ||
+                rows.translationY != 0f) return
+            val viewport = height - paddingTop - paddingBottom
+            val range = (rows.bottom - height + paddingBottom).coerceAtLeast(0)
+            if (range == 0 || viewport <= 0) return
+            val faces = ArrayList<FloatingBoundaryFit.Row>()
+            for (i in 0 until rows.childCount) {
+                val row = rows.getChildAt(i)
+                if (row.visibility != View.VISIBLE || row.height <= 0) continue
+                if (row.translationY != 0f || row.alpha < .99f || row.isLayoutRequested) return
+                val card = when (row) {
+                    is CardView -> row
+                    is StackView -> row.card
+                    else -> null
+                }
+                if (card != null && (card.swipe.inMotion || card.individualSwipeOpening ||
+                        card.individualSwipeClosing || card.individualOpeningAnimating)) return
+                if (row is MediaPlayerView && row.mediaHeightChanging) return
+                // Include headers and the media pill, too; never slice their face.
+                faces += FloatingBoundaryFit.Row(rows.top + row.top - paddingTop,
+                    rows.top + row.bottom - paddingTop)
+            }
+            val target = FloatingBoundaryFit.target(faces, viewport, range, scrollY, dp(48))
+            if (target != scrollY) smoothScrollTo(0, target)
+        }
         private var geometryTraceUntil = 0L
         private var lastGeometryTrace = 0L
         private val traceLocation = IntArray(2)
@@ -1072,6 +1123,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             super.onScrollChanged(l, t, oldl, oldt)
             if (middleFoldOrigin && t != 0) middleFoldEligible = false
             if (t != oldt) (parent as? View)?.invalidate()
+            if (t != oldt && boundaryFitPending) scheduleBoundaryFit()
             if (expanded() && t != oldt && deliberateListScroll) {
                 postOnAnimation {
                     if (isAttachedToWindow && expanded() && !folding() && !innerDrag.active) {
@@ -1171,6 +1223,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         override fun onDetachedFromWindow() {
             if (viewTreeObserver.isAlive) viewTreeObserver.removeOnPreDrawListener(mainAlignmentDraw)
             removeCallbacks(recoverInnerDrag)
+            cancelBoundaryFit()
             handoffBody = null
             readingHandoff.reset()
             individualGestureTarget?.abortIndividualSwipeClose()
@@ -1865,6 +1918,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         }
 
         override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                cancelBoundaryFit()
+                boundaryFitDownScroll = scrollY
+            } else if (e.actionMasked == MotionEvent.ACTION_CANCEL ||
+                e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) cancelBoundaryFit()
+            val fitOnRelease = e.actionMasked == MotionEvent.ACTION_UP &&
+                deliberateListScroll && scrollY != boundaryFitDownScroll
             if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_MOVE ||
                 e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
                 geometryTraceUntil = android.os.SystemClock.uptimeMillis() + 700L
@@ -2146,7 +2206,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     }
                 }
             }
-            return if (gesture != 0) true else super.dispatchTouchEvent(e)
+            if (gesture != 0) return true
+            val handled = super.dispatchTouchEvent(e)
+            if (fitOnRelease && expanded() && !folding() && !innerDrag.active && !readingGesture && !mediaTouch) {
+                boundaryFitPending = true
+                scheduleBoundaryFit()
+            }
+            return handled
         }
     }
     /** Stable bounded surface; only the child viewport changes size. */
