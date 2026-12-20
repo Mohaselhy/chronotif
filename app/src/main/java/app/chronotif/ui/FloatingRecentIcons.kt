@@ -21,12 +21,23 @@ internal class FloatingRecentIcons(private val context: Context) {
     private var alpha = 0
     private var size = 0
     private var count = 0
+    private var notificationCount = 0
+    private var integratedBadge = false
+    private val badgePainter = OuterCountBadgeView(context)
+    internal val drawsCounter: Boolean get() = integratedBadge && alpha > 0
     private val box = Rect()
     private val clip = Rect()
     private val origin = IntArray(2)
     private val at = IntArray(2)
 
-    fun bind(entries: List<Entry>) {
+    fun bind(entries: List<Entry>, outerCount: Int) {
+        val nextCount = if (Prefs.floatingRecentAppIcons &&
+            FloatingCardAppearance.showOuterCountBadge(outerCount)) outerCount else 0
+        if (notificationCount != nextCount) {
+            notificationCount = nextCount
+            badgePainter.bind(nextCount)
+            dirty = true
+        }
         if (!Prefs.floatingRecentAppIcons) {
             if (glyphs.isNotEmpty()) dirty = true
             glyphs = emptyList()
@@ -67,6 +78,8 @@ internal class FloatingRecentIcons(private val context: Context) {
         val oldAlpha = alpha
         val oldSize = size
         val oldCount = count
+        val oldIntegrated = integratedBadge
+        integratedBadge = false
         box.setEmpty()
         clip.setEmpty()
         alpha = 0
@@ -81,7 +94,7 @@ internal class FloatingRecentIcons(private val context: Context) {
             val viewportBottom = viewportTop + viewport.height
             val left = (viewportLeft + rows.paddingLeft + context.dp(8)).coerceAtLeast(0)
             val gap = context.dp(6)
-            val h = context.dp(32)
+            val h = context.dp(28)
             var right = minOf(root.width, viewportRight - rows.paddingRight - context.dp(8))
             var top = viewportTop - gap - h
             var opacity = viewport.alpha * rows.alpha
@@ -108,23 +121,32 @@ internal class FloatingRecentIcons(private val context: Context) {
                 clip.set(0, 0, root.width, viewportTop.coerceAtLeast(0))
             }
             if (room && right > left && !clip.isEmpty) {
-                val pad = context.dp(8)
-                val stepGap = context.dp(3)
-                val fit = fit(right - left, glyphs.size, pad, stepGap, context.dp(18), context.dp(12))
+                val pad = context.dp(6)
+                val stepGap = context.dp(2)
+                val badgeSize = context.dp(16)
+                val reserve = if (notificationCount > 0) badgeSize + stepGap else 0
+                val fit = fit(right - left - reserve, glyphs.size, pad, stepGap,
+                    context.dp(16), context.dp(11))
                 if (fit.first > 0) {
                     count = fit.first
                     size = fit.second
-                    val w = pad * 2 + count * size + (count - 1) * stepGap
+                    integratedBadge = notificationCount > 0
+                    val w = pad * 2 + reserve + count * size + (count - 1) * stepGap
                     box.set(left, top, left + w, top + h)
                     val fade = if (android.animation.ValueAnimator.areAnimatorsEnabled())
                         ((SystemClock.uptimeMillis() - started) / 140f).coerceIn(0f, 1f) else 1f
                     alpha = (255 * opacity.coerceIn(0f, 1f) * fade).toInt()
                     if (!Rect.intersects(box, clip)) alpha = 0
+                    // Do not replace the old counter with a clipped one.
+                    if (integratedBadge && !clip.contains(box)) {
+                        integratedBadge = false
+                        alpha = 0
+                    }
                 }
             }
         }
         val changed = dirty || box != oldBox || clip != oldClip || alpha != oldAlpha ||
-            count != oldCount || size != oldSize
+            count != oldCount || size != oldSize || integratedBadge != oldIntegrated
         dirty = false
         return changed
     }
@@ -138,12 +160,27 @@ internal class FloatingRecentIcons(private val context: Context) {
             box.right.toFloat(), box.bottom.toFloat(), alpha)
         bg.bounds = box
         bg.draw(canvas)
-        var x = box.left + context.dp(8)
+        var x = box.left + context.dp(6)
+        if (integratedBadge) {
+            val badgeSize = context.dp(16)
+            val saveBadge = canvas.save()
+            canvas.translate(x.toFloat(), (box.centerY() - badgeSize / 2).toFloat())
+            // Reuse the original count rendering, with a smaller draw-only
+            // bounds; this view is never attached to the actual row hierarchy.
+            if (badgePainter.width != badgeSize || badgePainter.height != badgeSize) {
+                val spec = View.MeasureSpec.makeMeasureSpec(badgeSize, View.MeasureSpec.EXACTLY)
+                badgePainter.measure(spec, spec)
+                badgePainter.layout(0, 0, badgeSize, badgeSize)
+            }
+            badgePainter.draw(canvas)
+            canvas.restoreToCount(saveBadge)
+            x += badgeSize + context.dp(2)
+        }
         val y = box.centerY() - size / 2
         for (g in glyphs.take(count)) {
             g.drawable.setBounds(x, y, x + size, y + size)
             g.drawable.draw(canvas)
-            x += size + context.dp(3)
+            x += size + context.dp(2)
         }
         canvas.restoreToCount(layer)
         canvas.restoreToCount(save)
