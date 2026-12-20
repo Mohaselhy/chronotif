@@ -637,6 +637,11 @@ object Prefs {
         get() = sp.getBoolean("floating_lock_sync_dismiss", false)
         set(v) = sp.edit().putBoolean("floating_lock_sync_dismiss", v).apply()
 
+    /** Initial outer pile layout only; manual folds remain available. */
+    var floatingStartInMainStack: Boolean
+        get() = sp.getBoolean("floating_start_in_main_stack", true)
+        set(v) = sp.edit().putBoolean("floating_start_in_main_stack", v).apply()
+
     /** Existing floating gestures are opt-out and retain their original defaults. */
     var floatingSwipeOpenIndividual: Boolean
         get() = sp.getBoolean("floating_swipe_open_individual", true)

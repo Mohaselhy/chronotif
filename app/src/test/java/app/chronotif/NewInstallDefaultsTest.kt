@@ -30,6 +30,27 @@ class NewInstallDefaultsTest {
         saved.edit().clear().commit()
     }
 
+    @Test
+    fun initialFloatingPileDefaultsToMainStackAndPersistsUserChoice() {
+        Prefs.init(context)
+        assertTrue(Prefs.floatingStartInMainStack)
+        Prefs.floatingStartInMainStack = false
+        Prefs.init(context)
+        assertFalse(Prefs.floatingStartInMainStack)
+        Prefs.floatingStartInMainStack = true
+        Prefs.init(context)
+        assertTrue(Prefs.floatingStartInMainStack)
+    }
+
+    @Test
+    fun upgradedFloatingPileKeepsMainStackDefaultWithoutNewSetting() {
+        updatedFromAnOlderVersion()
+        saved.edit().putBoolean("floating_group_by_app", false).commit()
+        Prefs.init(context)
+        assertTrue(Prefs.floatingStartInMainStack)
+        assertFalse(Prefs.floatingGroupByApp)
+    }
+
     private fun updatedFromAnOlderVersion() {
         shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName).apply {
             firstInstallTime = 1_000L
