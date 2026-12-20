@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27t-media-squircle-glow"
+                versionNameSuffix = "-custom-stage13x-r27u-visible-playback-glow"
             }
             isMinifyEnabled = true
             isShrinkResources = true

@@ -87,10 +87,42 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     private val movingCapsule = Path()
     private val rim = MediaSurfaceOutline(context)
     private var playbackGlow = false
+    private var shortcutGlow = false
+    private var glowVisible = false
+    // Check state only while visible. This is not a drawing/animation loop:
+    // redraw only when playback actually changes.
+    private val glowCheck = object : Runnable {
+        override fun run() {
+            if (!glowVisible || !isAttachedToWindow) return
+            val next = !expandedMedia && mode == Mode.NORMAL && incoming == null &&
+                !playbackGlow && MediaAppShortcuts.hasPlayingShortcut(context)
+            if (shortcutGlow != next) {
+                shortcutGlow = next
+                invalidate()
+            }
+            postDelayed(this, 1500L)
+        }
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        glowVisible = isVisible
+        removeCallbacks(glowCheck)
+        if (isVisible) post(glowCheck)
+        else if (shortcutGlow) {
+            shortcutGlow = false
+            invalidate()
+        }
+    }
 
     internal fun setPlaybackGlow(playing: Boolean) {
         if (playbackGlow == playing) return
         playbackGlow = playing
+        if (!playing) shortcutGlow = false
+        if (glowVisible) {
+            removeCallbacks(glowCheck)
+            post(glowCheck)
+        }
         invalidate()
     }
     private val finishClear = Runnable {
@@ -208,7 +240,7 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     }
 
     private fun drawRim(canvas: Canvas) {
-        val playing = if (media == null) youtube.isActivated || music.isActivated else playbackGlow
+        val playing = playbackGlow || shortcutGlow
         rim.draw(canvas, face.left.toFloat(), face.top.toFloat(), face.right.toFloat(),
             face.bottom.toFloat(), minOf(context.dp(CORNER_DP).toFloat(), face.height / 2f),
             glow = playing && mode == Mode.NORMAL && incoming == null)
@@ -367,6 +399,9 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     }
 
     override fun onDetachedFromWindow() {
+        glowVisible = false
+        shortcutGlow = false
+        removeCallbacks(glowCheck)
         reset()
         super.onDetachedFromWindow()
     }
