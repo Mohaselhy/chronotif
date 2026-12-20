@@ -293,7 +293,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private fun showStack() {
         if (!allowed()) { hideAll(); return }
         val g = geometry() ?: return
-        expanded = false
+        // Read once on creation. Live refreshes must not override the user's
+        // manual collapse/expansion during the lifetime of this overlay.
+        expanded = !Prefs.floatingStartInMainStack
         val shadowGutter = FloatingCardAppearance.shadowGutter(Prefs.floatingCardDepth)
         val rows = FloatingPileRows(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -337,6 +339,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 }
             })
         try {
+            // Select the real initial list before measuring or attaching the
+            // window. No compact-to-expanded flash or startup cascade.
+            // Render normally so nested app/conversation groups stay folded.
+            cards.floatingCollapsed = !expanded
             cards.render()
             if (rows.childCount == 0) return
             // The outer surface must be fixed from creation, including compact
