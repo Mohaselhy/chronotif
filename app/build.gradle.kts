@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27z-group-clear-bottom-anchor"
+                versionNameSuffix = "-custom-stage13x-r28a-settled-reserve-recovery"
             }
             isMinifyEnabled = true
             isShrinkResources = true
