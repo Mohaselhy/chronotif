@@ -735,26 +735,31 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var boundaryTouchActive = false
         private var boundaryWasBusy = true
         private var boundarySignature = 0
+        private var boundaryLastScroll = 0L
+        private var boundaryMoreAbove = false
+        private var boundaryMoreBelow = false
         private val boundaryFit = Runnable { settleCardBoundaries() }
 
         private fun clearBoundaryFit() {
             removeCallbacks(boundaryFit)
-            if (clipBounds != null) {
+            if (clipBounds != null || boundaryMoreAbove || boundaryMoreBelow) {
                 clipBounds = null
+                boundaryMoreAbove = false
+                boundaryMoreBelow = false
                 (parent as? View)?.invalidate()
             }
         }
 
         private fun scheduleBoundaryFit() {
             removeCallbacks(boundaryFit)
-            if (expanded() && !boundaryTouchActive && isAttachedToWindow)
-                postDelayed(boundaryFit, 180L)
+            if (Prefs.floatingWholeCardFit && expanded() && !boundaryTouchActive && isAttachedToWindow)
+                postDelayed(boundaryFit, 80L)
         }
 
         private fun boundaryFaces(): List<FloatingBoundaryFit.Row>? {
             // Only apply the resting visual bounds where the existing native
             // surface touch-region support can also release the clipped area.
-            if (Build.VERSION.SDK_INT < 33 || !isAttachedToWindow || !expanded() || folding() || liveDrag ||
+            if (!Prefs.floatingWholeCardFit || Build.VERSION.SDK_INT < 33 || !isAttachedToWindow || !expanded() || folding() || liveDrag ||
                 innerDrag.active || individualGestureClaimed ||
                 individualGestureSettling?.let { it.individualSwipeOpening || it.individualSwipeClosing } == true ||
                 openingAnchor != null || isLayoutRequested) return null
@@ -780,16 +785,57 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             return faces
         }
 
-        private fun settleCardBoundaries() {
-            if (boundaryTouchActive) return
-            val faces = boundaryFaces() ?: return
+        private fun settleCardBoundaries(faces: List<FloatingBoundaryFit.Row>? = boundaryFaces()) {
+            if (boundaryTouchActive || faces == null) return
             val viewport = height - paddingTop - paddingBottom
             val trim = FloatingBoundaryFit.wholeRows(faces, viewport, scrollY)
             val next = trim?.let { Rect(0, paddingTop + it.top, width, paddingTop + it.bottom) }
-            if (clipBounds != next) {
+            val top = scrollY + (trim?.top ?: 0)
+            val bottom = scrollY + (trim?.bottom ?: viewport)
+            val above = faces.any { it.card && it.top < top }
+            val below = faces.any { it.card && it.bottom > bottom }
+            if (clipBounds != next || boundaryMoreAbove != above || boundaryMoreBelow != below) {
                 clipBounds = next
+                boundaryMoreAbove = above
+                boundaryMoreBelow = below
                 (parent as? View)?.invalidate()
             }
+        }
+
+        // Drawing-only overflow indicators. No row, extra spacing or
+        // touch target; use existing empty trim space where it fits.
+        fun drawBoundaryIndicators(canvas: Canvas, paint: Paint) {
+            if (!Prefs.floatingWholeCardFit || !expanded() || folding() ||
+                boundaryTouchActive || (!boundaryMoreAbove && !boundaryMoreBelow)) return
+            val trim = clipBounds
+            val h = dp(14).toFloat()
+            val w = dp(28).toFloat()
+            val cx = left + width / 2f
+            val edge = dp(2).toFloat()
+            val pal = Palette(context)
+            val fg = FloatingGlass.text(pal.text)
+            val bg = FloatingGlass.solidColour(pal.card)
+            fun arrow(up: Boolean) {
+                val available = if (up) (trim?.top ?: 0) else height - (trim?.bottom ?: height)
+                val y = if (up) {
+                    if (available >= h + edge) top + available - h - edge else top + edge
+                } else {
+                    if (available >= h + edge) top + height - available + edge else top + height - h - edge
+                }
+                paint.style = Paint.Style.FILL
+                paint.color = bg
+                canvas.drawRoundRect(cx - w / 2f, y, cx + w / 2f, y + h, h / 2f, h / 2f, paint)
+                paint.color = fg
+                paint.strokeWidth = dp(2).toFloat()
+                paint.strokeCap = Paint.Cap.ROUND
+                val cy = y + h / 2f
+                val dx = dp(4).toFloat()
+                val dy = dp(2).toFloat() * if (up) 1 else -1
+                canvas.drawLine(cx - dx, cy + dy, cx, cy - dy, paint)
+                canvas.drawLine(cx, cy - dy, cx + dx, cy + dy, paint)
+            }
+            if (boundaryMoreAbove) arrow(true)
+            if (boundaryMoreBelow) arrow(false)
         }
 
         private fun checkBoundaryFit() {
@@ -806,7 +852,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 boundaryWasBusy = false
                 boundarySignature = signature
                 clearBoundaryFit()
-                scheduleBoundaryFit()
+                // Initial expansion or a settled layout need not wait for
+                // another timer. Only real scrolling needs an idle debounce.
+                if (!boundaryTouchActive &&
+                    android.os.SystemClock.uptimeMillis() - boundaryLastScroll >= 80L)
+                    settleCardBoundaries(faces)
+                else scheduleBoundaryFit()
             }
         }
 
@@ -1153,6 +1204,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             if (middleFoldOrigin && t != 0) middleFoldEligible = false
             if (t != oldt) (parent as? View)?.invalidate()
             if (t != oldt) {
+                boundaryLastScroll = android.os.SystemClock.uptimeMillis()
                 clearBoundaryFit()
                 scheduleBoundaryFit()
             }
@@ -1956,10 +2008,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             if (e.actionMasked == MotionEvent.ACTION_DOWN) {
                 boundaryTouchActive = true
                 removeCallbacks(boundaryFit)
+                (parent as? View)?.invalidate()
             } else if (e.actionMasked == MotionEvent.ACTION_CANCEL ||
                 e.actionMasked == MotionEvent.ACTION_UP) {
                 boundaryTouchActive = false
                 scheduleBoundaryFit()
+                (parent as? View)?.invalidate()
             }
             if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_MOVE ||
                 e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
@@ -2260,6 +2314,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         private var appliedTouchBounds: Region? = null
         private var touchBoundsApplied = false
         private val boundaryPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val overflowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val boundaryRect = RectF()
         private val boundaryCardLocation = IntArray(2)
         private val boundaryRootLocation = IntArray(2)
@@ -2281,6 +2336,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 rows.recentIcons.draw(canvas)
                 canvas.restoreToCount(save)
             } else rows?.recentIcons?.draw(canvas)
+            viewport?.drawBoundaryIndicators(canvas, overflowPaint)
             val eligible = viewport?.boundaryFeedbackEligible() == true
             val atTop = eligible && viewport?.canScrollVertically(-1) == false
             val now = android.os.SystemClock.uptimeMillis()

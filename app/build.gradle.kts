@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27x-whole-card-resting-viewport"
+                versionNameSuffix = "-custom-stage13x-r27y-fast-optional-fit-indicators"
             }
             isMinifyEnabled = true
             isShrinkResources = true

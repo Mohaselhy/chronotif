@@ -643,6 +643,11 @@ object Prefs {
         set(v) = sp.edit().putBoolean("floating_recent_app_icons", v).apply()
 
     /** Initial outer pile layout only; manual folds remain available. */
+    /** Whole-card resting viewport; opt out to keep ordinary clipping. */
+    var floatingWholeCardFit: Boolean
+        get() = sp.getBoolean("floating_whole_card_fit", true)
+        set(v) = sp.edit().putBoolean("floating_whole_card_fit", v).apply()
+
     var floatingStartInMainStack: Boolean
         get() = sp.getBoolean("floating_start_in_main_stack", true)
         set(v) = sp.edit().putBoolean("floating_start_in_main_stack", v).apply()
