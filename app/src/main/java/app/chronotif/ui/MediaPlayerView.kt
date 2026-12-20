@@ -1089,9 +1089,9 @@ internal class MediaSurfaceOutline(context: Context) {
             canvas.drawRoundRect(rect, r, r, paint)
         }
         if (glow) {
-            ring(stroke * 4f, 0x1861D8C8)
-            ring(stroke * 2.5f, 0x4661D8C8)
-            ring(stroke, 0xE680E8D8.toInt())
+            ring(stroke * 6f, 0x2861D8C8)
+            ring(stroke * 4f, 0x6661D8C8)
+            ring(stroke * 2f, 0xFF8BFFF0.toInt())
         } else ring(stroke, 0x668F8F8F)
     }
 }
