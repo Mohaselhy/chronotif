@@ -2205,6 +2205,18 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             val rows = viewport?.getChildAt(0) as? FloatingPileRows
             if (rows?.recentIcons?.prepare(this, viewport, rows) == true)
                 invalidate()
+            // Retain the exact original count row and margins. Fall back
+            // to its badge whenever the capsule cannot show the full counter.
+            if (rows != null) {
+                for (i in 0 until rows.childCount) {
+                    val row = rows.getChildAt(i)
+                    if (row.tag == "pile:count" && row is FrameLayout) {
+                        (row.getChildAt(0) as? OuterCountBadgeView)?.integratedInIcons =
+                            rows.recentIcons.drawsCounter
+                        break
+                    }
+                }
+            }
             true
         }
 
