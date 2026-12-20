@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27s-dismissal-confirmation"
+                versionNameSuffix = "-custom-stage13x-r27t-media-squircle-glow"
             }
             isMinifyEnabled = true
             isShrinkResources = true

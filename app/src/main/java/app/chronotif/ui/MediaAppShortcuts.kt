@@ -454,8 +454,22 @@ internal object MediaAppShortcuts {
     }
 
     fun updateButton(context: Context, button: ImageView, kind: Target) {
-        val active = isPlaying(context, kind)
-        button.setImageResource(if (active) R.drawable.ic_media_pause else R.drawable.ic_media_play)
+        val target = sessions(context, kind).firstOrNull()
+        val current = target?.let(::state)
+        val active = playing(current)
+        if (active && target != null) rememberPackage(kind, target.packageName)
+        // Activation is strictly actual playback, not buffering/connecting.
+        // The existing button update path invalidates the decorative rim.
+        val glowing = current?.state == PlaybackState.STATE_PLAYING
+        if (button.isActivated != glowing) {
+            button.isActivated = glowing
+            (button.parent as? android.view.View)?.invalidate()
+        }
+        button.setImageResource(when {
+            active -> R.drawable.ic_media_pause
+            kind == Target.MUSIC -> R.drawable.ic_media_music_play
+            else -> R.drawable.ic_media_play
+        })
         button.contentDescription = (if (active) "Pause " else "Play ") + label(kind)
         val tint = when (kind) {
             Target.YOUTUBE -> 0xFFFF6666.toInt()
@@ -471,7 +485,7 @@ internal object MediaAppShortcuts {
             val padding = context.dp(14)
             val verticalPadding = context.dp(18)
             setPadding(padding, verticalPadding, padding, verticalPadding)
-            setImageResource(R.drawable.ic_media_play)
+            setImageResource(if (kind == Target.MUSIC) R.drawable.ic_media_music_play else R.drawable.ic_media_play)
             contentDescription = "Play or pause " + label(kind)
             setOnClickListener {
                 toggle(context, kind)

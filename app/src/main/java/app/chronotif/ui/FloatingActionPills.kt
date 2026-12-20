@@ -86,6 +86,13 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     private val capsule = Path()
     private val movingCapsule = Path()
     private val rim = MediaSurfaceOutline(context)
+    private var playbackGlow = false
+
+    internal fun setPlaybackGlow(playing: Boolean) {
+        if (playbackGlow == playing) return
+        playbackGlow = playing
+        invalidate()
+    }
     private val finishClear = Runnable {
         val callback = capturedClear
         capturedClear = null
@@ -97,7 +104,7 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     }
 
     private fun round(colour: Int) = GradientDrawable().apply {
-        cornerRadius = context.dp(HEIGHT_DP / 2).toFloat()
+        cornerRadius = context.dp(CORNER_DP).toFloat()
         setColor(colour)
     }
 
@@ -181,7 +188,7 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
         }
         val base = viewFor(origin)
         val top = viewFor(next)
-        val radius = face.height / 2f
+        val radius = minOf(context.dp(CORNER_DP).toFloat(), face.height / 2f)
         capsule.rewind()
         capsule.addRoundRect(RectF(face.left.toFloat(), face.top.toFloat(),
             face.right.toFloat(), face.bottom.toFloat()), radius, radius, Path.Direction.CW)
@@ -201,8 +208,10 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     }
 
     private fun drawRim(canvas: Canvas) {
+        val playing = if (media == null) youtube.isActivated || music.isActivated else playbackGlow
         rim.draw(canvas, face.left.toFloat(), face.top.toFloat(), face.right.toFloat(),
-            face.bottom.toFloat(), face.height / 2f)
+            face.bottom.toFloat(), minOf(context.dp(CORNER_DP).toFloat(), face.height / 2f),
+            glow = playing && mode == Mode.NORMAL && incoming == null)
     }
 
     private fun cancelSettle() {
@@ -364,6 +373,7 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
 
     companion object {
         internal const val HEIGHT_DP = 56
+        internal const val CORNER_DP = 18
         internal const val WIDTH_DP = 108
         internal const val COMPACT_ICON_PADDING_DP = 8
         internal fun swipeProgress(dx: Float, width: Float): Float =
@@ -373,10 +383,10 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
             return if (dx > 0f) 1 else -1
         }
 
-        internal fun surface(context: Context): Drawable {
+        internal fun surface(context: Context, radiusDp: Int = CORNER_DP): Drawable {
             val pal = Palette(context)
             val fg = FloatingGlass.text(pal.text)
-            val radius = context.dp(HEIGHT_DP / 2).toFloat()
+            val radius = context.dp(radiusDp).toFloat()
             return when {
                 Prefs.floatingCardShape == 3 && FloatingGlass.liveEnabled() ->
                     FloatingGlass.liveBackground(radius, fg, pal.ripple)
