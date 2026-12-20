@@ -63,6 +63,7 @@ internal object FloatingCompactPeel {
 
 /** Floating list container. Removal is anchored at its bottom, not its top. */
 internal class FloatingPileRows(context: Context) : LinearLayout(context) {
+    internal val recentIcons = FloatingRecentIcons(context)
     // Only an explicit individual open asks the viewport to maintain visibility.
     var onIndividualTapOpening: ((CardView) -> Unit)? = null
     private var compactFront: String? = null
