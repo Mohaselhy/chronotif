@@ -86,7 +86,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         scaleType = ImageView.ScaleType.FIT_CENTER
         setPadding(dp(FloatingActionPills.COMPACT_ICON_PADDING_DP), dp(18),
             dp(FloatingActionPills.COMPACT_ICON_PADDING_DP), dp(18))
-        background = Ui.pressable(0, dp(FloatingActionPills.HEIGHT_DP / 2).toFloat(), 0x33FFFFFF)
+        background = Ui.pressable(0, dp(FloatingActionPills.CORNER_DP).toFloat(), 0x33FFFFFF)
         contentDescription = context.getString(R.string.media_play)
         isEnabled = false
         alpha = .35f
@@ -621,6 +621,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         val active = listening && playback?.state == PlaybackState.STATE_PLAYING &&
             content?.redacted == false
         pillGlyph.moving = active && !mediaExpanded
+        actionPills.setPlaybackGlow(active && !mediaExpanded)
         (seek as? PixelMediaSeekBar)?.moving = active && mediaExpanded
     }
 
@@ -1073,12 +1074,25 @@ internal class MediaSurfaceOutline(context: Context) {
     }
     private val rect = RectF()
 
-    fun draw(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, radius: Float) {
+    fun draw(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, radius: Float,
+        glow: Boolean = false) {
         if (right - left <= stroke || bottom - top <= stroke) return
-        val inset = stroke / 2f
-        rect.set(left + inset, top + inset, right - inset, bottom - inset)
-        val r = (radius - inset).coerceIn(0f, minOf(rect.width(), rect.height()) / 2f)
-        canvas.drawRoundRect(rect, r, r, paint)
+        // Thin nested strokes give a subtle inner glow without blur layers,
+        // frame scheduling, new bounds or layout invalidations.
+        fun ring(width: Float, colour: Int) {
+            val inset = width / 2f
+            if (right - left <= width || bottom - top <= width) return
+            paint.strokeWidth = width
+            paint.color = colour
+            rect.set(left + inset, top + inset, right - inset, bottom - inset)
+            val r = (radius - inset).coerceIn(0f, minOf(rect.width(), rect.height()) / 2f)
+            canvas.drawRoundRect(rect, r, r, paint)
+        }
+        if (glow) {
+            ring(stroke * 4f, 0x1861D8C8)
+            ring(stroke * 2.5f, 0x4661D8C8)
+            ring(stroke, 0xE680E8D8.toInt())
+        } else ring(stroke, 0x668F8F8F)
     }
 }
 
