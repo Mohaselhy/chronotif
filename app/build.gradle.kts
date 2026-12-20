@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27u-visible-playback-glow"
+                versionNameSuffix = "-custom-stage13x-r27v-stable-running-icons"
             }
             isMinifyEnabled = true
             isShrinkResources = true
