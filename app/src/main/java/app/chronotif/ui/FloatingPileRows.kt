@@ -29,6 +29,15 @@ internal object FloatingRemovalAnchor {
     fun pinOffset(targetTop: Int, visualTop: Int, translation: Float): Float =
         translation + (targetTop - visualTop)
 
+    /** During a large group clear, the held extent can become mostly empty
+     * top reserve. Advance only as much as needed to keep real rows in view.
+     * If the remaining natural list fits, align it to the safe bottom. */
+    fun groupClearScroll(held: Int, natural: Int, viewport: Int, originalScroll: Int): Int {
+        val range = (held - viewport).coerceAtLeast(0)
+        val reserve = (held - natural).coerceAtLeast(0)
+        return maxOf(originalScroll, minOf(reserve, range)).coerceIn(0, range)
+    }
+
     fun handoff(oldHeight: Int, naturalHeight: Int, viewportHeight: Int, oldScroll: Int): Handoff {
         val shrink = (oldHeight - naturalHeight).coerceAtLeast(0)
         // A fitting list, or a list shrinking below the viewport while already
@@ -458,6 +467,9 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private var reserveExtent = 0
     private var savedBottom = 0
     private var savedScroll = 0
+    private var groupClearReflow = false
+    private var groupClearOriginalScroll = 0
+    private var groupClearRebased = false
     private val location = IntArray(2)
     private var guard: android.view.ViewTreeObserver.OnPreDrawListener? = null
     private var guardObserver: android.view.ViewTreeObserver? = null
@@ -469,6 +481,23 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private val pinDraw = android.view.ViewTreeObserver.OnPreDrawListener {
         if (heldHeight > 0) {
             (parent as? android.widget.ScrollView)?.let { viewport ->
+                if (groupClearReflow) {
+                    val target = FloatingRemovalAnchor.groupClearScroll(
+                        height, naturalHeight, viewport.height, groupClearOriginalScroll)
+                    if (target > groupClearOriginalScroll || groupClearRebased) {
+                        // A screen-space pin from the old scroll offset would
+                        // undo the correction and keep survivors off-screen.
+                        if (!groupClearRebased) {
+                            for ((child, pin) in lowerPins) {
+                                if (child.parent === this && child.tag == pin.tag)
+                                    child.translationY = pin.baseline
+                            }
+                            lowerPins.clear()
+                        }
+                        groupClearRebased = true
+                        savedScroll = target
+                    }
+                }
                 if (viewport.scrollY != savedScroll) viewport.scrollTo(0, savedScroll)
             }
         }
@@ -521,10 +550,14 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         lowerPins.clear()
     }
 
-    fun beginRemovalReflow(below: List<View>) {
+    fun beginRemovalReflow(below: List<View>, groupClear: Boolean = false) {
         clearMediaPins()
         if (heldHeight > 0) {
-            pinLowerRows(below)
+            if (groupClear && !groupClearReflow) {
+                groupClearReflow = true
+                groupClearOriginalScroll = savedScroll
+            }
+            if (!groupClearRebased) pinLowerRows(below)
             return
         }
         val viewport = parent as? android.widget.ScrollView ?: return
@@ -533,6 +566,9 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         viewport.getLocationOnScreen(location)
         savedBottom = location[1] + viewport.height
         savedScroll = viewport.scrollY
+        groupClearReflow = groupClear
+        groupClearOriginalScroll = savedScroll
+        groupClearRebased = false
         innerCloseReserve = false
         heldHeight = height
         pinLowerRows(below)
@@ -600,6 +636,9 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         if (heldHeight == 0) return
         val viewport = parent as? android.widget.ScrollView
         val oldHeight = height
+        val groupClear = groupClearReflow
+        groupClearReflow = false
+        groupClearRebased = false
         heldHeight = 0
         clearGuard()
         if (!settle || viewport == null || !isAttachedToWindow) {
@@ -615,7 +654,16 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         // deliberate scroll/fold can consume it without retaining dismissed content.
         topReserve = (oldHeight - naturalHeight).coerceAtLeast(0)
         reserveExtent = if (topReserve > 0) oldHeight else 0
-        settleWindow(viewport, savedBottom, savedScroll)
+        // Once a group clear leaves a fitting list, the old tall extent is
+        // no longer useful. Reuse the established bottom-aligned reserve
+        // release path after the existing pin/scroll handoff settles.
+        if (groupClear && naturalHeight <= viewport.height && topReserve > 0) {
+            val target = (oldHeight - viewport.height).coerceAtLeast(0)
+            if (savedScroll != target) clearLowerPins()
+            savedScroll = target
+            innerCloseReserve = true
+        }
+        settleWindow(viewport, savedBottom, savedScroll, innerHandoff = groupClear && innerCloseReserve)
     }
 
     // Reuse the dismissal reserve for an inner group that has just folded.
@@ -732,6 +780,8 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     fun cancelRemovalReflow() {
         val relayout = heldHeight != 0 || topReserve != 0
         heldHeight = 0
+        groupClearReflow = false
+        groupClearRebased = false
         innerCloseReserve = false
         topReserve = 0
         reserveExtent = 0

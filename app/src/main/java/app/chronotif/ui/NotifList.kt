@@ -1985,7 +1985,7 @@ class NotifList(
             val lower = old.drop(lastSwiped + 1).filter { v ->
                 (v.tag as? String) in wanted
             }
-            pile?.beginRemovalReflow(lower)
+            pile?.beginRemovalReflow(lower, groupClear = clearedGroup.isNotEmpty())
         }
         if (removalGaps.isEmpty()) {
             // Ordinary same-order refreshes (notably Running progress) are
