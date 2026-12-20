@@ -67,7 +67,7 @@ internal class FloatingRecentIcons(private val context: Context) {
             dirty = true
         }
         if (next.isEmpty()) surface = null
-        else if (surface == null) surface = FloatingActionPills.surface(context)
+        else if (surface == null) surface = FloatingActionPills.surface(context, radiusDp = 14)
     }
 
     /** Sample the actual drawn pill coordinates after layout. The strip follows
@@ -110,7 +110,7 @@ internal class FloatingRecentIcons(private val context: Context) {
                 if (pill == null || !media.isShown) room = false
                 else {
                     right = minOf(right, pill.left - origin[0] - gap)
-                    top = (pill.top + pill.bottom) / 2 - origin[1] - h / 2
+                    top = pill.bottom - origin[1] - h
                     opacity *= media.alpha
                     clip.set(viewportLeft, viewportTop, viewportRight, viewportBottom)
                 }
