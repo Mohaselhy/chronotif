@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27r-integrated-count-capsule"
+                versionNameSuffix = "-custom-stage13x-r27s-dismissal-confirmation"
             }
             isMinifyEnabled = true
             isShrinkResources = true

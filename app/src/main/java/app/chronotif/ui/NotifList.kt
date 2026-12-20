@@ -1578,14 +1578,23 @@ class NotifList(
         // If the system refused (or we lost the listener), bring the cards back.
         container.postDelayed({
             pendingDismiss -= keys.toSet()
-            // A refused Running dismissal must restore even when its cached
-            // look has not changed since the swipe completed.
-            if (floatingLock) for (key in keys) {
-                if (source.get(key)?.kind == Kind.RUNNING) {
-                    (views["c:$key"] as? CardView)?.let { it.swipe.reset(it) }
+            val remaining = keys.filter { source.get(it) != null }.toSet()
+            // A refusal (or a same-key repost) may leave a cached message or
+            // group look unchanged. Reconcile alone then skips the bind which
+            // normally restores a completed swipe. Restore only affected,
+            // still-live rows; successful removals retain the original clock.
+            if (floatingLock && remaining.isNotEmpty() && container.isAttachedToWindow) {
+                for ((id, members) in displayedRemovalKeys) {
+                    if (members.none { it in remaining }) continue
+                    val card = when (val row = views[id]) {
+                        is CardView -> row
+                        is StackView -> row.card
+                        else -> null
+                    } ?: continue
+                    if (card.swipe.dismissing) card.swipe.reset(card)
                 }
             }
-            if (keys.any { source.get(it) != null }) render()
+            if (remaining.isNotEmpty()) render()
         }, 900)
     }
 
