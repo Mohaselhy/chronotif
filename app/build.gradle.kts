@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r27v-stable-running-icons"
+                versionNameSuffix = "-custom-stage13x-r27w-card-boundary-fit"
             }
             isMinifyEnabled = true
             isShrinkResources = true
