@@ -904,7 +904,7 @@ class NotifList(
                 rows.flatMap { it.revealKeys }.toHashSet() else emptySet()
             val entries = all.filter { it.key in represented &&
                 vis[it.key] == LockPolicy.Vis.SHOW }
-            (container as? FloatingPileRows)?.recentIcons?.bind(entries)
+            (container as? FloatingPileRows)?.recentIcons?.bind(entries, visibleCount)
         }
         if (floatingLock && floatingCollapsed) {
             // Keep the original priority/new Pile card and media above it. The window
