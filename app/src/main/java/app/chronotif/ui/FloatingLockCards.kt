@@ -45,6 +45,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private var stackWindow: StableStackWindow? = null
     private var list: NotifList? = null
     private var ownUiClear = true
+    private var nativeShadeOpen = false
+    // Preserve only the outer layout choice, not notification content or
+    // stale views, while yielding both windows to the native shade.
+    private var shadeResumeExpanded: Boolean? = null
     private var observing = false
     private var listening = false
     private var expanded = false
@@ -199,7 +203,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                 syncMediaPopup()
                 if (rowsView?.childCount == 0) closePanel()
             }
-        } else hideAll()
+        } else if (nativeShadeOpen && ownUiClear) closePanel() else hideAll()
     }
     private val privacyObserver = object : ContentObserver(main) {
         override fun onChange(selfChange: Boolean) { hideAll(); refresh(ownUiClear) }
@@ -235,7 +239,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             }
         }
     }
-    private fun allowed() = ownUiClear &&
+    private fun allowed() = !nativeShadeOpen && baseAllowed()
+
+    private fun baseAllowed() = ownUiClear &&
         service.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT &&
         service.getSystemService(PowerManager::class.java).isInteractive &&
         Settings.canDrawOverlays(service) && LockPolicy.allowsFloatingCards(service)
@@ -259,13 +265,19 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             main.postAtTime({ refresh() }, WAKE_TOKEN, android.os.SystemClock.uptimeMillis() + delay)
         }
     }
-    fun refresh(noOwnUi: Boolean) {
+    fun refresh(noOwnUi: Boolean, shadeOpen: Boolean = nativeShadeOpen) {
         ownUiClear = noOwnUi
+        nativeShadeOpen = shadeOpen
         if (!listening) {
             source.addListener(changed)
             listening = true
         }
-        if (!allowed()) { hideAll(); return }
+        if (!baseAllowed()) { hideAll(); return }
+        if (nativeShadeOpen) {
+            if (panel != null) shadeResumeExpanded = foldTarget ?: expanded
+            closePanel()
+            return
+        }
         if (panel != null && geometry() == activeGeometry) return
         if (panel != null) closePanel()
         try {
@@ -295,7 +307,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         val g = geometry() ?: return
         // Read once on creation. Live refreshes must not override the user's
         // manual collapse/expansion during the lifetime of this overlay.
-        expanded = !Prefs.floatingStartInMainStack
+        expanded = shadeResumeExpanded ?: !Prefs.floatingStartInMainStack
+        shadeResumeExpanded = null
         val shadowGutter = FloatingCardAppearance.shadowGutter(Prefs.floatingCardDepth)
         val rows = FloatingPileRows(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -365,7 +378,7 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             // gravity window, producing the short-pile up/down flash. The child
             // still wraps, remains bottom aligned, and owns every gesture.
             val root = StableStackWindow(context, g.bottom - g.top,
-                compactTouchOnly = { !expanded && !folding },
+                viewportTouchOnly = { !folding },
                 allowPillPassThrough = { !folding }).apply {
                 setBackgroundColor(Color.TRANSPARENT)
                 addView(scroll, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
@@ -547,7 +560,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
         activeGeometry = null
         oldWindow?.let { runCatching { wm.removeViewImmediate(it) } }
     }
-    fun hideAll() = closePanel()
+    fun hideAll() {
+        shadeResumeExpanded = null
+        closePanel()
+    }
     fun destroy() {
         main.removeCallbacksAndMessages(null)
         hideAll()
@@ -2135,13 +2151,13 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
     /** Stable bounded surface; only the child viewport changes size. */
     private class StableStackWindow(ctx: Context, private val safeHeight: Int,
-        private val compactTouchOnly: () -> Boolean,
+        private val viewportTouchOnly: () -> Boolean,
         private val allowPillPassThrough: () -> Boolean) : FrameLayout(ctx) {
 
         // Android 13+ exposes an input region independently of the visual
         // surface. Preserve the stable full-height window and all child
-        // measurements. Only idle compact mode releases the empty area.
-        // The compact viewport includes the media pill, card, rear layers,
+        // measurements. Both idle layouts release empty space outside their
+        // measured viewport. The viewport includes media, cards, rear layers,
         // shadows and their existing gesture padding.
         private val viewportLocation = IntArray(2)
         private val windowLocation = IntArray(2)
@@ -2216,10 +2232,10 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             if (Build.VERSION.SDK_INT < 33 || width <= 0 || height <= 0) return
             val surface = rootSurfaceControl ?: return
             val viewport = getChildAt(0)
-            // Leave all expanded/transition touch ownership exactly as it was.
-            // A gesture already delivered to the window keeps its normal
-            // Android touch stream; no dispatch or gesture synthesis changes.
-            val compactBounds = if (!forceFull && compactTouchOnly() && viewport != null && viewport.isShown &&
+            // Keep full input during a fold, but release the unused upper
+            // surface in either idle layout. Existing gestures still own
+            // their Android touch streams; never synthesize events.
+            val compactBounds = if (!forceFull && viewportTouchOnly() && viewport != null && viewport.isShown &&
                 viewport.width > 0 && viewport.height > 0) {
                 getLocationInWindow(windowLocation)
                 viewport.getLocationInWindow(viewportLocation)
@@ -2228,8 +2244,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     viewportLocation[1] - windowLocation[1],
                     viewport.width, viewport.height)
             } else null
-            // Always send an explicit rectangle, including on expansion.
-            // Resetting to null may leave the previous compact insets active
+            // Always send an explicit rectangle, including during transitions.
+            // Resetting to null may leave the previous viewport insets active
             // on some devices. Never rely on that reset to recover input.
             val bounds = StableExpandedSurface.touchBounds(width, height, compactBounds)
             val region = Region(bounds)
