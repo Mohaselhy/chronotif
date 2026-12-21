@@ -236,7 +236,20 @@ class StatusBarSwipe : AccessibilityService() {
         }
         sampleNativeShadeAction()
         val shadeChanged = shadeBefore != nativeShade.open
-        val credentialChanged = credentialWindow.observe(pkg, name, locked)
+        val paneDisappeared = event.contentChangeTypes and
+            AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED != 0
+        val paneAppeared = event.contentChangeTypes and
+            AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_APPEARED != 0
+        // Unknown newly appearing SystemUI panes while our cards are on
+        // screen are not proof of PIN entry. Yield conservatively, without
+        // reading event text, descendants, focus, or credential contents.
+        val uncertainPane = locked && pkg == "com.android.systemui" &&
+            paneAppeared && !paneDisappeared && floatingCards.hasNormalPanel &&
+            app.chronotif.core.NativeShadeState.explicitClass(name) ==
+                app.chronotif.core.NativeShadeState.Pane.UNKNOWN
+        val credentialChanged = credentialWindow.observe(pkg, name, locked,
+            disappeared = paneDisappeared, passwordWindow = event.isPassword,
+            uncertainPane = uncertainPane)
         val keyguard = pkg == "com.android.systemui" &&
             (name.startsWith("com.android.keyguard.") || name.startsWith("com.android.systemui.keyguard.")) &&
             locked
@@ -254,9 +267,10 @@ class StatusBarSwipe : AccessibilityService() {
             "KeyguardStatusView", "KeyguardClockSwitch", "KeyguardHostView",
             "KeyguardStatusBarView", "KeyguardRootView")
         if (credentialWindow.active) {
-            // Remove both card and media windows immediately; delayed refreshes
-            // also respect the same guard. Never intercept credential touches.
-            if (credentialChanged) refresh()
+            // Remove both interactive windows immediately. A confirmed
+            // PIN may use an untouchable icon-only surface; all uncertain
+            // credential states hide the overlay instead.
+            if (credentialChanged || shadeChanged) refresh()
             return
         }
         if (returnedToLock || credentialChanged) {
@@ -283,8 +297,8 @@ class StatusBarSwipe : AccessibilityService() {
         configureForegroundEvents()
         if (!Prefs.floatingForegroundExclusions || Prefs.floatingForegroundApps.isEmpty()) foreground.reset()
         sampleNativeShadeAction()
-        floatingCards.refresh(ownUiShown == 0 && !foregroundSuppressed() && !credentialWindow.active,
-            nativeShade.open)
+        floatingCards.refresh(ownUiShown == 0 && !foregroundSuppressed(),
+            nativeShade.open, credentialWindow.active, credentialWindow.confirmedPin)
         // A pull keeps its strip until the finger lifts, though the panel it brings in is showing.
         if (view?.pulling == true) return
         when {
