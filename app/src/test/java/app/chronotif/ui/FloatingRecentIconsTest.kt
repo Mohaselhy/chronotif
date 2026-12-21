@@ -4,10 +4,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FloatingRecentIconsTest {
-    @Test fun smallerIconsShareMediaVerticalCenter() {
-        assertEquals(114, FloatingRecentIcons.centeredTop(100, 56, 28))
-        assertEquals(100, FloatingRecentIcons.centeredTop(100, 28, 28))
-        assertEquals(-6, FloatingRecentIcons.centeredTop(-20, 56, 28))
+    @Test fun smallerIconsShareCardFacingEdge() {
+        assertEquals(100, FloatingRecentIcons.alignedTop(100, 56, 28, true))
+        assertEquals(128, FloatingRecentIcons.alignedTop(100, 56, 28, false))
+        assertEquals(-20, FloatingRecentIcons.alignedTop(-20, 56, 28, true))
+    }
+
+    @Test fun miniatureCornersKeepCardProportionsRatherThanSemicircles() {
+        for (shape in 0..3) {
+            val reference = FloatingCardAppearance.radius(shape, 22f, 30f, 36f, 300, 120, false)
+            assertEquals(reference / 120f * 28f, FloatingRecentIcons.miniatureRadius(shape, 28f), .001f)
+            org.junit.Assert.assertTrue(FloatingRecentIcons.miniatureRadius(shape, 28f) < 14f)
+        }
     }
 
     @Test fun runningIconsSurviveCollapsedAndExpandedRowMembership() {
