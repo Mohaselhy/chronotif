@@ -821,6 +821,8 @@
     <string name="floating_lock_media_desc">Show media controls in the floating lock notifications. Turning this off hides them from both folded and expanded lists without changing playback or the regular notification panel.</string>
     <string name="floating_recent_app_icons">Show recent app icons</string>
     <string name="floating_recent_app_icons_desc">Display up to 10 recent distinct notification icons in a small capsule beside the media pill when space permits. Respects lock-screen privacy.</string>
+    <string name="floating_pin_icons">Minimize cards on PIN screen</string>
+    <string name="floating_pin_icons_desc">For a recognized PIN screen, replace cards with a small non-interactive icon strip when possible. Otherwise hide cards. Turning off this option hides cards on detected credential screens.</string>
     <string name="floating_whole_card_fit">Hide partially visible cards</string>
     <string name="floating_whole_card_fit_desc">Show complete cards when the expanded list settles and indicate more cards above or below. Turn off to restore normal scrolling with partially visible cards.</string>
     <string name="floating_start_in_main_stack">Start in main stack</string>

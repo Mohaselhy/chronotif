@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r28a-settled-reserve-recovery"
+                versionNameSuffix = "-custom-stage13x-r28b-credential-icon-mode"
             }
             isMinifyEnabled = true
             isShrinkResources = true

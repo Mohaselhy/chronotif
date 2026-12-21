@@ -1596,6 +1596,10 @@ class SetupActivity : Activity() {
                 toggle(R.string.floating_start_in_main_stack, R.string.floating_start_in_main_stack_desc, { Prefs.floatingStartInMainStack }) {
                     Prefs.floatingStartInMainStack = it
                 }
+                toggle(R.string.floating_pin_icons, R.string.floating_pin_icons_desc, { Prefs.floatingPinIcons }) {
+                    Prefs.floatingPinIcons = it
+                    StatusBarSwipe.instance?.refresh()
+                }
                 toggle(R.string.floating_whole_card_fit, R.string.floating_whole_card_fit_desc, { Prefs.floatingWholeCardFit }) {
                     Prefs.floatingWholeCardFit = it
                     StatusBarSwipe.instance?.refresh()
