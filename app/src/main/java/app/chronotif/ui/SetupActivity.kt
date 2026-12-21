@@ -1596,6 +1596,14 @@ class SetupActivity : Activity() {
                 toggle(R.string.floating_start_in_main_stack, R.string.floating_start_in_main_stack_desc, { Prefs.floatingStartInMainStack }) {
                     Prefs.floatingStartInMainStack = it
                 }
+                toggle(R.string.floating_media_below, R.string.floating_media_below_desc, { Prefs.floatingMediaBelow }) {
+                    Prefs.floatingMediaBelow = it
+                    StatusBarSwipe.instance?.refresh()
+                }
+                toggle(R.string.floating_icons_below, R.string.floating_icons_below_desc, { Prefs.floatingIconsBelow }) {
+                    Prefs.floatingIconsBelow = it
+                    StatusBarSwipe.instance?.refresh()
+                }
                 toggle(R.string.floating_pin_icons, R.string.floating_pin_icons_desc, { Prefs.floatingPinIcons }) {
                     Prefs.floatingPinIcons = it
                     StatusBarSwipe.instance?.refresh()
