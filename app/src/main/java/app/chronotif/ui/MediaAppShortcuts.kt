@@ -489,8 +489,10 @@ internal object MediaAppShortcuts {
     fun button(context: Context, kind: Target): ImageView =
         ImageView(context).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
-            val padding = context.dp(14)
-            val verticalPadding = context.dp(18)
+            // Keep the YouTube play mark visually as large as Samsung Music's glyph.
+            // Match its drawable scale by using the same compact icon inset.
+            val padding = context.dp(if (kind == Target.YOUTUBE) 8 else 14)
+            val verticalPadding = context.dp(if (kind == Target.YOUTUBE) 12 else 18)
             setPadding(padding, verticalPadding, padding, verticalPadding)
             setImageResource(if (kind == Target.MUSIC) R.drawable.ic_media_music_play else R.drawable.ic_media_play)
             contentDescription = "Play or pause " + label(kind)
