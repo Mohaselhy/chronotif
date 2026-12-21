@@ -693,6 +693,14 @@ object Prefs {
         get() = sp.getBoolean("floating_samsung_outline", true)
         set(v) = sp.edit().putBoolean("floating_samsung_outline", v).apply()
 
+    /** Independent outline preference for Classic, Rounded, Pill and Liquid Glass. */
+    var floatingOtherCardOutline: Boolean
+        get() = sp.getBoolean("floating_other_card_outline", true)
+        set(v) = sp.edit().putBoolean("floating_other_card_outline", v).apply()
+
+    val floatingCardOutline: Boolean
+        get() = if (floatingSamsungStyle) floatingSamsungOutline else floatingOtherCardOutline
+
     /** Inner group surface base and darkness, preserving the selected alpha. */
     var floatingSamsungStackColour: String
         get() = sp.getString("floating_samsung_stack_colour", "auto") ?: "auto"
@@ -831,6 +839,7 @@ object Prefs {
     fun resetFloatingAppearance() {
         sp.edit().putBoolean("floating_samsung_style", false).putInt("floating_card_shape", 0)
             .putBoolean("floating_samsung_light", false).putBoolean("floating_samsung_outline", true)
+            .putBoolean("floating_other_card_outline", true)
             .putInt("floating_samsung_stack_darkness", 15).putString("floating_samsung_stack_colour", "auto")
             .putString("floating_samsung_background", "auto")
             .putInt("floating_samsung_opacity", 100).putString("floating_samsung_text", "auto")
