@@ -50,6 +50,19 @@ class MediaPlayerViewTest {
     }
 
     @Test
+    fun compactMediaRadiusMatchesSelectedStyle() {
+        val height = 31f
+        for (shape in listOf(0, 1, 3)) {
+            org.junit.Assert.assertEquals(FloatingRecentIcons.miniatureRadius(shape, height),
+                FloatingActionPills.compactRadius(shape, false, height), 0.001f)
+        }
+        org.junit.Assert.assertEquals(height / 2f,
+            FloatingActionPills.compactRadius(2, false, height), 0.001f)
+        org.junit.Assert.assertEquals(FloatingRecentIcons.miniatureRadius(2, height),
+            FloatingActionPills.compactRadius(2, true, height), 0.001f)
+    }
+
+    @Test
     fun floatingMediaStartsSlimAndExpandsOnlyWithSpace() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         var available = 0
@@ -63,11 +76,11 @@ class MediaPlayerViewTest {
             player.layout(0, 0, width, player.measuredHeight)
         }
         layout()
-        org.junit.Assert.assertEquals(activity.dp(28), player.measuredHeight)
+        org.junit.Assert.assertEquals(activity.dp(31), player.measuredHeight)
         assertFalse(player.floatingMediaExpanded)
         val host = player.getChildAt(0) as android.view.ViewGroup
         val bar = host.getChildAt(host.childCount - 1)
-        org.junit.Assert.assertEquals(activity.dp(100), bar.width)
+        org.junit.Assert.assertEquals(activity.dp(103), bar.width)
         org.junit.Assert.assertEquals(width, bar.right)
         org.junit.Assert.assertEquals(width, host.width)
         // All three faces occupy the same fixed capsule, even when invisible.
@@ -81,8 +94,8 @@ class MediaPlayerViewTest {
         org.junit.Assert.assertEquals(3, buttons.childCount)
         org.junit.Assert.assertEquals(activity.dp(20), buttons.getChildAt(1).width)
         assertTrue(buttons.getChildAt(1).isClickable)
-        assertTrue(kotlin.math.abs(buttons.getChildAt(0).width - activity.dp(40)) <= 1)
-        assertTrue(kotlin.math.abs(buttons.getChildAt(2).width - activity.dp(40)) <= 1)
+        assertTrue(kotlin.math.abs(buttons.getChildAt(0).width - ((bar.width - activity.dp(20)) / 2)) <= 1)
+        assertTrue(kotlin.math.abs(buttons.getChildAt(2).width - ((bar.width - activity.dp(20)) / 2)) <= 1)
         bar.performClick()
         assertFalse(player.floatingMediaExpanded)
         available = activity.dp(700)
@@ -96,7 +109,7 @@ class MediaPlayerViewTest {
         assertTrue(player.collapseFromMediaSwipe())
         layout()
         assertFalse(player.floatingMediaExpanded)
-        org.junit.Assert.assertEquals(activity.dp(28), player.measuredHeight)
+        org.junit.Assert.assertEquals(activity.dp(31), player.measuredHeight)
         assertFalse(player.usesFullMediaViewport)
     }
 
