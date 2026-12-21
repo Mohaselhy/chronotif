@@ -86,6 +86,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
     private val compactPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val compactPalette = Palette(context)
     private var compactExtension = 0
+    private var compactPaddingExtension = 0
     private val compactRear = FloatingRearCards(context)
     // Detached, noninteractive next face. It never contributes to the list's
     // measured size, touch region, accessibility tree, or dismissal callbacks.
@@ -389,7 +390,7 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         mediaPins.clear()
     }
 
-    fun setCompactStack(front: String?, count: Int) {
+    fun setCompactStack(front: String?, count: Int, trailingPill: Boolean = false) {
         val changed = compactFront != front || compactCount != count
         if (compactFront != front || front == null) {
             val outgoing = compactRow()?.let(::compactFace)
@@ -411,10 +412,12 @@ internal class FloatingPileRows(context: Context) : LinearLayout(context) {
         compactCount = count
         val extension = if (front != null && count > 1)
             context.dp(FloatingCardAppearance.pilePeekHeight(count, app.chronotif.Prefs.floatingSamsungStyle)) else 0
-        if (extension != compactExtension) {
-            val base = paddingBottom - compactExtension
+        val paddingExtension = if (trailingPill) 0 else extension
+        if (extension != compactExtension || paddingExtension != compactPaddingExtension) {
+            val base = paddingBottom - compactPaddingExtension
             compactExtension = extension
-            setPadding(paddingLeft, paddingTop, paddingRight, base + extension)
+            compactPaddingExtension = paddingExtension
+            setPadding(paddingLeft, paddingTop, paddingRight, base + paddingExtension)
             requestLayout()
         }
         if (changed || front != null) invalidate()
