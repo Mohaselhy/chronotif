@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r28i-notification-pill-outline"
+                versionNameSuffix = "-custom-stage13x-r28j-youtube-icon-size-match"
             }
             isMinifyEnabled = true
             isShrinkResources = true
