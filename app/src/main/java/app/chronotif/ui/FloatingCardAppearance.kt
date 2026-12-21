@@ -212,6 +212,22 @@ internal object FloatingCardAppearance {
         result.add(result.indexOf(first), media)
         return result
     }
+    fun separateIconPill(hasMedia: Boolean, mediaBelow: Boolean, iconsBelow: Boolean): Boolean =
+        if (hasMedia) iconsBelow != mediaBelow else iconsBelow
+
+    fun positionedPills(ids: List<String>, mediaBelow: Boolean, iconsBelow: Boolean,
+        separateIcons: Boolean): List<String> {
+        val result = ids.toMutableList()
+        val media = result.firstOrNull { it.startsWith("mp:") || it.startsWith("ap:") }
+        if (media != null && mediaBelow) {
+            result.remove(media)
+            result.add(media)
+        }
+        if (separateIcons) {
+            if (iconsBelow) result.add("pile:icons") else result.add(0, "pile:icons")
+        }
+        return result
+    }
     fun centerInk(center: Float, low: Int, high: Int): Float = center - (low + high) / 2f
     fun showOuterCountBadge(count: Int): Boolean = count > 1
     fun outerBadgeTextSize(count: Int): Float = when {
