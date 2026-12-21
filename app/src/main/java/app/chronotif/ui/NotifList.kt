@@ -896,6 +896,7 @@ class NotifList(
         val visibleCount = if (floatingLock) s.calls.size +
             priority.sumOf { it.msgs?.size ?: 1 } +
             fresh.sumOf { it.msgs?.size ?: 1 } + earlier.sumOf { it.msgs?.size ?: 1 } else 0
+        var separateIcons = false
         if (floatingLock) {
             // Use the same filtered source and actual row membership as the
             // cards, before reducing the list to the compact front. Do not
@@ -909,6 +910,13 @@ class NotifList(
             val entries = all.filter { it.key in represented &&
                 vis[it.key] == LockPolicy.Vis.SHOW }
             (container as? FloatingPileRows)?.recentIcons?.bind(entries, visibleCount)
+            val hasPill = rows.any { it.id.startsWith("mp:") || it.id.startsWith("ap:") }
+            // Preserve the existing no-media, above-cards free-space behavior.
+            // An independent lower or opposite-side capsule gets its own real
+            // measured strip, so it cannot overlap the cards or the sensor.
+            separateIcons = entries.any { !it.isSample && it.n.smallIcon != null } &&
+                (if (hasPill) Prefs.floatingIconsBelow != Prefs.floatingMediaBelow
+                    else Prefs.floatingIconsBelow)
         }
         if (floatingLock && floatingCollapsed) {
             // Keep the original priority/new Pile card and media above it. The window
@@ -923,9 +931,11 @@ class NotifList(
             media.firstOrNull()?.let { compact += it }
             rows.firstOrNull { it.id.startsWith("ap:") }?.let { compact += it }
             val hasMedia = compact.isNotEmpty()
+            val trailingPill = (hasMedia && Prefs.floatingMediaBelow) ||
+                (separateIcons && Prefs.floatingIconsBelow)
             // Reserve a small lower extension for the collapsed front card only.
             (container as? FloatingPileRows)?.setCompactStack(
-                front?.id?.takeUnless { it == "m:access" }, visibleCount)
+                front?.id?.takeUnless { it == "m:access" }, visibleCount, trailingPill)
             if (front != null && front.id != "m:access" &&
                 FloatingCardAppearance.showOuterCountBadge(visibleCount)) {
                 compact += Row("pile:count", {
@@ -945,12 +955,19 @@ class NotifList(
                     badge.bind(visibleCount)
                 }
             }
-            if (hasMedia && front != null && front.id != "m:access" &&
+            if (hasMedia && !Prefs.floatingMediaBelow && front != null && front.id != "m:access" &&
                 !FloatingCardAppearance.showOuterCountBadge(visibleCount)) {
                 compact += mediaGapRow()
             }
             if (front != null) compact += front
             else if (media.isEmpty() && runningRow != null) compact += runningRow
+            positionFloatingPills(compact, separateIcons)
+            if (trailingPill && front != null && front.id != "m:access" && visibleCount > 1) {
+                val afterFront = compact.indexOf(front) + 1
+                val extension = dp(FloatingCardAppearance.pilePeekHeight(
+                    visibleCount, Prefs.floatingSamsungStyle))
+                if (extension > 0) compact.add(afterFront, pillSpaceRow("pile:rear-space", extension))
+            }
             reconcile(compact)
             updateCompactReveal(front, notifications, visibleCount)
         } else {
@@ -971,7 +988,7 @@ class NotifList(
                     }
                     val at = rows.indexOf(media)
                     val next = rows.getOrNull(at + 1)
-                    if (next != null && FloatingCardAppearance.notificationFace(next.id) &&
+                    if (!Prefs.floatingMediaBelow && next != null && FloatingCardAppearance.notificationFace(next.id) &&
                         next.id != "m:access") {
                         // Keep the normal card margin; add only the remainder
                         // of the requested media gap.
@@ -979,8 +996,31 @@ class NotifList(
                     }
                 }
             }
+            if (floatingLock) positionFloatingPills(rows, separateIcons)
             reconcile(rows)
         }
+    }
+
+    private fun positionFloatingPills(rows: MutableList<Row>, separateIcons: Boolean) {
+        val media = rows.firstOrNull { it.id.startsWith("mp:") || it.id.startsWith("ap:") }
+        if (media != null && Prefs.floatingMediaBelow) {
+            rows.remove(media)
+            rows.add(media)
+        }
+        if (separateIcons) {
+            val strip = pillSpaceRow("pile:icons", dp(28), dp(6))
+            if (Prefs.floatingIconsBelow) rows.add(strip) else rows.add(0, strip)
+        }
+    }
+
+    private fun pillSpaceRow(id: String, height: Int, margin: Int = 0) = Row(id, {
+        View(ctx).apply {
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }) { v ->
+        v.layoutParams = LinearLayout.LayoutParams(-1, height).apply { topMargin = margin }
     }
 
     private fun mediaGapRow() = Row("pile:media-gap", {
