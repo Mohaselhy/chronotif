@@ -61,6 +61,7 @@ internal class FloatingStackTransition(private val view: View,
     private var foldProgress = 0f
     private var foldScroll = 0
     private var compactMediaBottomInset: Float? = null
+    private var compactIconsBottomInset: Float? = null
     private class Drag(val opening: Boolean, val compact: Int, val maximum: Int,
         val expandedScroll: Int, val valid: () -> Boolean,
         val change: (Boolean) -> Unit, val finished: () -> Unit) {
@@ -96,7 +97,10 @@ internal class FloatingStackTransition(private val view: View,
     }
 
     private fun rememberCompactMedia() {
-        compactMediaBottomInset = visibleRows().firstOrNull { it is MediaPlayerView || it is FloatingActionPills }
+        val visible = visibleRows()
+        compactMediaBottomInset = visible.firstOrNull { it is MediaPlayerView || it is FloatingActionPills }
+            ?.let { screenY(view) + view.height - screenY(it) - it.height }
+        compactIconsBottomInset = visible.firstOrNull { it.tag == "pile:icons" }
             ?.let { screenY(view) + view.height - screenY(it) - it.height }
     }
 
@@ -325,6 +329,7 @@ internal class FloatingStackTransition(private val view: View,
             if (state.tag != child.tag) continue
             val natural = screenY(child) - child.translationY
             val media = child is MediaPlayerView || child is FloatingActionPills
+            val icons = child.tag == "pile:icons"
             val anchor = child === front
             val visible = state.top < bottom && state.top + child.height > top
             if (!visible && !anchor) {
@@ -335,12 +340,16 @@ internal class FloatingStackTransition(private val view: View,
             val target = when {
                 anchor -> targetTop - faceInset
                 media -> compactMediaBottomInset?.let { bottom - it - child.height }
-                    ?: (targetTop - view.dp(8) - child.height)
+                    ?: if (app.chronotif.Prefs.floatingMediaBelow) bottom - child.height
+                        else targetTop - view.dp(8) - child.height
+                icons -> compactIconsBottomInset?.let { bottom - it - child.height }
+                    ?: if (app.chronotif.Prefs.floatingIconsBelow) bottom - child.height
+                        else targetTop - view.dp(6) - child.height
                 else -> minOf(targetTop, bottom - child.height)
             }.coerceAtLeast(top)
             val position = FloatingCascadeTiming.foldRowTop(state.top, target, bottom, child.height, p)
             child.translationY = position - natural
-            child.alpha = if (anchor || media) state.alpha else state.alpha * (1f - p)
+            child.alpha = if (anchor || media || icons) state.alpha else state.alpha * (1f - p)
             if (anchor) child.translationZ = state.z + view.dp(2) * p
         }
     }
@@ -510,7 +519,7 @@ internal class FloatingStackTransition(private val view: View,
             }
             child.visibility == View.VISIBLE && child.height > 0 && child.alpha == 1f &&
                 child.translationY == 0f && !swiping && child.tag != "pile:count" &&
-                child.tag != "pile:media-gap" &&
+                child.tag != "pile:media-gap" && child.tag != "pile:rear-space" &&
                 y < bottom && y + child.height > top
         }
     }
@@ -589,6 +598,10 @@ internal class FloatingStackTransition(private val view: View,
             if (media != null && mediaAnchor != null &&
                 media.parent === rows && mediaAnchor.parent === rows) {
                 media.translationY = mediaAnchor.translationY
+                media.alpha = 1f
+            } else if (media != null && app.chronotif.Prefs.floatingMediaBelow) {
+                // The trailing pill uses its own bounded cascade offset;
+                // copying an upper card's translation could cross the bottom.
                 media.alpha = 1f
             }
         }
