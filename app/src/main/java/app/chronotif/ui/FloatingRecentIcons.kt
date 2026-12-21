@@ -252,10 +252,14 @@ internal class FloatingRecentIcons(private val context: Context) {
         val layer = canvas.saveLayerAlpha(box.left.toFloat(), box.top.toFloat(),
             box.right.toFloat(), box.bottom.toFloat(), alpha)
         canvas.clipRect(box)
-        bg.bounds = box
-        // Lens samples its local face's screen origin, not the root origin.
+        // Draw material in the same local coordinates as a real card.
+        // The shader's position is the actual miniature face screen origin.
+        val face = canvas.save()
+        canvas.translate(box.left.toFloat(), box.top.toFloat())
+        bg.setBounds(0, 0, box.width(), box.height())
         refraction?.setRevealOrigin(screenOrigin[0] + box.left, screenOrigin[1] + box.top)
         bg.draw(canvas)
+        canvas.restoreToCount(face)
         if (Prefs.floatingSamsungStyle && Prefs.floatingSamsungOutline) {
             samsungRim.draw(canvas, box.left.toFloat(), box.top.toFloat(),
                 box.right.toFloat(), box.bottom.toFloat(), surfaceRadius)
@@ -294,9 +298,6 @@ internal class FloatingRecentIcons(private val context: Context) {
     companion object {
         const val MAX_ICONS = 10
         private const val MORPH_MS = 180L
-
-        internal fun centeredTop(mediaTop: Int, mediaHeight: Int, iconsHeight: Int): Int =
-            mediaTop + (mediaHeight - iconsHeight) / 2
 
         // Match the edge nearest the notification cards on either side.
         internal fun alignedTop(mediaTop: Int, mediaHeight: Int, iconsHeight: Int,
