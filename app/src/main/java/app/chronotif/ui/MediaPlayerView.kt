@@ -84,8 +84,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         setImageResource(R.drawable.ic_media_play)
         imageTintList = ColorStateList.valueOf(Color.WHITE)
         scaleType = ImageView.ScaleType.FIT_CENTER
-        setPadding(dp(FloatingActionPills.COMPACT_ICON_PADDING_DP), dp(18),
-            dp(FloatingActionPills.COMPACT_ICON_PADDING_DP), dp(18))
+        FloatingActionPills.compactButtonPadding(context, this)
         background = Ui.pressable(0, dp(FloatingActionPills.CORNER_DP).toFloat(), 0x33FFFFFF)
         contentDescription = context.getString(R.string.media_play)
         isEnabled = false
@@ -215,11 +214,9 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             mediaBar.orientation = HORIZONTAL
             mediaBar.gravity = Gravity.CENTER_VERTICAL
             mediaBar.layoutDirection = LAYOUT_DIRECTION_LTR
-            youtubeButton.setPadding(dp(FloatingActionPills.COMPACT_ICON_PADDING_DP),
-                youtubeButton.paddingTop, dp(FloatingActionPills.COMPACT_ICON_PADDING_DP),
-                youtubeButton.paddingBottom)
+            FloatingActionPills.compactButtonPadding(context, youtubeButton)
             mediaBar.addView(youtubeButton, LayoutParams(0, -1, 1f))
-            mediaBar.addView(pillGlyph, LayoutParams(0, -1, 1f))
+            mediaBar.addView(pillGlyph, LayoutParams(dp(20), -1))
             mediaBar.addView(pillPlay, LayoutParams(0, -1, 1f))
             pillGlyph.setOnClickListener { toggleFloatingMedia() }
             pillGlyph.contentDescription = "Expand media player"
@@ -373,7 +370,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
             mediaBody.forceLayout()
             mediaBody.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            if (dp(FloatingActionPills.HEIGHT_DP) + mediaBody.measuredHeight <= available) return true
+            if (dp(FloatingActionPills.EXPANDED_HEADER_DP) + mediaBody.measuredHeight <= available) return true
         }
         return false
     }
@@ -529,6 +526,10 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         mediaExpanded = value
         mediaBody.visibility = if (value) VISIBLE else GONE
         actionPills.setExpandedMedia(value)
+        actionPills.layoutParams = actionPills.layoutParams.apply {
+            height = dp(if (value) FloatingActionPills.EXPANDED_HEADER_DP else FloatingActionPills.HEIGHT_DP)
+        }
+        pillGlyph.layoutParams = LayoutParams(if (value) 0 else dp(20), -1, if (value) 1f else 0f)
         pillPlay.visibility = if (value) GONE else VISIBLE
         youtubeButton.visibility = if (value) GONE else VISIBLE
         pillGlyph.expanded = value
@@ -1052,6 +1053,9 @@ internal class MediaPillGlyph(context: Context) : android.view.View(context) {
         set(value) { field = value; invalidate() }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        // Compact expansion keeps its existing tap and swipe handlers,
+        // but no chevron is drawn. The full player retains its collapse glyph.
+        if (!expanded) return
         val d = resources.displayMetrics.density
         val cy = height / 2f
         paint.color = ink

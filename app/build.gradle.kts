@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r28e-card-material-icon-pill"
+                versionNameSuffix = "-custom-stage13x-r28f-compact-media-pill"
             }
             isMinifyEnabled = true
             isShrinkResources = true
