@@ -39,6 +39,41 @@ class CredentialWindowGuardTest {
         assertFalse(guard.active)
     }
 
+    @Test fun onlyExplicitPinAllowsIconMode() {
+        val guard = CredentialWindowGuard()
+        assertTrue(guard.observe(system, "KeyguardSecPINView", true))
+        assertTrue(guard.confirmedPin)
+        assertTrue(guard.observe(system, "KeyguardPasswordView", true))
+        assertTrue(guard.active)
+        assertFalse(guard.confirmedPin)
+        assertTrue(guard.observe(system, "KeyguardPINViewController", true))
+        assertTrue(guard.confirmedPin)
+        assertTrue(guard.observe(system, "KeyguardPINView", true, disappeared = true))
+        assertTrue(guard.active)
+        assertFalse(guard.confirmedPin)
+    }
+
+    @Test fun uncertainPaneYieldsWithoutClaimingPinOrRestoringEarly() {
+        val guard = CredentialWindowGuard()
+        assertFalse(guard.observe("other.app", "FrameLayout", true, uncertainPane = true))
+        assertTrue(guard.observe(system, "FrameLayout", true, uncertainPane = true))
+        assertTrue(guard.active)
+        assertFalse(guard.confirmedPin)
+        assertFalse(guard.observe(system, "KeyguardClockSwitch", true, disappeared = true))
+        assertTrue(guard.active)
+        assertTrue(guard.observe(system, "KeyguardClockSwitch", true))
+        assertFalse(guard.active)
+    }
+
+    @Test fun passwordMetadataNeverEnablesPinIcons() {
+        val guard = CredentialWindowGuard()
+        assertTrue(guard.observe(system, "FrameLayout", true, passwordWindow = true))
+        assertTrue(guard.active)
+        assertFalse(guard.confirmedPin)
+        assertTrue(guard.observe(system, "FrameLayout", false))
+        assertFalse(guard.active)
+    }
+
     @Test fun normalLockScreenAndOtherPackagesRemainUnaffected() {
         val guard = CredentialWindowGuard()
         assertFalse(guard.observe(system, "KeyguardStatusView", true))
