@@ -1151,6 +1151,13 @@ class SetupActivity : Activity() {
                     Prefs.floatingCardShape = it
                     floatingPreview.refresh()
                 }
+                toggle(R.string.floating_samsung_outline, R.string.floating_samsung_outline_desc,
+                    { Prefs.floatingOtherCardOutline }) {
+                    Prefs.floatingOtherCardOutline = it
+                    floatingPreview.refresh()
+                    changed()
+                    StatusBarSwipe.instance?.refresh()
+                }
                 item(R.string.floating_background_colour, floatingColourLabel(Prefs.floatingBackgroundColour),
                     onClick = { chooseFloatingColour(floatingPreview, glass = false, background = true) })
                 item(null, getString(R.string.floating_background_colour_desc))
