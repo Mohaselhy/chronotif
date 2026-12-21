@@ -580,7 +580,7 @@ class MediaPlayerView(context: Context, private val cb: CardCallbacks,
         val state = "$mediaExpanded:$fg:$secondary:$colour:$glass:$live:${Prefs.floatingCardShape}:" +
             "${Prefs.floatingGlassIntensity}:${Prefs.floatingGlassTint}:${Prefs.floatingGlassColour}:" +
             "${Prefs.floatingBackgroundColour}:${Prefs.floatingGlassOpacity}:${Prefs.floatingEnhancedGlass}:" +
-            "${Prefs.floatingLiveTint}:${Prefs.floatingLiveRim}"
+            "${Prefs.floatingLiveTint}:${Prefs.floatingLiveRim}:${Prefs.floatingSamsungStyle}"
         if (surfaceState == state) return
         surfaceState = state
         val radius = FloatingCardAppearance.radius(Prefs.floatingCardShape, dp(22).toFloat(),
