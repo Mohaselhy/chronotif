@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r28b-credential-icon-mode"
+                versionNameSuffix = "-custom-stage13x-r28c-independent-pill-position"
             }
             isMinifyEnabled = true
             isShrinkResources = true
