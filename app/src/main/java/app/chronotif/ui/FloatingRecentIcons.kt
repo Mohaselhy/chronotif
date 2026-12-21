@@ -16,6 +16,9 @@ internal class FloatingRecentIcons(private val context: Context) {
     private data class Glyph(val token: String, val drawable: Drawable)
     private var glyphs = emptyList<Glyph>()
     private var surface: Drawable? = null
+    private var surfaceKey: List<Any>? = null
+    private var surfaceRadius = 0f
+    private val samsungRim = MediaSurfaceOutline(context)
     private var dirty = false
     private var started = 0L
     private var membershipChanged = false
@@ -50,6 +53,7 @@ internal class FloatingRecentIcons(private val context: Context) {
             widthTarget = 0
             membershipChanged = false
             surface = null
+            surfaceKey = null
             return
         }
         val cached = glyphs.associateBy { it.token }
@@ -80,8 +84,39 @@ internal class FloatingRecentIcons(private val context: Context) {
             membershipChanged = true
             dirty = true
         }
-        if (next.isEmpty()) surface = null
-        else if (surface == null) surface = FloatingActionPills.surface(context, radiusDp = 14)
+        if (next.isEmpty()) {
+            surface = null
+            surfaceKey = null
+        } else updateSurface()
+    }
+
+    /** Same compact card radius policy, base material and optional outline.
+     * Keep the drawable cached; no separate animation or touch surface. */
+    private fun updateSurface() {
+        val pal = Palette(context)
+        val fg = FloatingGlass.text(pal.text)
+        val colour = FloatingGlass.solidColour(pal.card)
+        val shape = Prefs.floatingCardShape
+        val glass = shape == 3 && !Prefs.floatingSamsungStyle
+        val live = glass && FloatingGlass.liveEnabled()
+        val radius = FloatingCardAppearance.radius(shape, context.dp(18).toFloat(),
+            context.dp(30).toFloat(), context.dp(36).toFloat(),
+            context.dp(28), context.dp(28), false)
+        val key = listOf(shape, Prefs.floatingSamsungStyle, Prefs.floatingSamsungOutline,
+            fg, colour, pal.ripple, radius, glass, live,
+            Prefs.floatingGlassIntensity, Prefs.floatingGlassTint, Prefs.floatingGlassColour,
+            Prefs.floatingBackgroundColour, Prefs.floatingGlassOpacity,
+            Prefs.floatingEnhancedGlass, Prefs.floatingLiveTint, Prefs.floatingLiveRim)
+        if (surface != null && key == surfaceKey) return
+        surfaceKey = key
+        surfaceRadius = radius
+        surface = when {
+            live -> FloatingGlass.liveBackground(radius, fg, pal.ripple)
+            glass -> FloatingGlass.background(radius, fg, pal.ripple)
+            else -> Ui.pressable(colour, radius, pal.ripple)
+        }
+        glyphs.forEach { it.drawable.setTint(fg) }
+        dirty = true
     }
 
     /** Sample the actual drawn pill coordinates after layout. The strip follows
@@ -136,7 +171,7 @@ internal class FloatingRecentIcons(private val context: Context) {
                 if (pill == null || !media.isShown) room = false
                 else {
                     right = minOf(right, pill.left - origin[0] - gap)
-                    top = pill.bottom - origin[1] - h
+                    top = centeredTop(pill.top - origin[1], pill.height(), h)
                     opacity *= media.alpha
                     clip.set(viewportLeft, viewportTop, viewportRight, viewportBottom)
                 }
@@ -201,6 +236,10 @@ internal class FloatingRecentIcons(private val context: Context) {
         canvas.clipRect(box)
         bg.bounds = box
         bg.draw(canvas)
+        if (Prefs.floatingSamsungStyle && Prefs.floatingSamsungOutline) {
+            samsungRim.draw(canvas, box.left.toFloat(), box.top.toFloat(),
+                box.right.toFloat(), box.bottom.toFloat(), surfaceRadius)
+        }
         var x = box.left + context.dp(6)
         if (integratedBadge) {
             val badgeSize = context.dp(16)
@@ -235,6 +274,9 @@ internal class FloatingRecentIcons(private val context: Context) {
     companion object {
         const val MAX_ICONS = 10
         private const val MORPH_MS = 180L
+
+        internal fun centeredTop(mediaTop: Int, mediaHeight: Int, iconsHeight: Int): Int =
+            mediaTop + (mediaHeight - iconsHeight) / 2
 
         internal fun representedKeys(rowKeys: Iterable<String>, runningKeys: Iterable<String>): Set<String> =
             (rowKeys + runningKeys).toSet()
