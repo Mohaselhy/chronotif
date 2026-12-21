@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r28f-compact-media-pill"
+                versionNameSuffix = "-custom-stage13x-r28g-style-matched-media-pill"
             }
             isMinifyEnabled = true
             isShrinkResources = true

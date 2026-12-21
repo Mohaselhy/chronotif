@@ -130,7 +130,7 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     }
 
     private fun round(colour: Int) = GradientDrawable().apply {
-        cornerRadius = context.dp(CORNER_DP).toFloat()
+        cornerRadius = styleRadius(context, context.dp(HEIGHT_DP).toFloat())
         setColor(colour)
     }
 
@@ -147,8 +147,17 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
         if (media == null) idle.background = surface(context)
     }
 
+    private var boundShape: Pair<Int, Boolean>? = null
+
     fun bind(callback: (() -> Unit)?) {
         dismissAll = callback
+        val shape = Prefs.floatingCardShape to Prefs.floatingSamsungStyle
+        if (boundShape != shape) {
+            boundShape = shape
+            videoFace.background = round(0xFF2167CC.toInt())
+            clear.background = round(0xFFD32F3F.toInt())
+            invalidate()
+        }
         if (media == null) {
             idle.background = surface(context)
             MediaAppShortcuts.updateButton(context, youtube, MediaAppShortcuts.Target.YOUTUBE)
@@ -207,14 +216,25 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
 
     override fun dispatchDraw(canvas: Canvas) {
         val next = incoming
-        if (next == null || expandedMedia) {
+        if (expandedMedia) {
             super.dispatchDraw(canvas)
-            if (!expandedMedia) drawRim(canvas)
+            return
+        }
+        if (next == null) {
+            val radius = styleRadius(context, face.height.toFloat())
+            capsule.rewind()
+            capsule.addRoundRect(RectF(face.left.toFloat(), face.top.toFloat(),
+                face.right.toFloat(), face.bottom.toFloat()), radius, radius, Path.Direction.CW)
+            val saved = canvas.save()
+            canvas.clipPath(capsule)
+            super.dispatchDraw(canvas)
+            canvas.restoreToCount(saved)
+            drawRim(canvas)
             return
         }
         val base = viewFor(origin)
         val top = viewFor(next)
-        val radius = minOf(context.dp(CORNER_DP).toFloat(), face.height / 2f)
+        val radius = styleRadius(context, face.height.toFloat())
         capsule.rewind()
         capsule.addRoundRect(RectF(face.left.toFloat(), face.top.toFloat(),
             face.right.toFloat(), face.bottom.toFloat()), radius, radius, Path.Direction.CW)
@@ -236,7 +256,7 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     private fun drawRim(canvas: Canvas) {
         val playing = playbackGlow || shortcutGlow
         rim.draw(canvas, face.left.toFloat(), face.top.toFloat(), face.right.toFloat(),
-            face.bottom.toFloat(), minOf(context.dp(CORNER_DP).toFloat(), face.height / 2f),
+            face.bottom.toFloat(), styleRadius(context, face.height.toFloat()),
             glow = playing && mode == Mode.NORMAL && incoming == null)
     }
 
@@ -401,10 +421,10 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     }
 
     companion object {
-        internal const val HEIGHT_DP = 28
+        internal const val HEIGHT_DP = 31
         internal const val EXPANDED_HEADER_DP = 56
-        internal const val CORNER_DP = 14
-        internal const val WIDTH_DP = 100
+        internal const val CORNER_DP = 16
+        internal const val WIDTH_DP = 103
         internal const val COMPACT_ICON_PADDING_DP = 8
         internal const val COMPACT_VERTICAL_PADDING_DP = 5
         internal fun compactButtonPadding(context: Context, button: View) {
@@ -418,10 +438,18 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
             return if (dx > 0f) 1 else -1
         }
 
-        internal fun surface(context: Context, radiusDp: Int = CORNER_DP): Drawable {
+        internal fun compactRadius(shape: Int, samsung: Boolean, height: Float): Float =
+            if (shape == 2 && !samsung) height / 2f
+            else FloatingRecentIcons.miniatureRadius(shape, height)
+
+        private fun styleRadius(context: Context, height: Float): Float =
+            compactRadius(Prefs.floatingCardShape, Prefs.floatingSamsungStyle, height)
+
+        internal fun surface(context: Context, radiusDp: Int? = null): Drawable {
             val pal = Palette(context)
             val fg = FloatingGlass.text(pal.text)
-            val radius = context.dp(radiusDp).toFloat()
+            val radius = radiusDp?.let { context.dp(it).toFloat() }
+                ?: styleRadius(context, context.dp(HEIGHT_DP).toFloat())
             return when {
                 Prefs.floatingCardShape == 3 && FloatingGlass.liveEnabled() ->
                     FloatingGlass.liveBackground(radius, fg, pal.ripple)
