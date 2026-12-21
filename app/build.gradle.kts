@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r28j-youtube-icon-visible-scale"
+                versionNameSuffix = "-custom-stage13x-r28k-youtube-icon-visible-scale"
             }
             isMinifyEnabled = true
             isShrinkResources = true
