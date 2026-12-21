@@ -53,7 +53,7 @@ android {
         release {
             if (customRelease) {
                 applicationIdSuffix = ".custom"
-                versionNameSuffix = "-custom-stage13x-r28h-all-card-style-outline"
+                versionNameSuffix = "-custom-stage13x-r28i-notification-pill-outline"
             }
             isMinifyEnabled = true
             isShrinkResources = true

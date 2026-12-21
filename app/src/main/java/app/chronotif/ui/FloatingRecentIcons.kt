@@ -108,7 +108,7 @@ internal class FloatingRecentIcons(private val context: Context) {
         // every style to a semicircle. Scale the reference card's curvature
         // instead, so the miniature face retains visibly rounded corners.
         val radius = miniatureRadius(shape, context.dp(28).toFloat())
-        val key = listOf(shape, Prefs.floatingSamsungStyle, Prefs.floatingSamsungOutline,
+        val key = listOf(shape, Prefs.floatingSamsungStyle, Prefs.floatingCardOutline,
             fg, colour, pal.ripple, radius, glass, live,
             Prefs.floatingGlassIntensity, Prefs.floatingGlassTint, Prefs.floatingGlassColour,
             Prefs.floatingBackgroundColour, Prefs.floatingGlassOpacity,
@@ -260,7 +260,7 @@ internal class FloatingRecentIcons(private val context: Context) {
         refraction?.setRevealOrigin(screenOrigin[0] + box.left, screenOrigin[1] + box.top)
         bg.draw(canvas)
         canvas.restoreToCount(face)
-        if (Prefs.floatingSamsungStyle && Prefs.floatingSamsungOutline) {
+        if (Prefs.floatingCardOutline) {
             samsungRim.draw(canvas, box.left.toFloat(), box.top.toFloat(),
                 box.right.toFloat(), box.bottom.toFloat(), surfaceRadius)
         }
