@@ -3,34 +3,43 @@ package app.chronotif.core
 
 /** Local window-state metadata only; no credential contents, input or window tree. */
 internal class CredentialWindowGuard {
-    var active = false
+    enum class Mode { NORMAL, PIN, PROTECTED }
+    var mode = Mode.NORMAL
         private set
+    val active: Boolean get() = mode != Mode.NORMAL
+    val confirmedPin: Boolean get() = mode == Mode.PIN
 
-    fun observe(packageName: String, className: String, locked: Boolean): Boolean {
-        val before = active
+    fun observe(packageName: String, className: String, locked: Boolean,
+        disappeared: Boolean = false, passwordWindow: Boolean = false,
+        uncertainPane: Boolean = false): Boolean {
+        val before = mode
         if (!locked) reset()
         else if (packageName == "com.android.systemui") {
             val name = className.substringAfterLast('.').lowercase(java.util.Locale.ROOT)
-            // AOSP and Samsung keyguard credential surfaces; generic SystemUI
-            // windows and the keyguard host alone are not proof of a return.
-            if (name in credentialClasses) active = true
-            else if (name in lockReturnClasses) active = false
+            when {
+                name in lockReturnClasses && !disappeared -> reset()
+                name in pinClasses -> mode = if (disappeared) Mode.PROTECTED else Mode.PIN
+                name in credentialClasses -> mode = Mode.PROTECTED
+                passwordWindow || uncertainPane -> mode = Mode.PROTECTED
+            }
         }
-        return before != active
+        return before != mode
     }
 
-    fun reset() { active = false }
+    fun reset() { mode = Mode.NORMAL }
 
     private companion object {
+        val pinClasses = setOf("keyguardpinview", "keyguardsecpinview",
+            "keyguardpinviewcontroller", "keyguardsecpinviewcontroller")
         val credentialClasses = setOf(
-            "keyguardpinview", "keyguardsecpinview",
             "keyguardpasswordview", "keyguardsecpasswordview",
             "keyguardpatternview", "keyguardsecpatternview",
             "keyguardsimpinview", "keyguardsimpukview",
             "keyguardsecsimpinview", "keyguardsecsimpukview",
-            "keyguardbouncer", "keyguardbouncerview",
+            "keyguardbouncer", "keyguardbouncerview", "keyguardbouncercontainer",
             "keyguardsecuritycontainer", "keyguardsecsecuritycontainer",
-            "keyguardsecurityviewflipper", "primarybouncer"
+            "keyguardsecurityviewflipper", "primarybouncer", "primarybouncerview",
+            "bouncerview", "keyguardsecuritycontainercontroller"
         )
         val lockReturnClasses = setOf("keyguardstatusview", "keyguardclockswitch")
     }
