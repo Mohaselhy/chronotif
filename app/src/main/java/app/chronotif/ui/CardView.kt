@@ -1401,19 +1401,19 @@ class CardView(context: Context, private val cb: CardCallbacks,
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
         if (!inlineLockDetails || (!heightMorph.running && mainFoldFullHeight <= 0 && groupOpeningFullHeight <= 0 && tapClose == null)) {
             super.dispatchDraw(canvas)
-            drawSamsungRim(canvas)
+            drawCardRim(canvas)
             return
         }
         // Reveal the live text within the growing rounded card, never stretch it.
         val checkpoint = canvas.save()
         canvas.clipRect(0, 0, width, height)
         super.dispatchDraw(canvas)
-        drawSamsungRim(canvas)
+        drawCardRim(canvas)
         canvas.restoreToCount(checkpoint)
     }
 
-    private fun drawSamsungRim(canvas: android.graphics.Canvas) {
-        if (inlineLockDetails && Prefs.floatingSamsungStyle && Prefs.floatingSamsungOutline && appliedRadius >= 0f) {
+    private fun drawCardRim(canvas: android.graphics.Canvas) {
+        if (inlineLockDetails && Prefs.floatingCardOutline && appliedRadius >= 0f) {
             samsungRim.draw(canvas, 0f, 0f, width.toFloat(), height.toFloat(), appliedRadius)
         }
     }
