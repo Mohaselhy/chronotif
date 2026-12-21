@@ -33,16 +33,9 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         layoutDirection = View.LAYOUT_DIRECTION_LTR
-        youtube.setPadding(context.dp(COMPACT_ICON_PADDING_DP), youtube.paddingTop,
-            context.dp(COMPACT_ICON_PADDING_DP), youtube.paddingBottom)
-        music.setPadding(context.dp(COMPACT_ICON_PADDING_DP), music.paddingTop,
-            context.dp(COMPACT_ICON_PADDING_DP), music.paddingBottom)
+        compactButtonPadding(context, youtube)
+        compactButtonPadding(context, music)
         addView(youtube, LinearLayout.LayoutParams(0, -1, 1f))
-        addView(MediaPillGlyph(context).apply {
-            ink = FloatingGlass.text(Palette(context).text)
-            alpha = .35f
-            contentDescription = "No media card available"
-        }, LinearLayout.LayoutParams(0, -1, 1f))
         addView(music, LinearLayout.LayoutParams(0, -1, 1f))
     }
     private val face = media ?: idle
@@ -55,7 +48,8 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
             text = "Video"
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(0, -1, 1f))
-        addView(video, LinearLayout.LayoutParams(context.dp(48), -1))
+        compactButtonPadding(context, video)
+        addView(video, LinearLayout.LayoutParams(context.dp(40), -1))
         setOnClickListener { video.performClick() }
         visibility = INVISIBLE
     }
@@ -407,10 +401,16 @@ internal class FloatingActionPills(context: Context, cb: CardCallbacks,
     }
 
     companion object {
-        internal const val HEIGHT_DP = 56
-        internal const val CORNER_DP = 18
-        internal const val WIDTH_DP = 108
+        internal const val HEIGHT_DP = 28
+        internal const val EXPANDED_HEADER_DP = 56
+        internal const val CORNER_DP = 14
+        internal const val WIDTH_DP = 100
         internal const val COMPACT_ICON_PADDING_DP = 8
+        internal const val COMPACT_VERTICAL_PADDING_DP = 5
+        internal fun compactButtonPadding(context: Context, button: View) {
+            button.setPadding(context.dp(COMPACT_ICON_PADDING_DP), context.dp(COMPACT_VERTICAL_PADDING_DP),
+                context.dp(COMPACT_ICON_PADDING_DP), context.dp(COMPACT_VERTICAL_PADDING_DP))
+        }
         internal fun swipeProgress(dx: Float, width: Float): Float =
             if (width > 0f) (abs(dx) / width).coerceIn(0f, 1f) else 0f
         internal fun swipeDirection(dx: Float, dy: Float, reveal: Float, slop: Float): Int {
