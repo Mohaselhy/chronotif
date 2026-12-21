@@ -4,6 +4,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FloatingRecentIconsTest {
+    @Test fun smallerIconsShareMediaVerticalCenter() {
+        assertEquals(114, FloatingRecentIcons.centeredTop(100, 56, 28))
+        assertEquals(100, FloatingRecentIcons.centeredTop(100, 28, 28))
+        assertEquals(-6, FloatingRecentIcons.centeredTop(-20, 56, 28))
+    }
+
     @Test fun runningIconsSurviveCollapsedAndExpandedRowMembership() {
         val normal = listOf("chat", "download")
         val running = listOf("termux")
