@@ -859,7 +859,7 @@
     <string name="floating_samsung_variant_dark">Dark</string>
     <string name="floating_samsung_variant_light">Light</string>
     <string name="floating_samsung_outline">Show card outline</string>
-    <string name="floating_samsung_outline_desc">Show a thin grey outline on One UI notification cards and stack extensions.</string>
+    <string name="floating_samsung_outline_desc">Show a thin grey outline on notification cards and stack extensions.</string>
     <string name="floating_group_colour_style">Group colour style</string>
     <string name="floating_group_colour_style_desc">Match folded and expanded notification groups with a distinct colour. Independent cards keep their original appearance.</string>
     <string name="floating_group_colour_original">Original</string>
