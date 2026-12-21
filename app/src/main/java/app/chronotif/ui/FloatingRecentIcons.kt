@@ -18,6 +18,9 @@ internal class FloatingRecentIcons(private val context: Context) {
     private var surface: Drawable? = null
     private var surfaceKey: List<Any>? = null
     private var surfaceRadius = 0f
+    private var surfaceOwner: View? = null
+    private var refraction: FloatingRefraction.Lens? = null
+    private val screenOrigin = IntArray(2)
     private val samsungRim = MediaSurfaceOutline(context)
     private var dirty = false
     private var started = 0L
@@ -54,6 +57,7 @@ internal class FloatingRecentIcons(private val context: Context) {
             membershipChanged = false
             surface = null
             surfaceKey = null
+            refraction = null
             return
         }
         val cached = glyphs.associateBy { it.token }
@@ -87,32 +91,43 @@ internal class FloatingRecentIcons(private val context: Context) {
         if (next.isEmpty()) {
             surface = null
             surfaceKey = null
-        } else updateSurface()
+            refraction = null
+        } else updateSurface(surfaceOwner)
     }
 
     /** Same compact card radius policy, base material and optional outline.
      * Keep the drawable cached; no separate animation or touch surface. */
-    private fun updateSurface() {
+    private fun updateSurface(owner: View?) {
         val pal = Palette(context)
         val fg = FloatingGlass.text(pal.text)
         val colour = FloatingGlass.solidColour(pal.card)
         val shape = Prefs.floatingCardShape
         val glass = shape == 3 && !Prefs.floatingSamsungStyle
         val live = glass && FloatingGlass.liveEnabled()
-        val radius = FloatingCardAppearance.radius(shape, context.dp(18).toFloat(),
-            context.dp(30).toFloat(), context.dp(36).toFloat(),
-            context.dp(28), context.dp(28), false)
+        // Applying a full card's radius directly to a 28dp face clamps
+        // every style to a semicircle. Scale the reference card's curvature
+        // instead, so the miniature face retains visibly rounded corners.
+        val radius = miniatureRadius(shape, context.dp(28).toFloat())
         val key = listOf(shape, Prefs.floatingSamsungStyle, Prefs.floatingSamsungOutline,
             fg, colour, pal.ripple, radius, glass, live,
             Prefs.floatingGlassIntensity, Prefs.floatingGlassTint, Prefs.floatingGlassColour,
             Prefs.floatingBackgroundColour, Prefs.floatingGlassOpacity,
-            Prefs.floatingEnhancedGlass, Prefs.floatingLiveTint, Prefs.floatingLiveRim)
-        if (surface != null && key == surfaceKey) return
+            Prefs.floatingEnhancedGlass, Prefs.floatingLiveTint, Prefs.floatingLiveRim,
+            Prefs.floatingRefraction, Prefs.floatingRefractionStrength, Prefs.floatingRefractionTint,
+            Prefs.floatingRefractionBlur, Prefs.floatingRefractionRim, Prefs.floatingRefractionZoom,
+            Prefs.floatingRefractionOffsetX, Prefs.floatingRefractionOffsetY, FloatingRefraction.revision,
+            owner != null)
+        if (surface != null && key == surfaceKey && surfaceOwner === owner) return
         surfaceKey = key
+        surfaceOwner = owner
         surfaceRadius = radius
+        // Use the same optional static-image lens as real cards. The only
+        // image source remains the user's existing selected image.
+        refraction = if (glass && !live && owner != null)
+            FloatingRefraction.create(owner, radius, fg, pal.ripple) else null
         surface = when {
             live -> FloatingGlass.liveBackground(radius, fg, pal.ripple)
-            glass -> FloatingGlass.background(radius, fg, pal.ripple)
+            glass -> refraction?.ripple(pal.ripple) ?: FloatingGlass.background(radius, fg, pal.ripple)
             else -> Ui.pressable(colour, radius, pal.ripple)
         }
         glyphs.forEach { it.drawable.setTint(fg) }
@@ -139,6 +154,8 @@ internal class FloatingRecentIcons(private val context: Context) {
         count = 0
         if (glyphs.isNotEmpty() && viewport != null && rows != null &&
             viewport.isShown && root.width > 0 && root.height > 0) {
+            if (surfaceOwner !== root) updateSurface(root)
+            root.getLocationOnScreen(screenOrigin)
             root.getLocationInWindow(origin)
             viewport.getLocationInWindow(at)
             val viewportLeft = at[0] - origin[0]
@@ -171,7 +188,8 @@ internal class FloatingRecentIcons(private val context: Context) {
                 if (pill == null || !media.isShown) room = false
                 else {
                     right = minOf(right, pill.left - origin[0] - gap)
-                    top = centeredTop(pill.top - origin[1], pill.height(), h)
+                    top = alignedTop(pill.top - origin[1], pill.height(), h,
+                        Prefs.floatingMediaBelow)
                     opacity *= media.alpha
                     clip.set(viewportLeft, viewportTop, viewportRight, viewportBottom)
                 }
@@ -234,8 +252,14 @@ internal class FloatingRecentIcons(private val context: Context) {
         val layer = canvas.saveLayerAlpha(box.left.toFloat(), box.top.toFloat(),
             box.right.toFloat(), box.bottom.toFloat(), alpha)
         canvas.clipRect(box)
-        bg.bounds = box
+        // Draw material in the same local coordinates as a real card.
+        // The shader's position is the actual miniature face screen origin.
+        val face = canvas.save()
+        canvas.translate(box.left.toFloat(), box.top.toFloat())
+        bg.setBounds(0, 0, box.width(), box.height())
+        refraction?.setRevealOrigin(screenOrigin[0] + box.left, screenOrigin[1] + box.top)
         bg.draw(canvas)
+        canvas.restoreToCount(face)
         if (Prefs.floatingSamsungStyle && Prefs.floatingSamsungOutline) {
             samsungRim.draw(canvas, box.left.toFloat(), box.top.toFloat(),
                 box.right.toFloat(), box.bottom.toFloat(), surfaceRadius)
@@ -275,8 +299,14 @@ internal class FloatingRecentIcons(private val context: Context) {
         const val MAX_ICONS = 10
         private const val MORPH_MS = 180L
 
-        internal fun centeredTop(mediaTop: Int, mediaHeight: Int, iconsHeight: Int): Int =
-            mediaTop + (mediaHeight - iconsHeight) / 2
+        // Match the edge nearest the notification cards on either side.
+        internal fun alignedTop(mediaTop: Int, mediaHeight: Int, iconsHeight: Int,
+            below: Boolean): Int = if (below) mediaTop else mediaTop + mediaHeight - iconsHeight
+
+        internal fun miniatureRadius(shape: Int, height: Float): Float {
+            val reference = FloatingCardAppearance.radius(shape, 22f, 30f, 36f, 300, 120, false)
+            return (reference / 120f * height).coerceIn(0f, height / 2f)
+        }
 
         internal fun representedKeys(rowKeys: Iterable<String>, runningKeys: Iterable<String>): Set<String> =
             (rowKeys + runningKeys).toSet()
