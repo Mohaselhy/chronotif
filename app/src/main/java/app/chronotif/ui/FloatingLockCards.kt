@@ -46,6 +46,12 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     private var list: NotifList? = null
     private var ownUiClear = true
     private var nativeShadeOpen = false
+    private var credentialActive = false
+    private var confirmedPin = false
+    private var credentialResumeExpanded: Boolean? = null
+    private var credentialIcons: LinearLayout? = null
+    private var credentialIconTokens = emptyList<String>()
+    val hasNormalPanel: Boolean get() = panel != null
     // Preserve only the outer layout choice, not notification content or
     // stale views, while yielding both windows to the native shade.
     private var shadeResumeExpanded: Boolean? = null
@@ -190,7 +196,9 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
 
     private val changed: () -> Unit = {
-        if (allowed()) {
+        if (credentialActive) {
+            updateCredentialIcons()
+        } else if (allowed()) {
             val cards = list
             if (cards == null) refresh(ownUiClear)
             else {
@@ -239,7 +247,86 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             }
         }
     }
-    private fun allowed() = !nativeShadeOpen && baseAllowed()
+    private fun allowed() = !nativeShadeOpen && !credentialActive && baseAllowed()
+
+    private fun closeCredentialIcons() {
+        credentialIcons?.let { view ->
+            view.visibility = View.INVISIBLE
+            runCatching { wm.removeViewImmediate(view) }
+        }
+        credentialIcons = null
+        credentialIconTokens = emptyList()
+    }
+
+    /** The credential surface never receives touches, focus, text or actions.
+     * Render only existing privacy-permitted notification glyphs; no screen
+     * inspection, keypad coordinates, credentials or input observation. */
+    private fun updateCredentialIcons() {
+        if (!credentialActive || !confirmedPin || !Prefs.floatingPinIcons ||
+            nativeShadeOpen || credentialResumeExpanded == null || !baseAllowed()) {
+            closeCredentialIcons()
+            return
+        }
+        val g = geometry() ?: run { closeCredentialIcons(); return }
+        val h = service.dp(24)
+        val y = g.top + service.dp(4)
+        // A conservative upper strip, outside the status/cutout inset.
+        // If even that strip does not fit well above the main screen area,
+        // show nothing. Never guess a keypad location or expand the window.
+        if (y < 0 || y + h > minOf(g.bottom, g.screenHeight / 5)) {
+            closeCredentialIcons()
+            return
+        }
+        val policy = LockPolicy.Snapshot(context)
+        val eligible = source.visible().filterNot(NotifStore::isFloatingChargingHidden)
+            .filter { !it.isSample && LockPolicy.visibility(it, policy) == LockPolicy.Vis.SHOW &&
+                (it.kind != app.chronotif.core.Kind.MEDIA || Prefs.floatingLockMedia) }
+            .sortedByDescending { it.alertTime }.distinctBy { it.pkg }
+        val icons = eligible.mapNotNull { entry ->
+            val icon = entry.n.smallIcon ?: return@mapNotNull null
+            val glyph = runCatching { icon.loadDrawable(context)?.mutate() }.getOrNull()
+                ?: return@mapNotNull null
+            glyph.setTint(Color.WHITE)
+            (entry.appId + "|" + icon.toString()) to glyph
+        }.take(6)
+        val pad = service.dp(6)
+        val step = service.dp(20)
+        val w = pad * 2 + icons.size * step
+        if (icons.isEmpty() || w > g.width) { closeCredentialIcons(); return }
+        val tokens = icons.map { it.first }
+        if (credentialIcons != null && tokens == credentialIconTokens) return
+        closeCredentialIcons()
+        val strip = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(pad, 0, pad, 0)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            isClickable = false
+            isFocusable = false
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = h / 2f
+                setColor(0xD9363636.toInt())
+            }
+            for ((_, icon) in icons) {
+                addView(android.widget.ImageView(context).apply {
+                    setImageDrawable(icon)
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    setPadding(service.dp(3), service.dp(3), service.dp(3), service.dp(3))
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(step, h))
+            }
+        }
+        val p = params(w, h, y, "Chronotif credential icons").apply {
+            flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
+        try {
+            wm.addView(strip, p)
+            credentialIcons = strip
+            credentialIconTokens = tokens
+        } catch (_: RuntimeException) {
+            runCatching { wm.removeViewImmediate(strip) }
+        }
+    }
 
     private fun baseAllowed() = ownUiClear &&
         service.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT &&
@@ -265,14 +352,32 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             main.postAtTime({ refresh() }, WAKE_TOKEN, android.os.SystemClock.uptimeMillis() + delay)
         }
     }
-    fun refresh(noOwnUi: Boolean, shadeOpen: Boolean = nativeShadeOpen) {
+    fun refresh(noOwnUi: Boolean, shadeOpen: Boolean = nativeShadeOpen,
+        credential: Boolean = credentialActive, pin: Boolean = confirmedPin) {
         ownUiClear = noOwnUi
         nativeShadeOpen = shadeOpen
+        val wasCredential = credentialActive
+        credentialActive = credential
+        confirmedPin = pin && credential
+        if (!wasCredential && credential && panel != null)
+            credentialResumeExpanded = foldTarget ?: expanded
+        if (wasCredential && !credential) {
+            closeCredentialIcons()
+            if (credentialResumeExpanded != null) shadeResumeExpanded = credentialResumeExpanded
+            credentialResumeExpanded = null
+        }
         if (!listening) {
             source.addListener(changed)
             listening = true
         }
         if (!baseAllowed()) { hideAll(); return }
+        if (credentialActive) {
+            // Close the original interactive card and separate media surfaces
+            // before considering an independent, untouchable icon strip.
+            if (panel != null) closePanel()
+            updateCredentialIcons()
+            return
+        }
         if (nativeShadeOpen) {
             if (panel != null) shadeResumeExpanded = foldTarget ?: expanded
             closePanel()
@@ -562,6 +667,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
     }
     fun hideAll() {
         shadeResumeExpanded = null
+        credentialResumeExpanded = null
+        closeCredentialIcons()
         closePanel()
     }
     fun destroy() {
