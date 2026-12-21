@@ -915,8 +915,8 @@ class NotifList(
             // An independent lower or opposite-side capsule gets its own real
             // measured strip, so it cannot overlap the cards or the sensor.
             separateIcons = entries.any { !it.isSample && it.n.smallIcon != null } &&
-                (if (hasPill) Prefs.floatingIconsBelow != Prefs.floatingMediaBelow
-                    else Prefs.floatingIconsBelow)
+                FloatingCardAppearance.separateIconPill(hasPill, Prefs.floatingMediaBelow,
+                    Prefs.floatingIconsBelow)
         }
         if (floatingLock && floatingCollapsed) {
             // Keep the original priority/new Pile card and media above it. The window
@@ -1002,15 +1002,13 @@ class NotifList(
     }
 
     private fun positionFloatingPills(rows: MutableList<Row>, separateIcons: Boolean) {
-        val media = rows.firstOrNull { it.id.startsWith("mp:") || it.id.startsWith("ap:") }
-        if (media != null && Prefs.floatingMediaBelow) {
-            rows.remove(media)
-            rows.add(media)
-        }
-        if (separateIcons) {
-            val strip = pillSpaceRow("pile:icons", dp(28), dp(6))
-            if (Prefs.floatingIconsBelow) rows.add(strip) else rows.add(0, strip)
-        }
+        val order = FloatingCardAppearance.positionedPills(rows.map { it.id },
+            Prefs.floatingMediaBelow, Prefs.floatingIconsBelow, separateIcons)
+        val byId = rows.associateBy { it.id }
+        rows.clear()
+        rows.addAll(order.map { id ->
+            if (id == "pile:icons") pillSpaceRow(id, dp(28), dp(6)) else byId.getValue(id)
+        })
     }
 
     private fun pillSpaceRow(id: String, height: Int, margin: Int = 0) = Row(id, {
