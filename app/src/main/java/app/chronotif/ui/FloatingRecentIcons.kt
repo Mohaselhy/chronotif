@@ -118,8 +118,16 @@ internal class FloatingRecentIcons(private val context: Context) {
             var opacity = viewport.alpha * rows.alpha
             val media = (0 until rows.childCount).asSequence().map { rows.getChildAt(it) }
                 .firstOrNull { it is FloatingActionPills || it is MediaPlayerView }
+            val independent = (0 until rows.childCount).asSequence().map { rows.getChildAt(it) }
+                .firstOrNull { it.tag == "pile:icons" }
             var room = true
-            if (media != null) {
+            if (independent != null) {
+                independent.getLocationInWindow(at)
+                top = at[1] - origin[1]
+                opacity *= independent.alpha
+                room = independent.isShown && independent.height >= h
+                clip.set(viewportLeft, viewportTop, viewportRight, viewportBottom)
+            } else if (media != null) {
                 val pill = when (media) {
                     is FloatingActionPills -> media.compactTouchBoundsInWindow()
                     is MediaPlayerView -> media.compactPillTouchBoundsInWindow()

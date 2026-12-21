@@ -644,6 +644,14 @@ object Prefs {
 
     /** Initial outer pile layout only; manual folds remain available. */
     /** Whole-card resting viewport; opt out to keep ordinary clipping. */
+    var floatingMediaBelow: Boolean
+        get() = sp.getBoolean("floating_media_below", false)
+        set(v) = sp.edit().putBoolean("floating_media_below", v).apply()
+
+    var floatingIconsBelow: Boolean
+        get() = sp.getBoolean("floating_icons_below", false)
+        set(v) = sp.edit().putBoolean("floating_icons_below", v).apply()
+
     var floatingPinIcons: Boolean
         get() = sp.getBoolean("floating_pin_icons", true)
         set(v) = sp.edit().putBoolean("floating_pin_icons", v).apply()

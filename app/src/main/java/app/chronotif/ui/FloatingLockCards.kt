@@ -2444,7 +2444,8 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
             // boundary when it shares a media row with the viewport.
             val trim = viewport?.clipBounds
             if (viewport != null && trim != null && rows != null && (0 until rows.childCount).any {
-                    rows.getChildAt(it) is FloatingActionPills || rows.getChildAt(it) is MediaPlayerView
+                    rows.getChildAt(it) is FloatingActionPills || rows.getChildAt(it) is MediaPlayerView ||
+                        rows.getChildAt(it).tag == "pile:icons"
                 }) {
                 val save = canvas.save()
                 canvas.clipRect(viewport.left + trim.left, viewport.top + trim.top,
@@ -2552,6 +2553,14 @@ internal class FloatingLockCards(private val service: AccessibilityService) : No
                     for (i in 0 until rows.childCount) {
                         val row = rows.getChildAt(i)
                         if (!row.isShown || row.height <= 0) continue
+                        if (row.tag == "pile:icons" || row.tag == "pile:rear-space") {
+                            // A drawing-only strip and rear decoration never
+                            // intercept the native lockscreen.
+                            row.getLocationInWindow(at)
+                            val y = at[1] - windowLocation[1]
+                            region.op(Rect(0, y, width, y + row.height), Region.Op.DIFFERENCE)
+                            continue
+                        }
                         val pill = when (row) {
                             is FloatingActionPills -> row.compactTouchBoundsInWindow()
                             is MediaPlayerView -> row.compactPillTouchBoundsInWindow()
