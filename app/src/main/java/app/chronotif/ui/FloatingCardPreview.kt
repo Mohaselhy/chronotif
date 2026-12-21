@@ -96,7 +96,7 @@ internal class FloatingCardPreview(context: Context) : LinearLayout(context) {
     }
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
         super.dispatchDraw(canvas)
-        if (!Prefs.floatingSamsungStyle || !Prefs.floatingSamsungOutline) return
+        if (!Prefs.floatingCardOutline) return
         for ((v, expanded) in listOf(compact to false, opened to true)) {
             val radius = FloatingCardAppearance.radius(Prefs.floatingCardShape, dp(22).toFloat(),
                 dp(30).toFloat(), dp(36).toFloat(), v.width, v.height, expanded)
