@@ -63,11 +63,11 @@ class MediaPlayerViewTest {
             player.layout(0, 0, width, player.measuredHeight)
         }
         layout()
-        org.junit.Assert.assertEquals(activity.dp(56), player.measuredHeight)
+        org.junit.Assert.assertEquals(activity.dp(28), player.measuredHeight)
         assertFalse(player.floatingMediaExpanded)
         val host = player.getChildAt(0) as android.view.ViewGroup
         val bar = host.getChildAt(host.childCount - 1)
-        org.junit.Assert.assertEquals(activity.dp(108), bar.width)
+        org.junit.Assert.assertEquals(activity.dp(100), bar.width)
         org.junit.Assert.assertEquals(width, bar.right)
         org.junit.Assert.assertEquals(width, host.width)
         // All three faces occupy the same fixed capsule, even when invisible.
@@ -79,9 +79,10 @@ class MediaPlayerViewTest {
         }
         val buttons = bar as android.view.ViewGroup
         org.junit.Assert.assertEquals(3, buttons.childCount)
-        for (i in 0 until buttons.childCount) {
-            org.junit.Assert.assertEquals(activity.dp(36), buttons.getChildAt(i).width)
-        }
+        org.junit.Assert.assertEquals(activity.dp(20), buttons.getChildAt(1).width)
+        assertTrue(buttons.getChildAt(1).isClickable)
+        assertTrue(kotlin.math.abs(buttons.getChildAt(0).width - activity.dp(40)) <= 1)
+        assertTrue(kotlin.math.abs(buttons.getChildAt(2).width - activity.dp(40)) <= 1)
         bar.performClick()
         assertFalse(player.floatingMediaExpanded)
         available = activity.dp(700)
@@ -90,11 +91,12 @@ class MediaPlayerViewTest {
         assertTrue(player.usesFullMediaViewport)
         layout()
         assertTrue(player.measuredHeight > activity.dp(200))
+        org.junit.Assert.assertEquals(activity.dp(56), host.height)
         org.junit.Assert.assertEquals(activity.dp(168), player.thumb.layoutParams.width)
         assertTrue(player.collapseFromMediaSwipe())
         layout()
         assertFalse(player.floatingMediaExpanded)
-        org.junit.Assert.assertEquals(activity.dp(56), player.measuredHeight)
+        org.junit.Assert.assertEquals(activity.dp(28), player.measuredHeight)
         assertFalse(player.usesFullMediaViewport)
     }
 
